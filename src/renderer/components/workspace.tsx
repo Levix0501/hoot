@@ -20,6 +20,7 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -39,7 +40,6 @@ import {
   PANE_MIN_SIZE,
   pageTab,
   rowFolder,
-  setWorkspaceRoom,
   shownLayout,
   terminalTabs,
   useAppStore,
@@ -51,26 +51,32 @@ import {
   dividers,
   dropSide,
   focusedPane,
+  isFileTab,
   movedDivider,
   nodeAt,
   paneBoxes,
+  showsFile,
   tabTarget,
   type Box,
   type Divider,
+  type Pane,
   type PaneLayout,
   type PaneTab,
   type Side,
 } from '../store/pane-layout'
-import { CARD_GAP } from '../store/row-sides'
+import { useRightSideStore } from '../store/right-side-store'
+import { CARD_GAP, type TreePlace } from '../store/row-sides'
 import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
+import { PaneFileTree } from './files/pane-file-tree'
 import { CARD_CLASS } from './main-card'
 import { NewTabPage } from './new-tab-page'
 import { ResizeHandle, type Hold } from './resize-handle'
 import { SessionBody } from './session-body'
 import { DraggedTab, PaneTabs } from './session-tabs'
 import { ChangesPage } from './tasks/work-changes'
+import { cardAnchor } from './window-row'
 
 /** A share of the room, as a CSS length. */
 function share(value: number): string {
@@ -181,56 +187,71 @@ const DROP_BOXES: Record<Side, CSSProperties> = {
   bottom: { left: 0, top: '50%', width: '100%', height: '50%' },
 }
 
+/** The file tree an event happened in, if it did in one. */
+function treeAt({ target }: { target: EventTarget }): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>('[data-file-tree]') : null
+}
+
 /**
- * A pane, in a card of its own: its tabs above, and the tab it shows below
- * them. Pressing anywhere in a pane the user is not in focuses it, and so does
- * the keyboard focus going into what it shows in another way, as by a right
- * click, the Tab key or files dropped on a terminal. While a tab is dragged
- * over its body, a box shows the half of it a new pane would take, fading in
- * and moving from one half to another as VS Code's does.
+ * A pane: its tabs, on the window's frame, and right below them the card of
+ * the tab it shows, with the file tree at its right while that is in the pane.
+ * Pressing anywhere in a pane the user is not in focuses it, and so does the
+ * keyboard focus going into what it shows in another way, as by a right click,
+ * the Tab key or files dropped on a terminal; but not in the tree while it is
+ * out over the file, which it would put away. While a tab is dragged over its
+ * body, a box shows the half of it a new pane would take, fading in and moving
+ * from one half to another as VS Code's does.
  */
 function PaneView({
   strip,
   paneId,
   box,
   tabs,
-  active,
+  pane,
   focused,
   alone,
   folder,
-  button,
+  inWindowRow,
+  tree,
   drop,
 }: {
   strip: string
   paneId: string
   box: Box
+  /** Its tabs as they show, while one is dragged among them too. */
   tabs: readonly PaneTab[]
-  active: PaneTab | null
+  pane: Pane
   /** Whether the user is in it. */
   focused: boolean
   /** Whether nothing else shows beside it that the user can be in. */
   alone: boolean
   folder: PanelFolder | null
-  /** Whether a button lies over the top right end of the room. */
-  button: boolean
+  /** Whether its tabs are in the window's top row. */
+  inWindowRow: boolean
+  tree: TreePlace | null
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
   const selectTab = useAppStore((state) => state.selectTab)
   const { setNodeRef } = useDroppable({ id: `body:${paneId}`, data: { kind: 'body', paneId } })
-  const atTop = near(box.y, 0)
+  const { active } = pane
+  const hasTree = tree?.paneId === paneId
   const across = stretch(box.x, box.width)
   const down = stretch(box.y, box.height)
   return (
     <div
-      className={cn(CARD_CLASS, 'absolute flex min-h-0 flex-col')}
+      className="absolute flex min-h-0 flex-col"
       style={{ left: across.start, width: across.length, top: down.start, height: down.length }}
       onPointerDownCapture={(event) => {
         if (focused || event.button !== 0) return
         if (event.target instanceof Element && event.target.closest('[data-pane-tab]')) return
-        focusPane(strip, paneId)
+        const pressed = treeAt(event)
+        if (pressed === null) focusPane(strip, paneId)
+        // The tree keeps the keyboard focus it takes.
+        else if (pressed.dataset.fileTree === 'docked' && active !== null) {
+          selectTab(strip, active, false)
+        }
       }}
-      data-card=""
       data-testid="pane"
       data-pane-id={paneId}
       data-focused={focused}
@@ -242,36 +263,54 @@ function PaneView({
         active={active}
         focused={alone ? null : focused}
         folder={folder}
-        atTop={atTop}
-        button={button && atTop && near(box.x + box.width, 1)}
+        inWindowRow={inWindowRow}
+        atEnd={near(box.x + box.width, 1)}
+        hasTree={hasTree}
       />
       <div
-        ref={setNodeRef}
-        className="relative flex min-h-0 flex-1 flex-col"
-        onFocus={(event) => {
-          if (focused || active === null) return
-          // Not in a menu or dialog of what it shows, which is elsewhere in the page.
-          if (event.currentTarget.contains(event.target)) selectTab(strip, active, false)
-        }}
-        data-testid="pane-body"
+        className={cn(CARD_CLASS, 'flex min-h-0 flex-1 flex-col')}
+        style={cardAnchor(paneId)}
+        data-card=""
       >
-        {active !== null && (
-          <PaneBody strip={strip} paneId={paneId} tab={active} focused={focused} />
-        )}
-        {drop !== null && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute z-20 animate-in rounded-md bg-foreground/10 fade-in-0"
-            style={{
-              ...DROP_BOXES[drop],
-              animationDuration: '150ms',
-              transition:
-                'left 70ms ease-out, top 70ms ease-out, width 70ms ease-out, height 70ms ease-out',
-            }}
-            data-testid="pane-drop"
-            data-side={drop}
-          />
-        )}
+        <div
+          ref={setNodeRef}
+          className="@container/pane relative flex min-h-0 flex-1"
+          onFocus={(event) => {
+            if (focused || active === null) return
+            if (treeAt(event)?.dataset.fileTree === 'floating') return
+            // Not in a menu or dialog of what it shows, which is elsewhere in the page.
+            if (event.currentTarget.contains(event.target)) selectTab(strip, active, false)
+          }}
+          data-testid="pane-body"
+        >
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            {active !== null && (
+              <PaneBody strip={strip} paneId={paneId} tab={active} focused={focused} />
+            )}
+          </div>
+          {folder !== null && (
+            <PaneFileTree
+              folder={folder}
+              form={!hasTree ? null : tree.docked ? 'docked' : 'floating'}
+              file={showsFile(pane)}
+              elsewhere={tree !== null && !hasTree}
+            />
+          )}
+          {drop !== null && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute z-20 animate-in rounded-md bg-foreground/10 fade-in-0"
+              style={{
+                ...DROP_BOXES[drop],
+                animationDuration: '150ms',
+                transition:
+                  'left 70ms ease-out, top 70ms ease-out, width 70ms ease-out, height 70ms ease-out',
+              }}
+              data-testid="pane-drop"
+              data-side={drop}
+            />
+          )}
+        </div>
       </div>
     </div>
   )
@@ -398,6 +437,63 @@ function tabName({ data }: Active | Over): string | undefined {
 }
 
 /**
+ * The least room that the tabs of a pane have in the window's top row, in CSS
+ * pixels: that of a tab and the `+`, and where some are files, of the buttons
+ * a file has beside them.
+ */
+const TABS_MIN_WIDTH = 150
+const FILE_TABS_MIN_WIDTH = 210
+
+/**
+ * Whether the tabs of the panes at the top of the room are in the window's top
+ * row: unless what that has at its two ends, as the project's name while the
+ * sidebar is closed, leaves one of them too little of it.
+ */
+function useWindowRow(
+  roomRef: RefObject<HTMLDivElement | null>,
+  layout: PaneLayout | null,
+  boxes: ReadonlyMap<string, Box>,
+): boolean {
+  const [fits, setFits] = useState(true)
+  // From where to where the panes at the top go, and what their tabs need.
+  const stretches = JSON.stringify(
+    [...boxes]
+      .filter(([, box]) => near(box.y, 0))
+      .map(([paneId, box]) => [
+        box.x,
+        box.x + box.width,
+        layout?.panes[paneId]?.tabs.some(isFileTab) === true ? FILE_TABS_MIN_WIDTH : TABS_MIN_WIDTH,
+      ]),
+  )
+  useLayoutEffect(() => {
+    const room = roomRef.current
+    const start = document.querySelector('[data-window-row-start]')
+    const end = document.querySelector('[data-window-row-end]')
+    const main = room?.closest('[data-main-area]')
+    if (room === null || start === null || end === null || main == null) return
+    const measure = () => {
+      // Where the room is once it has slid in: it ends where the main area does.
+      const { width } = room.getBoundingClientRect()
+      const left = main.getBoundingClientRect().right - width
+      const from = start.getBoundingClientRect().right
+      const to = end.getBoundingClientRect().left
+      const places = JSON.parse(stretches) as [number, number, number][]
+      setFits(
+        places.every(
+          ([a, b, least]) =>
+            Math.min(left + b * width, to) - Math.max(left + a * width, from) >= least,
+        ),
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const part of [room, start, end]) observer.observe(part)
+    return () => observer.disconnect()
+  }, [roomRef, stretches])
+  return fits
+}
+
+/**
  * The panes of a row of tabs, on the main area's right side: each where its
  * layout puts it, with a handle in the gap between two of them that resizes
  * them. A pane keeps its place in the page as panes are split off it or
@@ -414,17 +510,17 @@ export function Workspace({
   strip,
   folder,
   layout,
+  tree,
   besideLeft,
-  button,
 }: {
   strip: string
   /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   layout: PaneLayout | null
+  /** Where the folder's file tree is. */
+  tree: TreePlace | null
   /** Whether the main area's left side shows too. */
   besideLeft: boolean
-  /** Whether a button lies over its top right end. */
-  button: boolean
 }) {
   const t = useMessages()
   // Whether the user is on this side.
@@ -439,21 +535,31 @@ export function Workspace({
   // A press that moves the pointer less than 6px is a click.
   const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
 
-  // The room's size, which moving a divider with the keyboard needs.
-  useLayoutEffect(() => {
-    const room = roomRef.current
-    if (room === null) return
-    const observer = new ResizeObserver(() => {
+  // Its size, by which a pane has room for the file tree or not, and which
+  // moving a divider with the keyboard needs.
+  const takeRoom = useCallback((room: HTMLDivElement) => {
+    roomRef.current = room
+    const measure = () => {
       const { width, height } = room.getBoundingClientRect()
-      setWorkspaceRoom({ width, height })
-    })
+      useRightSideStore.setState({ room: { width, height } })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(room)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      roomRef.current = null
+    }
   }, [])
 
+  const boxes = useMemo(
+    () => (layout === null ? new Map<string, Box>() : paneBoxes(layout)),
+    [layout],
+  )
+  const inWindowRow = useWindowRow(roomRef, layout, boxes)
+
   if (layout === null)
-    return <div ref={roomRef} className={cn(CARD_CLASS, 'flex-1')} data-card="" />
-  const boxes = paneBoxes(layout)
+    return <div ref={takeRoom} className={cn(CARD_CLASS, 'flex-1')} data-card="" />
   const alone = boxes.size === 1 && !besideLeft
   const focused = focusedPane(layout)
   const tabsOf = (paneId: string) => drag?.items[paneId] ?? layout.panes[paneId]?.tabs ?? []
@@ -593,7 +699,7 @@ export function Workspace({
           setZone(null)
         }}
       >
-        <div ref={roomRef} className="relative min-h-0 flex-1" data-testid="workspace">
+        <div ref={takeRoom} className="relative min-h-0 flex-1" data-testid="workspace">
           {/* In the order the panes were made, so that none moves in the page as others come and go. */}
           {Object.entries(layout.panes).map(([paneId, pane]) => {
             const box = boxes.get(paneId)
@@ -605,11 +711,12 @@ export function Workspace({
                 paneId={paneId}
                 box={box}
                 tabs={tabsOf(paneId)}
-                active={pane.active}
+                pane={pane}
                 focused={here && paneId === focused}
                 alone={alone}
                 folder={folder}
-                button={button}
+                inWindowRow={inWindowRow && near(box.y, 0)}
+                tree={tree}
                 drop={zone?.paneId === paneId ? zone.side : null}
               />
             )

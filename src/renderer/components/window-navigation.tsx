@@ -11,6 +11,7 @@ import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { ProjectPickerButton } from './project-picker'
 import { Button } from './ui/button'
 import { SidebarTrigger } from './ui/sidebar'
+import { ROW_START_ANCHOR } from './window-row'
 
 /**
  * Where the navigation starts, in CSS pixels from the window's left edge: past
@@ -61,9 +62,10 @@ function useProjectShows(sidebarOpen: boolean): boolean {
  * forward among the pages shown. As the sidebar closes, these follow its edge
  * until they are beside the trigger, and next to them, the project the sidebar
  * would show comes out, which opens the list of all projects; all of them stay
- * there where the sidebar comes out over the page, below the row. The rest of the
- * row is the main area's (see `MainHeader`), which moves along; at its right
- * end, it leaves room for the window's buttons on Windows.
+ * there where the sidebar comes out over the page, below the row. The rest of
+ * the row is the main area's: what belongs to its cards, right above them, and
+ * the buttons at its right end (see `MainHeader`), which leave room for the
+ * window's own on Windows.
  */
 export function WindowNavigation() {
   const t = useMessages()
@@ -79,7 +81,7 @@ export function WindowNavigation() {
   return (
     <nav
       aria-label={t.window.navigation}
-      className="flex h-[40px] shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] [--sidebar-width:inherit] [app-region:drag]"
+      className="flex h-[40px] shrink-0 items-center pr-2 [--sidebar-width:inherit] [app-region:drag]"
       data-testid="window-navigation"
       data-full-screen={fullScreen}
     >
@@ -89,6 +91,8 @@ export function WindowNavigation() {
           'flex h-full min-w-0 items-center overflow-clip transition-[width] duration-200 ease-linear [--sidebar-width:inherit] [interpolate-size:allow-keywords] [overflow-clip-margin:4px] in-data-resizing:transition-none',
           sidebarOpen ? 'w-(--sidebar-width) shrink-0' : 'w-max',
         )}
+        style={ROW_START_ANCHOR}
+        data-window-row-start=""
       >
         {/* As wide as the sidebar, and sliding as it does, but no narrower than the buttons in it. */}
         <div

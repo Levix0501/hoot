@@ -11,13 +11,13 @@ export function sidebarSlide(): Animation[] {
 }
 
 /**
- * The slides of the main area's right side, which run while it or its file
- * tree slides in or out at the window's right edge, or goes to a new width.
+ * The slides of the main area's right side, which run while it slides in or
+ * out at the window's right edge, or its panes go to a new width.
  */
 export function rightSideSlide(): Animation[] {
   const side = document.querySelector('[data-right-side]')
-  const cards = side?.querySelectorAll('[data-right-panes], [data-file-tree], [data-file-panel]')
-  return [side, ...(cards ?? [])].flatMap((card) => card?.getAnimations() ?? [])
+  const panes = side?.querySelector('[data-right-panes]')
+  return [side, panes].flatMap((card) => card?.getAnimations() ?? [])
 }
 
 /** Resolves once `slide` runs no more, also when it turned back half way. */

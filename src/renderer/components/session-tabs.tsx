@@ -21,15 +21,16 @@ import { isUnsaved, useFilesStore } from '../store/files-store'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
+import { FilePanelToggle } from './files/file-panel'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { Icon } from './icon'
-import { BUTTON_ROOM_CLASS, CARD_HEADER_CLASS } from './main-card'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
 import { TabMenu } from './tab-menus'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { tabsPlace } from './window-row'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -37,7 +38,7 @@ import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
  */
 export const CORNERS = 'rounded-[12.5px] [corner-shape:superellipse(1.5)]'
 
-/** A tab, on the main area's background so that it hides what it passes over while dragged. */
+/** A tab, on the window's frame, whose background it has so that it hides what it passes over while dragged. */
 export const TAB = `group/tab relative flex h-7 w-full min-w-0 cursor-pointer items-center bg-background px-2 ${CORNERS}`
 
 /**
@@ -46,7 +47,7 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 cursor-pointer it
  * of `text-sm`. Both are paler in a pane beside where the user is.
  */
 export const LABEL =
-  'relative flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem]/[calc(1.25/0.875)] group-data-[focused=false]/tabs:opacity-70'
+  'relative flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem]/[calc(1.25/0.875)] text-foreground group-data-[focused=false]/tabs:opacity-70'
 
 /**
  * The shade of the current tab and of the tab being dragged, and of another
@@ -218,7 +219,7 @@ function SessionTab({
             className={cn(
               LABEL,
               'group-hover/tab:pe-5 group-has-focus-visible/tab:pe-5',
-              current ? 'text-foreground' : 'text-foreground/70',
+              current && 'text-accent-foreground',
             )}
           >
             <TabLabel toolId={session.toolId} providerId={session.providerId} name={name} />
@@ -341,7 +342,7 @@ function FileTab({
             className={cn(
               LABEL,
               current || unsaved ? 'pe-5' : 'group-hover/tab:pe-5',
-              current ? 'text-foreground' : 'text-foreground/70',
+              current && 'text-accent-foreground',
             )}
           >
             <ScrollingText data-testid="file-tab-name">{entryName(path)}</ScrollingText>
@@ -485,10 +486,7 @@ function PageTab({
           <div
             role="tab"
             aria-selected={current}
-            className={cn(
-              LABEL,
-              current ? 'pe-5 text-foreground' : 'text-foreground/70 group-hover/tab:pe-5',
-            )}
+            className={cn(LABEL, current ? 'pe-5 text-accent-foreground' : 'group-hover/tab:pe-5')}
           >
             {icon}
             <span className="flex min-w-0 flex-1">
@@ -600,7 +598,7 @@ export function DraggedTab({
   return (
     <div
       className={cn(
-        'group/tabs flex h-full items-center pe-1',
+        'group/tabs flex h-full items-center sidebar-colors pe-1',
         target.kind === 'file' ? 'w-36' : 'w-40',
       )}
       data-testid="session-tab-dragged"
@@ -608,7 +606,7 @@ export function DraggedTab({
     >
       <div className={TAB}>
         <TabShade shaded />
-        <div className={cn(LABEL, 'text-foreground')}>
+        <div className={cn(LABEL, 'text-accent-foreground')}>
           {session !== undefined ? (
             <TabLabel toolId={session.toolId} providerId={session.providerId} name={name} />
           ) : page !== undefined ? (
@@ -657,9 +655,11 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
 }
 
 /**
- * The tabs of a pane, in the row at the top of its card, in the order dragging
- * them sets. The blank parts of that row drag the window in a pane at the top
- * of the main area. The tab the pane shows is the current one. A thin line
+ * The tabs of a pane, on the window's frame right above its card, in the order
+ * dragging them sets: those of a pane at the top of the main area in the
+ * window's top row (`inWindowRow`), whose blank parts drag the window, while
+ * there is room for them (see `useWindowRow`), and others in a row of their
+ * own. The tab the pane shows is the current one. A thin line
  * sets off two tabs next to each other when neither is the current one. With
  * something else beside it, the tabs of the pane the user is in tell so: its
  * current tab has a stronger shade, and the tabs of the others are paler.
@@ -667,9 +667,10 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
  * is missing: it opens a new tab, whose page offers a Terminal session, a web
  * page or a file of the folder (see `NewTabPage`). While the tabs do not
  * fit, they scroll, and the `+` stays at the end of the row; they fade out
- * toward an end of the row while more of them lie beyond it. An SVG or
- * Markdown file's tab, when the pane shows it, has a button at the row's right
- * end that switches it between its image or preview and its text.
+ * toward an end of the row while more of them lie beyond it. While the pane
+ * shows a file, the row has the file's buttons at its right end: for an SVG or
+ * Markdown file, one that switches it between its image or preview and its
+ * text, and one for the folder's file tree, which is next to the file.
  */
 export function PaneTabs({
   strip,
@@ -678,8 +679,9 @@ export function PaneTabs({
   active,
   focused,
   folder,
-  atTop,
-  button,
+  inWindowRow,
+  atEnd,
+  hasTree,
 }: {
   strip: string
   paneId: string
@@ -689,10 +691,12 @@ export function PaneTabs({
   focused: boolean | null
   /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
-  /** Whether the pane is at the top of the main area. */
-  atTop: boolean
-  /** Whether a button lies over the right end of its top row. */
-  button: boolean
+  /** Whether they are in the window's top row. */
+  inWindowRow: boolean
+  /** Whether the pane is at the right end of the main area. */
+  atEnd: boolean
+  /** Whether the file tree is in the pane. */
+  hasTree: boolean
 }) {
   const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
@@ -748,12 +752,14 @@ export function PaneTabs({
     <div
       ref={setNodeRef}
       className={cn(
-        CARD_HEADER_CLASS,
-        'gap-3 ps-2',
-        button ? BUTTON_ROOM_CLASS : 'pe-2',
-        atTop && '[app-region:drag]',
+        'flex shrink-0 items-center gap-3 sidebar-colors ps-1.5',
+        inWindowRow ? 'fixed top-0 h-[40px]' : 'h-8.5 pb-1.5',
+        // Its buttons are in line with those at the end of the window's top row.
+        atEnd && !inWindowRow ? 'pe-3' : 'pe-1.5',
       )}
+      style={inWindowRow ? tabsPlace(paneId, atEnd) : undefined}
       data-testid="pane-tabs"
+      data-in-window-row={inWindowRow || undefined}
     >
       <div className="flex h-full min-w-0 flex-1 items-center">
         <div className="relative flex h-full min-w-0 items-center">
@@ -780,31 +786,29 @@ export function PaneTabs({
               ))}
             </div>
           </SortableContext>
-          {/*
-            The fades stay out of the area that drags the window. app-region
-            is inherited, so they would take the top row's `drag` and, coming
-            after the tabs, give it back to the ends of the first and the last
-            tab: the last tab's close button would neither light up nor take a
-            click. `initial` leaves them out, where `none` means `no-drag`.
-          */}
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 start-0 z-10 w-10 bg-linear-to-l from-transparent to-background opacity-0 transition-opacity duration-150 [app-region:initial] peer-data-more-before/tabs:opacity-100"
+            className="pointer-events-none absolute inset-y-0 start-0 z-10 w-10 bg-linear-to-l from-transparent to-background opacity-0 transition-opacity duration-150 peer-data-more-before/tabs:opacity-100"
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 end-0 z-10 w-10 bg-linear-to-r from-transparent to-background opacity-0 transition-opacity duration-150 [app-region:initial] peer-data-more-after/tabs:opacity-100"
+            className="pointer-events-none absolute inset-y-0 end-0 z-10 w-10 bg-linear-to-r from-transparent to-background opacity-0 transition-opacity duration-150 peer-data-more-after/tabs:opacity-100"
           />
         </div>
         {folder !== null && !missing && <NewTabButton folder={folder} paneId={paneId} />}
       </div>
-      {shown?.kind === 'file' && file !== undefined && toggle !== null && (
-        <FileViewToggle
-          folderId={shown.folder}
-          path={file.path}
-          view={toggle.view}
-          formatted={toggle.formatted}
-        />
+      {shown?.kind === 'file' && file !== undefined && (
+        <div className="flex shrink-0 items-center gap-1.5 [app-region:no-drag]">
+          {toggle !== null && (
+            <FileViewToggle
+              folderId={shown.folder}
+              path={file.path}
+              view={toggle.view}
+              formatted={toggle.formatted}
+            />
+          )}
+          {folder !== null && <FilePanelToggle paneId={paneId} shown={hasTree} />}
+        </div>
       )}
     </div>
   )

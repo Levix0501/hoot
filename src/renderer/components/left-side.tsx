@@ -5,6 +5,7 @@ import { tabStrip } from '../store/session-order'
 import { CARD_CLASS } from './main-card'
 import { StartPage } from './new-tab-page'
 import { SessionBody } from './session-body'
+import { cardAnchor, LEFT_SIDE_CARD } from './window-row'
 
 /**
  * The left side of the main area for a folder: a card with the session of an
@@ -31,7 +32,7 @@ export function LeftSide({
         'flex min-h-0 flex-1 flex-col',
         hiddenWidth !== null && 'absolute inset-y-0 left-0 opacity-0',
       )}
-      style={{ width: hiddenWidth ?? undefined }}
+      style={{ ...cardAnchor(LEFT_SIDE_CARD), width: hiddenWidth ?? undefined }}
       onPointerDownCapture={(event) => {
         if (!here && event.button === 0) focusLeft()
       }}

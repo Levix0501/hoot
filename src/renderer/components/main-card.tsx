@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '../lib/utils'
 import { sidebarDocked, useAppStore } from '../store/app-store'
+import { useRightSideStore } from '../store/right-side-store'
 import { SidebarInset } from './ui/sidebar'
 
 /**
@@ -13,15 +14,6 @@ export const CARD_CLASS =
 
 /** Where the main area's cards start, in CSS pixels from the window's top: right below its top row. */
 export const MAIN_CARD_TOP = 40
-
-/**
- * The row at the top of each of the main area's cards, over a line: its blank
- * parts drag the window.
- */
-export const CARD_HEADER_CLASS = 'flex h-13 shrink-0 items-center border-b'
-
-/** The room that row leaves at its right end for a button that lies over it. */
-export const BUTTON_ROOM_CLASS = 'pe-11'
 
 /** The lower corners of a card that something in it reaches. */
 export interface CardCorners {
@@ -53,8 +45,23 @@ export const CARD_CORNER_CLASS: Record<keyof CardCorners, string> = {
  */
 export function MainFrame({ children }: { children: ReactNode }) {
   const docked = useAppStore(sidebarDocked)
+  const ref = useRef<HTMLElement>(null)
+
+  // Its width, by which the right side has room for the file tree or not.
+  useLayoutEffect(() => {
+    const main = ref.current
+    if (main === null) return
+    const measure = () =>
+      useRightSideStore.setState({ mainWidth: main.getBoundingClientRect().width })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(main)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <SidebarInset
+      ref={ref}
       className={cn(
         // What is in it takes its width from the main area's, in `cqw`.
         '@container/main mr-2 mb-2 min-w-0 flex-row bg-transparent transition-[margin] duration-200 ease-linear',

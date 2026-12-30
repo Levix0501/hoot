@@ -14,11 +14,9 @@ import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { useMessages } from '../../lib/messages'
 import { listedProject } from '../../lib/sidebar-project'
-import { cn } from '../../lib/utils'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import { Icon } from '../icon'
-import { BUTTON_ROOM_CLASS, CARD_HEADER_CLASS } from '../main-card'
 import { ProjectGlyph } from '../project-glyph'
 import {
   ContextMenu,
@@ -129,9 +127,7 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   return (
-    <div
-      className={cn(CARD_HEADER_CLASS, 'gap-1.5 ps-4 text-sm [app-region:drag]', BUTTON_ROOM_CLASS)}
-    >
+    <div className="flex h-10 shrink-0 items-center gap-1.5 ps-4 pe-2 text-[0.8125rem]">
       <ProjectGlyph icon={project?.icon ?? null} />
       <span className="min-w-0 truncate">
         <span data-user-text="" data-testid="file-tree-name">
@@ -155,8 +151,8 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
  * The file panel's tree of a folder, with the icon of the folder's project, its
  * name and branch on one line above it (see {@link FolderTitle}), and its buttons
  * (see {@link FileTreeToolbar}). A click on a file opens it in a tab of its own
- * in the focused pane, or shows it in the pane it is open in, while the tree
- * keeps the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got
+ * in the pane the tree is in, or shows it in the pane it is open in, while the
+ * tree keeps the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got
  * to (Enter on Windows and Linux), gives its editor the keyboard focus too. A
  * click on no entry leaves none selected. A right click opens the menu of the
  * entry under the pointer, or of the folder itself on no entry: New File and New
@@ -216,7 +212,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   /** Opens a file in a tab of its own, or shows it; its editor takes the keyboard focus with `focus`. */
   const open = (entry: string | null, focus: boolean) => {
     if (entry === null || entry === '' || isFolderPath(entry)) return
-    requestOpenFile(folder, entry, { focus })
+    requestOpenFile(folder, entry, { focus, fromTree: true })
   }
 
   /** What the menu's Delete deletes: every selected entry when it is one of them, else its own. */

@@ -1,18 +1,19 @@
 /**
  * The columns of the window: the sidebar, the session on the main area's left
- * side, the panes on its right one, as many as lie side by side, and the file
- * tree. A window too narrow for all of them has the first of these: the sidebar
- * while the user has it open, one of the two sides, the other beside it, and
- * the tree. So none gets narrower than it can be used, and which ones show
- * changes only with the window and with what the user opens.
+ * side, and the panes on its right one, as many as lie side by side. A window
+ * too narrow for all of them has the first of these: the sidebar while the
+ * user has it open, one of the two sides, and the other beside it. So none
+ * gets narrower than it can be used, and which ones show changes only with the
+ * window and with what the user opens.
  *
  * What there is no column for waits until there is. The two sides take turns
- * meanwhile (see `shownSides`), and the sidebar and the tree come out over the
- * main area when they are asked for (see `Floating`).
+ * meanwhile (see `shownSides`), and the sidebar comes out over the main area
+ * when it is asked for (see `Floating`). The file tree has its room from the
+ * pane it is in (see `treeDocks`).
  */
 
 import { FILE_TREE_WIDTH } from '../../shared/file-panel'
-import { CARD_GAP, LEFT_MIN_WIDTH, PANES_MIN_WIDTH } from './row-sides'
+import { CARD_GAP, FILE_MIN_WIDTH, LEFT_MIN_WIDTH, PANES_MIN_WIDTH } from './row-sides'
 
 /** How much wider a window has room for one more column, in CSS pixels. */
 const COLUMN_STEP = 256
@@ -26,7 +27,7 @@ export function windowColumns(width: number): number {
   return Math.max(1, Math.floor(width / COLUMN_STEP) - 1)
 }
 
-/** What is out over the main area for now, for want of a column. */
+/** What is out over the page for now, for want of room beside it. */
 export type Floating = 'sidebar' | 'files'
 
 /** Whether a window with `columns` has one for the sidebar. */
@@ -45,7 +46,7 @@ const BESIDE_FLOATING = 56
  */
 export function besideSidebar(columns: number, treeOpen: boolean): number {
   if (!sidebarDocks(columns)) return BESIDE_FLOATING
-  const panes = columns >= 3 ? PANES_MIN_WIDTH + CARD_GAP : 0
-  const tree = columns >= 4 && treeOpen ? FILE_TREE_WIDTH.min + CARD_GAP : 0
-  return LEFT_MIN_WIDTH + CARD_GAP + panes + tree
+  if (columns < 3) return LEFT_MIN_WIDTH + CARD_GAP
+  const panes = columns >= 4 && treeOpen ? FILE_MIN_WIDTH + FILE_TREE_WIDTH.min : PANES_MIN_WIDTH
+  return LEFT_MIN_WIDTH + CARD_GAP + panes + CARD_GAP
 }

@@ -5,7 +5,7 @@ import {
   LayoutAlignRightIcon,
   SidebarRightIcon,
 } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
@@ -24,6 +24,7 @@ import { ToolIcon } from './tool-icon'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { useMainRow, useShownRow } from './use-main-row'
+import { LEFT_SIDE_CARD, ROW_END_ANCHOR, titlePlace } from './window-row'
 
 /**
  * The title of the session on the main area's left side: its agent's icon and
@@ -122,6 +123,23 @@ function FullViewToggle({ full }: { full: boolean }) {
   )
 }
 
+/**
+ * The end of the window's top row, with `children`, the buttons there, and
+ * the room of the window's own on Windows. It ends where the main area's cards
+ * do, and tabs that slide out of the window go under it.
+ */
+function RowEnd({ children }: { children?: ReactNode }) {
+  return (
+    <div
+      className="relative z-10 ms-auto flex h-full shrink-0 items-center gap-1.5 bg-sidebar pe-[calc(--spacing(3)+var(--window-controls-width))]"
+      style={ROW_END_ANCHOR}
+      data-window-row-end=""
+    >
+      {children}
+    </div>
+  )
+}
+
 /** What the header shows for the row of a folder. */
 function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
   const t = useMessages()
@@ -130,22 +148,30 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
   const here = useAppStore((state) => pageTab(state, state.currentPage) === null)
   return (
     <>
-      <div className={cn('flex min-w-24 flex-1 ps-1.5', shown.right && !here && 'opacity-70')}>
-        {!shown.left ? null : session === null ? (
-          <span
-            className="truncate px-[9px] text-[0.8125rem] font-medium"
-            data-testid="start-title"
-          >
-            {t.common.newSession}
-          </span>
-        ) : (
-          <SessionTitle key={session.id} session={session} />
-        )}
-      </div>
-      <div className="me-3 flex gap-1.5">
+      {shown.left && (
+        <div
+          className={cn(
+            'fixed top-0 flex h-[40px] items-center ps-1.5',
+            shown.right && !here && 'opacity-70',
+          )}
+          style={titlePlace(LEFT_SIDE_CARD)}
+        >
+          {session === null ? (
+            <span
+              className="truncate px-[9px] text-[0.8125rem] font-medium"
+              data-testid="start-title"
+            >
+              {t.common.newSession}
+            </span>
+          ) : (
+            <SessionTitle key={session.id} session={session} />
+          )}
+        </div>
+      )}
+      <RowEnd>
         {shown.right && (shown.left || shown.full) && <FullViewToggle full={shown.full} />}
         {!shown.full && <TabsToggle shown={shown.right} />}
-      </div>
+      </RowEnd>
     </>
   )
 }
@@ -153,13 +179,14 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
 /**
  * The main area's part of the window's top row: above its left side, the
  * title of the session there, in line with what the session shows, paler
- * while the user is on the right beside it; and at the row's end, above the
- * right side, the buttons that put that in full view and that show and hide
- * it, of which full view leaves the first alone. There is none for a main area
- * without a folder, as on a project's own page.
+ * while the user is on the right beside it; and at the row's end, the buttons
+ * that put the right side in full view and that show and hide it, of which
+ * full view leaves the first alone. The tabs of the right side's upper panes
+ * are between the two (see `PaneTabs`). A main area without a folder, as on a
+ * project's own page, has neither title nor buttons.
  */
 export function MainHeader() {
   const row = useMainRow()
-  if (row === null || row.folder === null) return null
+  if (row === null || row.folder === null) return <RowEnd />
   return <RowHeader key={row.strip} strip={row.strip} folder={row.folder} />
 }

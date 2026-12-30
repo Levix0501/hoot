@@ -1,7 +1,7 @@
 import { FolderTreeIcon } from '@hugeicons/core-free-icons'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { trashName } from '../../../shared/file-manager'
-import { entryName, folderKey, isFolderPath, type PanelFolder } from '../../../shared/files'
+import { entryName, isFolderPath } from '../../../shared/files'
 import { messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { rich, useMessages } from '../../lib/messages'
@@ -10,8 +10,7 @@ import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { trashNameOf, useFilesStore, type Deletion } from '../../store/files-store'
 import { Icon } from '../icon'
-import { CARD_CLASS } from '../main-card'
-import { NavigationButton } from '../navigation-button'
+import { FRAME_BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,49 +22,23 @@ import {
   AlertDialogTitle,
 } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
-import { FileTreePane } from './file-tree-pane'
 
 /**
- * The file tree of a folder, in a card at the end of the main area's right
- * side: `width` wide, in CSS, or without one, as wide as there is room.
+ * The button right of the tabs of a pane that shows a file, which shows the
+ * folder's file tree next to the file, where it comes to from another pane, or
+ * hides it again, with ⌘⇧E as its shortcut. Pressing it leaves the keyboard
+ * focus where it is.
  */
-export function FilePanel({
-  folder: { projectRoot, worktreePath },
-  width,
-  className,
-}: {
-  folder: PanelFolder
-  width: string | undefined
-  className?: string
-}) {
-  const folder = useMemo(() => ({ projectRoot, worktreePath }), [projectRoot, worktreePath])
-  return (
-    <div
-      className={cn(CARD_CLASS, 'flex', width === undefined ? 'flex-1' : 'shrink-0', className)}
-      style={{ width }}
-      data-card=""
-      data-file-panel=""
-      data-testid="file-panel"
-    >
-      <FileTreePane key={folderKey(folder)} folder={folder} />
-    </div>
-  )
-}
-
-/**
- * The button at the top right of the main area's right side that shows and
- * hides the file tree, with ⌘⇧E as its shortcut. Pressing it leaves the
- * keyboard focus where it is.
- */
-export function FilePanelToggle({ shown }: { shown: boolean }) {
+export function FilePanelToggle({ paneId, shown }: { paneId: string; shown: boolean }) {
   const t = useMessages()
   const toggleFileTree = useAppStore((state) => state.toggleFileTree)
   return (
     <NavigationButton label={t.files.togglePanel} shortcut="⌘⇧E">
       <Button
-        variant={shown ? 'secondary' : 'ghost'}
+        variant="ghost"
         size="icon-sm"
-        onClick={toggleFileTree}
+        className={cn(FRAME_BUTTON_CLASS, shown && 'bg-accent text-accent-foreground')}
+        onClick={() => toggleFileTree(paneId)}
         aria-label={t.files.togglePanel}
         aria-pressed={shown}
         data-testid="toggle-file-panel"

@@ -180,7 +180,7 @@ const shownAs = async (from: string, name: string) => {
 describe('a file named in the tree', () => {
   afterEach(() => setFileOpener((opened, path) => useFilesStore.getState().openFile(opened, path)))
 
-  it('opens with the keyboard in it, unless the next one is being named by then', async () => {
+  it('opens in the pane of the tree, with the keyboard in it unless the next one is being named by then', async () => {
     const opened = vi.fn<Parameters<typeof setFileOpener>[0]>()
     setFileOpener(opened)
     const { createEntry } = useFilesStore.getState()
@@ -189,8 +189,8 @@ describe('a file named in the tree', () => {
     expect(await createEntry(folder, 'b.md')).toBe(true)
     expect(await createEntry(folder, 'docs/')).toBe(true)
     expect(opened.mock.calls).toEqual([
-      [folder, 'a.md', { focus: true }],
-      [folder, 'b.md', { focus: false }],
+      [folder, 'a.md', { focus: true, fromTree: true }],
+      [folder, 'b.md', { focus: false, fromTree: true }],
     ])
   })
 })

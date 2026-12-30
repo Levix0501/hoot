@@ -60,6 +60,7 @@ import {
   type SessionInfo,
 } from '../../shared/session'
 import { isLoopbackLink } from '../../shared/browser'
+import type { FilePanelLayout } from '../../shared/file-panel'
 import { CHATS_FOLDER, folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import { terminalFontOf } from '../../shared/fonts'
 import { messages } from '../../shared/i18n/messages'
@@ -141,6 +142,7 @@ import {
   setFileTabsRenamer,
   useFilesStore,
   type FolderFiles,
+  type OpenFileOptions,
 } from './files-store'
 import { browserTabIds, browserTabOf, focusBrowserTab, useBrowserStore } from './browser-store'
 import { resetChangesView } from './changes-store'
@@ -154,7 +156,6 @@ import {
   focusedPane,
   focusPane as focusPaneIn,
   hasOpenedTabs,
-  hasShownFile,
   isNewTab,
   layoutTabs,
   leastWidth,
@@ -173,6 +174,7 @@ import {
   resizeSplit,
   sessionTab,
   shownTab,
+  showsFile,
   splitPane,
   stopZoom,
   tabProject,
@@ -180,7 +182,9 @@ import {
   tabsInRange,
   tabTarget,
   toggleZoom,
+  treePanes,
   withOpenTabs,
+  withTreePane,
   type Direction,
   type NodePath,
   type PaneLayout,
@@ -189,14 +193,20 @@ import {
   type Size,
   type TabRange,
 } from './pane-layout'
-import { moveRightEdge, setRightShare } from './right-side-store'
+import { moveRightEdge, setRightShare, useRightSideStore } from './right-side-store'
 import {
+  leastWithTree,
   PANES_MIN_WIDTH,
   PANES_SHARE,
+  panesWidths,
   shownSides,
+  treeDocks,
+  treePlace,
+  widthWithin,
   withSides,
   type RowSides,
   type ShownSides,
+  type TreePlace,
 } from './row-sides'
 import { showScheduledTask } from './scheduled-view-store'
 import { CHAT_TABS, lastShownFirst, relativeSession, tabKey, tabStrip } from './session-order'
@@ -425,8 +435,8 @@ export interface AppState {
   /** How many columns the window has room for (see `window-columns.ts`). */
   columns: number
   /**
-   * What is out over the main area for now, as the window has no column for
-   * it, until something is picked in it or it is put away; `null` for nothing.
+   * What is out over the page for now, as there is no room for it beside that,
+   * until something is picked in it or it is put away; `null` for nothing.
    */
   floating: Floating | null
   /**
@@ -731,13 +741,14 @@ export interface AppState {
    */
   setFullView(full: boolean, held?: boolean): void
   /**
-   * Shows the file tree on the right of the row shown while a file tab is
-   * shown, or hides it where it shows. Where there is no column for it, it is
-   * out over the main area instead, and stays open or closed as the user had
-   * it.
+   * Shows the file tree of the row shown next to a file shown there, or hides
+   * it where it shows: in the pane `paneId`, or without one, in the focused
+   * pane if that shows a file, and else where it was. It is in one pane at a
+   * time. Where a pane has no room for it, it is out over the file instead,
+   * and stays open or closed as the user had it.
    */
-  toggleFileTree(): void
-  /** Puts away what is out over the main area (see `floating`). */
+  toggleFileTree(paneId?: string): void
+  /** Puts away what is out over the page (see `floating`). */
   closeFloating(): void
   /**
    * Shows a tab of a row: its session's page or its file's, in its pane,
@@ -768,15 +779,16 @@ export interface AppState {
   /**
    * Opens a file of a folder in a tab of its own, in the focused pane of the
    * folder's row of tabs (see `openTab`), or shows it in the pane it is open
-   * in; its editor takes the keyboard focus with `focus`. With `paneId`, as
-   * from the new tab that pane shows, it opens there instead, from another
+   * in; its editor takes the keyboard focus with `focus`. With `fromTree`, it
+   * opens in the pane the folder's tree is in instead of the focused one. With
+   * `paneId`, as from the new tab that pane shows, it opens there, from another
    * pane too. For `CHATS_FOLDER`, that row is the one of no folder. A text
    * file shows from the line numbered `line`, where one is given.
    */
   openFile(
     folder: PanelFolder,
     path: string,
-    options: { focus: boolean; paneId?: string; line?: number },
+    options: OpenFileOptions & { paneId?: string; line?: number },
   ): void
   /**
    * Opens a file that a session names, by its full path, on the right of the
@@ -1376,28 +1388,27 @@ export function shownLayout(
   return withOpenTabs(layout ?? newLayout(FIRST_PANE), open)
 }
 
-/** A layout's room, which the window's panes take, as it was last laid out. */
-let workspaceRoom: Size = { width: 0, height: 0 }
-
-/** Notes the room the panes of the row shown take, which moving a divider with the keyboard needs. */
-export function setWorkspaceRoom(room: Size): void {
-  workspaceRoom = room
-}
-
-/** The room the panes of the row shown took as the window was drawn last. */
-export function lastWorkspaceRoom(): Size {
-  return workspaceRoom
-}
-
 /**
  * How small a pane can get, half the gaps beside it included: room for a few
  * tabs and a few lines of a terminal.
  */
 export const PANE_MIN_SIZE: Size = { width: 240, height: 160 }
 
-/** How narrow the panes of a layout can get together, beside the left side, in CSS pixels. */
-export function panesLeast(layout: PaneLayout): number {
-  return Math.max(PANES_MIN_WIDTH, leastWidth(layout, PANE_MIN_SIZE))
+/**
+ * How narrow the panes of a layout can get together, beside the left side, in
+ * CSS pixels, in a main area `mainWidth` wide, and with the file tree as `tree`
+ * has it; `null` in a row without one.
+ */
+export function panesLeast(
+  layout: PaneLayout,
+  tree: FilePanelLayout | null,
+  mainWidth: number,
+): number {
+  return Math.max(
+    PANES_MIN_WIDTH,
+    leastWidth(layout, PANE_MIN_SIZE),
+    tree?.open === true ? leastWithTree(layout, tree.treeWidth, mainWidth) : 0,
+  )
 }
 
 /** How far ⌘⌃ and an arrow key move a divider, in CSS pixels. */
@@ -1437,16 +1448,20 @@ export function layoutIn(
   return shownLayout(state.layouts[strip], openTabsOf(state.sessions, strip))
 }
 
-/** The layouts with a row's replaced by `layout`; without a layout for the row when `null`. */
+/**
+ * The layouts with a row's replaced by `layout`, which keeps the pane its file
+ * tree is in (see `withTreePane`); without a layout for the row when `null`.
+ */
 function withLayout(
   layouts: AppState['layouts'],
   strip: string,
   layout: PaneLayout | null,
 ): AppState['layouts'] {
-  if (layouts[strip] === layout) return layouts
+  const kept = layout === null ? null : withTreePane(layout)
+  if (layouts[strip] === kept) return layouts
   const changed = { ...layouts }
-  if (layout === null) delete changed[strip]
-  else changed[strip] = layout
+  if (kept === null) delete changed[strip]
+  else changed[strip] = kept
   return changed
 }
 
@@ -1505,40 +1520,32 @@ export function rightSideOf(layout: PaneLayout | null): { panes: number; zoomed:
   return { panes: paneColumns(stopZoom(layout)), zoomed: layout.zoomed !== null }
 }
 
-/** What tells which of a row's sides are on screen, with the file tree. */
+/** What tells which of a row's sides are on screen. */
 type SidesState = Pick<AppState, 'layouts' | 'sessions' | 'rowSides' | 'columns' | 'sidebarOpen'>
 
-/**
- * Which of a row's two sides are on screen while the main area shows the row
- * (see `shownSides`), or would be with the file tree open or not, as `tree`
- * says. The file tree only follows a shown file tab.
- */
-function sidesOf(
-  state: SidesState,
-  strip: string,
-  tree: boolean = useFilesStore.getState().layout.open,
-): ShownSides {
-  const layout = layoutIn(state, strip)
-  const file = strip !== CHAT_TABS && hasShownFile(layout)
-  const row = { folder: strip !== CHAT_TABS, tree: file && tree, ...rightSideOf(layout) }
+/** Which of a row's two sides are on screen while the main area shows the row (see `shownSides`). */
+function sidesOf(state: SidesState, strip: string): ShownSides {
+  const row = { folder: strip !== CHAT_TABS, ...rightSideOf(layoutIn(state, strip)) }
   return shownSides(state.rowSides[strip], row, mainColumns(state))
 }
 
-/**
- * Whether the file tree is on screen, in its column or out over the main area:
- * only while a folder's row shows a file tab.
- */
-export function fileTreeShown(state: AppState): boolean {
-  const row = shownRow(state)
-  if (row === null || row.folder === null) return false
-  if (!hasShownFile(layoutIn(state, row.strip))) return false
-  return state.floating === 'files' || sidesOf(state, row.strip).tree
+/** How narrow the panes of a row can get now beside its left side (see `panesLeast`). */
+function leastOf(strip: string, layout: PaneLayout): number {
+  const tree = strip === CHAT_TABS ? null : useFilesStore.getState().layout
+  return panesLeast(layout, tree, useRightSideStore.getState().mainWidth)
 }
 
-/** Whether a row's right side, once it shows, has a column for the file tree. */
-function treeDocks(state: SidesState, strip: string): boolean {
-  const rowSides = withSides(state.rowSides, strip, { closed: false })
-  return sidesOf({ ...state, rowSides }, strip, true).tree
+/** Where the file tree of the row shown is on screen (see `treePlace`); `null` while it is not. */
+export function shownTree(state: AppState): TreePlace | null {
+  const row = shownRow(state)
+  if (row === null || row.folder === null) return null
+  const { mainWidth, room } = useRightSideStore.getState()
+  return treePlace(
+    layoutIn(state, row.strip),
+    sidesOf(state, row.strip),
+    { open: useFilesStore.getState().layout.open, floating: state.floating === 'files' },
+    { main: mainWidth, panes: room.width },
+  )
 }
 
 /**
@@ -2431,8 +2438,15 @@ export function focusOffers(id: string): void {
   shown.focus({ preventScroll: true })
 }
 
-/** The sidebar, or the list of the settings' pages, and the file tree that is out over the main area. */
-export const FLOATING = '[data-slot="sidebar-container"], [data-floating-files]'
+/** What can be out over the page: the sidebar, or the list of the settings' pages, and the file tree. */
+export const FLOATING = '[data-slot="sidebar-container"], [data-file-tree]'
+
+/** Puts a part of the window away, given by its selector: the keyboard focus goes back into the page, if it was in there. */
+function putAway(part: string, change: () => void): void {
+  const hadFocus = document.activeElement?.closest(part) != null
+  change()
+  if (hadFocus) focusCurrentTerminal()
+}
 
 /** Whether a page offers what can open: a new tab's, or the one a session is started from. */
 function hasOffers(page: Page | null): page is NewTabPage | StartPage {
@@ -3506,7 +3520,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const split = divider === null ? null : nodeAt(layout.root, divider.path)
     if (divider === null || split?.kind !== 'split') {
       const across = direction === 'left' || direction === 'right'
-      if (across && sidesOf(get(), strip).left) moveRightEdge(delta, panesLeast(layout))
+      if (across && sidesOf(get(), strip).left) moveRightEdge(delta, leastOf(strip, layout))
       return
     }
     const sizes = movedDivider(
@@ -3515,7 +3529,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       divider.index,
       split.sizes,
       delta,
-      workspaceRoom,
+      useRightSideStore.getState().room,
       PANE_MIN_SIZE,
     )
     if (sizes !== null) get().resizePanes(strip, divider.path, sizes)
@@ -4843,32 +4857,34 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (full && !held && !row.onRight) openRightSide(strip)
     },
 
-    toggleFileTree() {
+    toggleFileTree(paneId) {
       if (get().settingsOpen) return
-      const files = useFilesStore.getState()
       const row = shownRow(get())
-      if (row === null || row.folder === null) return
-      if (!hasShownFile(layoutIn(get(), row.strip))) return
-      if (sidesOf(get(), row.strip).tree) files.setPanelOpen(false)
-      else if (treeDocks(get(), row.strip)) {
-        files.setPanelOpen(true)
-        openRightSide(row.strip)
-      } else if (sidesOf(get(), row.strip).right) {
-        set({ floating: get().floating === 'files' ? null : 'files' })
-      } else {
-        openRightSide(row.strip)
-        if (sidesOf(get(), row.strip).right && !sidesOf(get(), row.strip).tree) {
-          set({ floating: 'files' })
-        }
+      const before = row === null || row.folder === null ? null : layoutIn(get(), row.strip)
+      if (row === null || before === null) return
+      const { strip } = row
+      const files = useFilesStore.getState()
+      const shown = shownTree(get())
+      if (shown !== null && (paneId === undefined || paneId === shown.paneId)) {
+        if (!shown.docked) get().closeFloating()
+        else putAway('[data-file-tree]', () => files.setPanelOpen(false))
+        return
       }
+      const focused = focusedPane(before)
+      const pane = paneId ?? (showsFile(before.panes[focused]) ? focused : treePanes(before)[0])
+      if (pane === undefined) return
+      if (!sidesOf(get(), strip).right) openRightSide(strip)
+      const layout = { ...(layoutIn(get(), strip) ?? before), tree: pane }
+      set((state) => ({ layouts: withLayout(state.layouts, strip, layout) }))
+      const { mainWidth: main, share } = useRightSideStore.getState()
+      const panes = widthWithin(share * main, panesWidths(main, leastOf(strip, layout)))
+      if (treeDocks(layout, pane, sidesOf(get(), strip).left, { main, panes })) {
+        files.setPanelOpen(true)
+      } else set({ floating: 'files' })
     },
 
     closeFloating() {
-      if (get().floating === null) return
-      // The keyboard focus goes back into the page, if it was in there.
-      const hadFocus = document.activeElement?.closest(FLOATING) != null
-      set({ floating: null })
-      if (hadFocus) focusCurrentTerminal()
+      if (get().floating !== null) putAway(FLOATING, () => set({ floating: null }))
     },
 
     selectTab(strip, tab, focus = true) {
@@ -4961,7 +4977,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       useFilesStore.getState().renameTabs(key, renames)
     },
 
-    openFile(folder, path, { focus, paneId, line }) {
+    openFile(folder, path, { focus, fromTree, paneId, line }) {
       if (path === '' || isFolderPath(path)) return
       const strip = tabStrip(folder)
       const key = folderKey(folder)
@@ -4970,10 +4986,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       const isOpen = files?.tabs.some((candidate) => candidate.path === path) === true
       const before = layoutIn(get(), strip)
       const from = isOpen && before !== null ? paneOf(before, tab) : null
+      const treePane = fromTree === true ? shownTree(get())?.paneId : undefined
       const rowWith = (state: AppState): PaneLayout => {
         const layout = layoutIn(state, strip)
-        if (layout !== null && paneId !== undefined && layout.panes[paneId] !== undefined) {
-          return openTab(layout, tab, paneId)
+        const pane = paneId ?? (from === null ? treePane : undefined)
+        if (layout !== null && pane !== undefined && layout.panes[pane] !== undefined) {
+          return openTab(layout, tab, pane)
         }
         // A file open in a pane shows there.
         if (layout !== null && from !== null) return activateTab(layout, tab)
@@ -5010,7 +5028,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ openingFile: null })
       if (openingFile === null || path === null) return
       const { folder, paneId } = openingFile
-      get().openFile(folder, path, { focus: true, paneId })
+      get().openFile(folder, path, { focus: true, fromTree: paneId === undefined, paneId })
     },
 
     openPage(folder, url) {

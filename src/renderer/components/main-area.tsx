@@ -6,7 +6,7 @@ import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { isProjectPage, type ProjectPage, type ProjectPageKind } from '../store/page-history'
-import { FloatingFilePanel } from './files/floating-file-panel'
+import { useFloatingTreeEnds } from './files/pane-file-tree'
 import { Icon } from './icon'
 import { LeftSide } from './left-side'
 import { CARD_CLASS, MainFrame } from './main-card'
@@ -22,22 +22,24 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from './ui/empty'
-import { useMainRow, useShownRow, type MainRow } from './use-main-row'
+import { useMainRow, useShownRow, useTreePlace, type MainRow } from './use-main-row'
 
 /**
  * The two sides of a row of tabs: for a folder, the session of an agent there
- * on the left (see `LeftSide`), and on the right the row's panes and the
- * folder's file tree (see `RightSide`), as many of them as there are columns
- * for (see `shownSides`), and over them the tree while it is out for want of
- * one (see `FloatingFilePanel`); for no folder, its panes alone. While the edge
- * between the two sides is held, the left one stays also where that is dragged
- * past it, out of sight, so that it is there at once on the way back. The files
+ * on the left (see `LeftSide`), and on the right the row's panes, one of them
+ * with the folder's file tree (see `RightSide`), as many of the two as there
+ * are columns for (see `shownSides`); for no folder, its panes alone. While the
+ * edge between the two sides is held, the left one stays also where that is
+ * dragged past it, out of sight, so that it is there at once on the way back. The files
  * open in the row on screen are looked at again as the window gets the focus,
  * and followed on disk, also those of a folder on another computer, which that
  * computer follows.
  */
 function RowSidesPage({ strip, folder }: MainRow) {
   const { layout, shown } = useShownRow({ strip, folder })
+  // As the right side slides out, the tree stays in it.
+  const tree = useTreePlace(folder, layout, { ...shown, right: true })
+  useFloatingTreeEnds(shown.right && tree?.docked === false)
   // While the edge between the two sides is held, how wide the left one was before.
   const [held, setHeld] = useState<number | null>(null)
   const showFolder = useFilesStore((state) => state.showFolder)
@@ -57,12 +59,10 @@ function RowSidesPage({ strip, folder }: MainRow) {
         folder={folder}
         layout={layout}
         shown={shown}
+        tree={tree}
         held={held !== null}
         onHeld={setHeld}
       />
-      {folder !== null && (
-        <FloatingFilePanel folder={folder} docked={shown.tree} allowed={shown.file} />
-      )}
     </>
   )
 }

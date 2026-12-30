@@ -112,10 +112,10 @@ vi.mock('./remote-store', () => ({
 vi.mock('./work-queue-store', () => ({ startWorkQueue: async () => {} }))
 
 import {
-  fileTreeShown,
   layoutIn,
   mainColumns,
   rightSideOf,
+  shownTree,
   useAppStore,
   type UiSession,
 } from './app-store'
@@ -180,6 +180,7 @@ beforeEach(() => {
     renaming: null,
   })
   useBrowserStore.setState({ tabs: [] })
+  useRightSideStore.setState({ mainWidth: 0, room: { width: 0, height: 0 } })
   useAppStore.setState({
     opened: true,
     projects: [projectA, projectB],
@@ -214,6 +215,9 @@ beforeEach(() => {
     sidebarProject: projectA.root,
   })
 })
+
+/** Whether the file tree is on screen. */
+const fileTreeShown = (state: ReturnType<typeof useAppStore.getState>) => shownTree(state) !== null
 
 describe('default right side and file tree following files', () => {
   it('starts a folder row with a single new tab on the right and hides the file tree', () => {
@@ -378,6 +382,7 @@ describe('default right side and file tree following files', () => {
 
   it('toggles a floating file tree in a narrow window only while a file tab is shown', () => {
     useAppStore.setState({ columns: 3 })
+    useRightSideStore.setState({ mainWidth: 900, room: { width: 360, height: 800 } })
     const app = useAppStore.getState()
     app.showStart(folderA)
 
@@ -390,7 +395,7 @@ describe('default right side and file tree following files', () => {
 
     app.toggleFileTree()
     expect(useAppStore.getState().floating).toBe('files')
-    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+    expect(shownTree(useAppStore.getState())?.docked).toBe(false)
 
     app.toggleFileTree()
     expect(useAppStore.getState().floating).toBeNull()
@@ -401,10 +406,68 @@ describe('default right side and file tree following files', () => {
 /** The state of the app as it is now. */
 const app = () => useAppStore.getState()
 
+/** The layout of the row of `folderA`. */
+const layoutA = () => layoutIn(app(), projectA.root)!
+
+/** The files open in a pane of that row, by their paths. */
+const filesIn = (paneId: string) =>
+  layoutA().panes[paneId]!.tabs.flatMap((tab) => {
+    const target = tabTarget(tab)
+    return target.kind === 'file' ? [target.path] : []
+  })
+
+describe('the pane of the file tree', () => {
+  let top = ''
+  let bottom = ''
+
+  // A file at the top and one below it, where the user is.
+  beforeEach(() => {
+    app().showStart(folderA)
+    app().openFile(folderA, 'top.ts', { focus: true })
+    top = layoutA().recent[0]!
+    app().splitFocusedPane('bottom')
+    app().openFile(folderA, 'bottom.ts', { focus: true })
+    bottom = layoutA().recent[0]!
+  })
+
+  it('stays as another pane shows a file, until the button there brings the tree over', () => {
+    expect([filesIn(top), filesIn(bottom)]).toEqual([['top.ts'], ['bottom.ts']])
+    expect(shownTree(app())).toEqual({ paneId: top, docked: true })
+    app().toggleFileTree(bottom)
+    expect(shownTree(app())).toEqual({ paneId: bottom, docked: true })
+    app().toggleFileTree(bottom)
+    expect(shownTree(app())).toBeNull()
+    expect(useFilesStore.getState().layout.open).toBe(false)
+    app().toggleFileTree(top)
+    expect(shownTree(app())?.paneId).toBe(top)
+  })
+
+  it('is the focused one as the tree is shown without its button', () => {
+    app().toggleFileTree()
+    expect(shownTree(app())).toBeNull()
+    app().toggleFileTree()
+    expect(shownTree(app())?.paneId).toBe(bottom)
+  })
+
+  it('takes the files picked in the tree, but for those open in another', () => {
+    app().openFile(folderA, 'picked.ts', { focus: false, fromTree: true })
+    expect(filesIn(top)).toEqual(['top.ts', 'picked.ts'])
+    app().openFile(folderA, 'bottom.ts', { focus: false, fromTree: true })
+    expect([filesIn(top), filesIn(bottom)]).toEqual([['top.ts', 'picked.ts'], ['bottom.ts']])
+    app().openFile(folderA, 'typed.ts', { focus: false })
+    expect(filesIn(bottom)).toEqual(['bottom.ts', 'typed.ts'])
+  })
+
+  it('goes over to the other file as its own closes', () => {
+    app().closeTab(projectA.root, layoutA().panes[top]!.active!)
+    expect(shownTree(app())).toEqual({ paneId: bottom, docked: true })
+  })
+})
+
 /** What is on screen of the row of `folderA`: `split` for both sides, or the one there. */
 const onScreen = () => {
   const right = rightSideOf(layoutIn(app(), projectA.root))
-  const row = { folder: true, tree: false, ...right }
+  const row = { folder: true, ...right }
   const sides = shownSides(app().rowSides[projectA.root], row, mainColumns(app()))
   return sides.left && sides.right ? 'split' : sides.full ? 'full' : sides.left ? 'left' : 'right'
 }
@@ -501,11 +564,7 @@ describe('full view of the right side', () => {
 
   it('keeps the width that the panes had beside the left side', () => {
     const width = { getBoundingClientRect: () => ({ width: 500 }) }
-    const query = vi
-      .spyOn(document, 'querySelector')
-      .mockImplementation((selector) =>
-        selector === '[data-file-panel]' ? null : (width as Element),
-      )
+    const query = vi.spyOn(document, 'querySelector').mockReturnValue(width as Element)
     useRightSideStore.setState({ share: 0.5 })
     app().setFullView(true)
     app().runShortcut({ kind: 'move-divider', direction: 'left' })

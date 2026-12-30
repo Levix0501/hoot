@@ -327,9 +327,12 @@ export interface PanelEditor {
 }
 
 let nextTabId = 1
-/** How a file opens: whether its editor takes the keyboard focus. */
+/** How a file opens. */
 export interface OpenFileOptions {
+  /** Whether its editor takes the keyboard focus. */
   focus: boolean
+  /** Whether it is opened from the folder's tree: one that is not open yet opens in the tree's pane. */
+  fromTree?: boolean
 }
 
 type FileOpener = (folder: PanelFolder, path: string, options: OpenFileOptions) => void
@@ -1200,7 +1203,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         if (!isFolderPath(entry)) {
           // The keyboard stays with the name of the next one, which may be typed by now.
           const focus = trees.get(folderKey(folder))?.isNamingNewEntry !== true
-          requestOpenFile(folder, entry, { focus })
+          requestOpenFile(folder, entry, { focus, fromTree: true })
         }
         return true
       }

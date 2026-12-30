@@ -95,6 +95,8 @@ export interface PaneLayout {
   readonly recent: readonly string[]
   /** The pane that takes all the room while the others hide, if one does. */
   readonly zoomed: string | null
+  /** The pane the file tree was in last, once it was in one (see `treePanes`). */
+  readonly tree?: string
 }
 
 /** A side of a pane, where a pane split off it goes. */
@@ -388,6 +390,7 @@ export function splitPane(
     })),
   )
   return {
+    ...layout,
     root,
     panes: { ...layout.panes, [newId]: { tabs: [], active: null } },
     recent: [newId, ...layout.recent],
@@ -421,6 +424,7 @@ export function removePane(layout: PaneLayout, paneId: string): PaneLayout {
   const panes = { ...layout.panes }
   delete panes[paneId]
   return {
+    ...layout,
     root,
     panes,
     recent: layout.recent.filter((id) => id !== paneId),
@@ -720,14 +724,34 @@ export function shownTab(layout: PaneLayout): PaneTab | null {
   return layout.panes[focusedPane(layout)]?.active ?? null
 }
 
-/** Whether any pane shown in `layout` currently shows a file tab. */
-export function hasShownFile(layout: PaneLayout | null): boolean {
-  if (layout === null) return false
-  for (const paneId of paneBoxes(layout).keys()) {
-    const active = layout.panes[paneId]?.active
-    if (active != null && tabTarget(active).kind === 'file') return true
-  }
-  return false
+/** Whether a tab is a file's. */
+export function isFileTab(tab: PaneTab): boolean {
+  return tabTarget(tab).kind === 'file'
+}
+
+/** Whether a pane shows a file. */
+export function showsFile(pane: Pane | undefined): boolean {
+  return pane?.active != null && isFileTab(pane.active)
+}
+
+/**
+ * The panes that the file tree can be in, next to the file each of them shows:
+ * first the one it was in last, then the others, the one focused last first.
+ */
+export function treePanes(layout: PaneLayout): string[] {
+  const shown = paneBoxes(layout)
+  const panes = layout.recent.filter((id) => shown.has(id) && showsFile(layout.panes[id]))
+  return panes.includes(layout.tree ?? '') ? [...withFirst(panes, layout.tree!)] : panes
+}
+
+/**
+ * The layout that keeps the pane the file tree is in, so that the tree stays
+ * there as others show files too. While a pane is zoomed, it keeps the one the
+ * tree goes back to.
+ */
+export function withTreePane(layout: PaneLayout): PaneLayout {
+  const [tree] = layout.zoomed === null ? treePanes(layout) : []
+  return tree === undefined || tree === layout.tree ? layout : { ...layout, tree }
 }
 
 /** Whether `layout` holds anything beyond a single new tab. */

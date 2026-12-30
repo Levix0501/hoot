@@ -11,7 +11,6 @@ import {
   focusedPane,
   focusPane,
   hasOpenedTabs,
-  hasShownFile,
   isNewTab,
   layoutTabs,
   leastWidth,
@@ -38,7 +37,9 @@ import {
   tabsInRange,
   tabTarget,
   toggleZoom,
+  treePanes,
   withOpenTabs,
+  withTreePane,
   type PaneLayout,
 } from './pane-layout'
 
@@ -485,23 +486,51 @@ describe('shownTab', () => {
   })
 })
 
-describe('hasShownFile', () => {
-  it('is true while any shown pane shows a file tab', () => {
-    expect(hasShownFile(null)).toBe(false)
-    expect(hasShownFile(onePane(n))).toBe(false)
-    expect(hasShownFile(onePane(a))).toBe(false)
-    expect(hasShownFile(onePane(f))).toBe(true)
-    expect(hasShownFile(activateTab(onePane(f, a), a))).toBe(false)
-    expect(hasShownFile(activateTab(onePane(f, a), f))).toBe(true)
+describe('treePanes', () => {
+  /** A file in `p1` and another in `p2` below it, which is focused. */
+  const twoFiles = placeTab(
+    splitPane(onePane(f, a), 'p1', 'bottom', 'p2'),
+    fileTab('/G', 'src/g.ts'),
+    'p2',
+  )
+
+  it('are those that show a file, the one focused last first', () => {
+    expect([onePane(n), onePane(a), onePane(f)].map(treePanes)).toEqual([[], [], ['p1']])
+    expect(treePanes(twoFiles)).toEqual(['p2', 'p1'])
+    expect(treePanes(focusPane(twoFiles, 'p1'))).toEqual(['p1', 'p2'])
+    expect(treePanes(activateTab(twoFiles, a))).toEqual(['p2'])
   })
 
-  it('follows visible panes across splits and zoom', () => {
-    const split = placeTab(splitPane(onePane(f), 'p1', 'right', 'p2'), a, 'p2')
-    expect(hasShownFile(split)).toBe(true)
-    // Zooming the terminal pane hides the file pane.
-    expect(hasShownFile(toggleZoom(split))).toBe(false)
-    // Zooming the file pane keeps it shown.
-    expect(hasShownFile(toggleZoom(focusPane(split, 'p1')))).toBe(true)
+  it('start with the one the tree was in', () => {
+    const kept = withTreePane(twoFiles)
+    expect(treePanes(focusPane(kept, 'p1'))).toEqual(['p2', 'p1'])
+    expect(treePanes(removePane(kept, 'p2'))).toEqual(['p1'])
+  })
+
+  it('are only those on screen while one is zoomed', () => {
+    expect(treePanes(toggleZoom(twoFiles))).toEqual(['p2'])
+    expect(treePanes(toggleZoom(activateTab(twoFiles, a)))).toEqual([])
+  })
+})
+
+describe('withTreePane', () => {
+  it('keeps the pane as others show files, and until another one takes the tree', () => {
+    const kept = withTreePane(onePane(f, a))
+    expect(kept.tree).toBe('p1')
+    const split = placeTab(splitPane(kept, 'p1', 'bottom', 'p2'), fileTab('/G', 'src/g.ts'), 'p2')
+    expect(withTreePane(split)).toBe(split)
+    expect(split.tree).toBe('p1')
+    expect(withTreePane(activateTab(split, a)).tree).toBe('p2')
+  })
+
+  it('leaves a layout without a file as it is, and one with a zoomed pane', () => {
+    const terminals = twoPanes()
+    expect(withTreePane(terminals)).toBe(terminals)
+    const kept = withTreePane(onePane(f))
+    const zoomed = toggleZoom(
+      placeTab(splitPane(kept, 'p1', 'bottom', 'p2'), fileTab('/G', 'src/g.ts'), 'p2'),
+    )
+    expect(withTreePane(zoomed)).toBe(zoomed)
   })
 })
 

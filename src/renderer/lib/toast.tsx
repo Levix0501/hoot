@@ -87,7 +87,10 @@ function Toast({
       // A quarter rounder than the buttons around, its corners superellipses;
       // it changes at once on hover, and its text is as heavy as the toast's.
       className="h-6 rounded-[12.5px] border-border bg-clip-border px-2 text-xs leading-4 font-normal transition-none [corner-shape:superellipse(1.5)]"
-      onClick={() => {
+      onClick={({ currentTarget }) => {
+        // As the keyboard focus leaves the toasts, they put it back where it
+        // was: before the work, which may take it elsewhere.
+        currentTarget.blur()
         action.onClick()
         sonner.dismiss(id)
       }}

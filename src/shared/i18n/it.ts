@@ -1240,7 +1240,6 @@ export const it: Messages = {
       search: 'Cerca provider',
       searchShort: 'Cerca',
       custom: 'Personalizzato',
-      canRun: (agent) => `Utilizzabile con ${agent}`,
       key: 'Chiave API',
       getKey: 'Ottieni una chiave',
       showKey: 'Mostra chiave',
@@ -1255,18 +1254,20 @@ export const it: Messages = {
       searchModelsPlaceholder: 'Cerca modelli…',
       selectAll: 'Seleziona tutti',
       deselectAll: 'Deseleziona tutti',
-      inUse: (count) =>
+      usedBy: 'Usato da',
+      added: (name) => `“${name}” aggiunto`,
+      deleteTitle: (name) => `Eliminare “${name}”?`,
+      deleteNote: 'Verrà eliminata anche la sua chiave.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Elimina prima l’agente che lo usa'
-          : `Lo usano ${count} agenti: elimina prima quelli`,
-      agentsRunOnIt: 'Elimina prima gli agenti che lo usano.',
+          ? 'Lo usa un agente, che avrà bisogno di un altro modello.'
+          : `Lo usano ${count} agenti, che avranno bisogno di un altro modello.`,
       gone: 'Il provider non esiste più.',
       cannotRunAgent: 'Questo agente non può usare questo provider.',
       needsName: 'Un provider deve avere un nome.',
       needsAddress: 'Un provider deve avere un indirizzo.',
       couldNotAdd: 'Impossibile aggiungere il provider.',
       couldNotSave: 'Impossibile salvare il provider.',
-      couldNotDelete: 'Impossibile eliminare il provider.',
       groups: {
         vendor: 'Produttori',
         gateway: 'Gateway',

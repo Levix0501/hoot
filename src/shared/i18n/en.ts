@@ -1318,7 +1318,6 @@ export const en = {
       search: 'Search providers',
       searchShort: 'Search',
       custom: 'Custom',
-      canRun: (agent: string) => `${agent} can run it`,
       key: 'API key',
       getKey: 'Get a key',
       showKey: 'Show key',
@@ -1333,16 +1332,20 @@ export const en = {
       searchModelsPlaceholder: 'Search models…',
       selectAll: 'Select all',
       deselectAll: 'Deselect all',
-      inUse: (count: number) =>
-        `${count === 1 ? 'An agent runs' : `${count} agents run`} on it: delete them first`,
-      agentsRunOnIt: 'Agents run on it: delete them first.',
+      usedBy: 'Used by',
+      added: (name: string) => `${name} added`,
+      deleteTitle: (name: string) => `Delete “${name}”?`,
+      deleteNote: 'Its key is deleted with it.',
+      deleteInUse: (count: number) =>
+        count === 1
+          ? 'An agent runs on it and will need another model.'
+          : `${count} agents run on it and will need another model.`,
       gone: 'The provider no longer exists.',
       cannotRunAgent: 'The provider cannot run this agent.',
       needsName: 'A provider needs a name.',
       needsAddress: 'A provider needs an address.',
       couldNotAdd: 'Could not add the provider.',
       couldNotSave: 'Could not save the provider.',
-      couldNotDelete: 'Could not delete the provider.',
       groups: {
         vendor: 'Vendors',
         gateway: 'Gateways',

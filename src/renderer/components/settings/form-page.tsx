@@ -2,7 +2,7 @@ import { ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from '@hugeicons/core-fre
 import { useState, type ReactNode } from 'react'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { closeForms, leaveForms } from '../../store/form-store'
+import { leaveForms } from '../../store/form-store'
 import { Icon } from '../icon'
 import {
   AlertDialog,
@@ -116,7 +116,7 @@ export function FormPage({
   )
 }
 
-/** Deletes what a form is about, once the question has been answered, and closes the dialog. */
+/** Deletes what a form is about, once the question has been answered, and leaves the form. */
 export function FormDelete({
   title,
   description,
@@ -153,7 +153,7 @@ export function FormDelete({
               variant="destructive"
               onClick={() => {
                 onDelete()
-                closeForms()
+                leaveForms()
               }}
               data-testid="form-delete-confirm"
             >

@@ -294,6 +294,20 @@ describe('an agent on another harness', () => {
     })
   })
 
+  it('starts one that is new on the provider it is asked for on, with the first of its models', () => {
+    const asked = { providerId: deepseek.id }
+    expect(draftOnHarness('codex', asked, providers, undefined, catalogs)).toEqual({
+      harness: 'codex',
+      providerId: deepseek.id,
+      name: null,
+      enabled: true,
+      model: 'deepseek-v4-pro',
+      effort: null,
+      extraArgs: [],
+      modelMap: {},
+    })
+  })
+
   it('goes to the harness’s own account where its provider cannot run it', () => {
     const own = draft({ providerId: subscription.id, model: 'opus', effort: 'max' })
     expect(draftOnHarness('codex', own, providers, undefined, catalogs)).toMatchObject({
@@ -303,7 +317,7 @@ describe('an agent on another harness', () => {
       effort: null,
     })
     // As one that is new does.
-    expect(draftOnHarness('claude', null, providers, stateWith({}), catalogs)).toEqual({
+    expect(draftOnHarness('claude', {}, providers, stateWith({}), catalogs)).toEqual({
       harness: 'claude',
       providerId: subscription.id,
       name: null,
@@ -319,15 +333,13 @@ describe('an agent on another harness', () => {
     const signedOut = stateWith({ signedOut: true, models: [] })
     const claudeOnly = { ...bailian, id: 'p-claude', urls: { anthropic: 'https://x.example' } }
     const codexOnly = { ...bailian, id: 'p-codex', urls: { responses: 'https://x.example' } }
-    expect(draftOnHarness('pi', null, [bailian], signedOut, catalogs).providerId).toBe(bailian.id)
+    expect(draftOnHarness('pi', {}, [bailian], signedOut, catalogs).providerId).toBe(bailian.id)
     expect(
-      draftOnHarness('codex', null, [claudeOnly, codexOnly], signedOut, catalogs).providerId,
+      draftOnHarness('codex', {}, [claudeOnly, codexOnly], signedOut, catalogs).providerId,
     ).toBe(codexOnly.id)
     // Without one, there is the account to sign in to.
-    expect(draftOnHarness('pi', null, [], signedOut, catalogs).providerId).toBe(
-      ownProvider('pi').id,
-    )
-    const antigravity = draftOnHarness('antigravity', null, [bailian], signedOut, catalogs)
+    expect(draftOnHarness('pi', {}, [], signedOut, catalogs).providerId).toBe(ownProvider('pi').id)
+    const antigravity = draftOnHarness('antigravity', {}, [bailian], signedOut, catalogs)
     expect(antigravity.providerId).toBe(ownProvider('antigravity').id)
   })
 })

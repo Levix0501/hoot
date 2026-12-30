@@ -179,40 +179,40 @@ export function draftWithModel(
 }
 
 /**
- * An agent on a harness, moved there from another one or new (`from` `null`):
- * on the provider it was on where the harness can run it, with the model and
- * the effort level it had there where they are offered; else on the harness's
- * own account, or while the harness is signed in to none, on the first of the
- * user's providers it can run. Its arguments and its roles' models, which
- * another harness does not take, stay behind.
+ * An agent on a harness, moved there from another one, or new, from what is
+ * known of it already: on the provider it was on where the harness can run it,
+ * with the model and the effort level it had there where they are offered;
+ * else on the harness's own account, or while the harness is signed in to
+ * none, on the first of the user's providers it can run. Its arguments and its
+ * roles' models, which another harness does not take, stay behind.
  */
 export function draftOnHarness(
   harness: CodingToolId,
-  from: AgentDraft | null,
+  from: Partial<AgentDraft>,
   providers: readonly Provider[],
   state: AgentState | undefined,
   catalogs: ModelCatalogs,
 ): AgentDraft {
+  const { name = null, enabled = true, model: had = null, effort: level = null } = from
   const blank: AgentDraft = {
     harness,
     providerId: OWN_PROVIDER_IDS[harness],
-    name: from?.name ?? null,
-    enabled: from?.enabled ?? true,
+    name,
+    enabled,
     model: null,
     effort: null,
     extraArgs: [],
     modelMap: {},
   }
   const runs = providers.filter((provider) => canRun(provider, harness))
-  const kept = runs.find((provider) => provider.id === from?.providerId)
-  if (from === null || kept === undefined) {
+  const kept = runs.find((provider) => provider.id === from.providerId)
+  if (kept === undefined) {
     const first = state?.launchOptions?.signedOut === true ? runs[0] : undefined
     return first === undefined ? blank : { ...blank, providerId: first.id }
   }
-  const moved = { ...blank, model: from.model }
-  const { model } = draftOnProvider(moved, kept, state, catalogs, undefined)
+  const { model } = draftOnProvider({ ...blank, model: had }, kept, state, catalogs, undefined)
   const efforts = effortsOf(harness, model, kept, state, catalogs)
-  const effort = from.effort !== null && efforts.includes(from.effort) ? from.effort : null
+  const effort = level !== null && efforts.includes(level) ? level : null
   return { ...blank, providerId: kept.id, model, effort }
 }
 

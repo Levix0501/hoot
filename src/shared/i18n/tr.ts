@@ -1231,7 +1231,6 @@ export const tr: Messages = {
       search: 'Sağlayıcılarda ara',
       searchShort: 'Ara',
       custom: 'Özel',
-      canRun: (agent) => `${agent} ile çalışır`,
       key: 'API anahtarı',
       getKey: 'Anahtar al',
       showKey: 'Anahtarı göster',
@@ -1246,18 +1245,20 @@ export const tr: Messages = {
       searchModelsPlaceholder: 'Modellerde arayın…',
       selectAll: 'Tümünü seç',
       deselectAll: 'Tüm seçimleri kaldır',
-      inUse: (count) =>
+      usedBy: 'Kullanan ajanlar',
+      added: (name) => `${name} eklendi`,
+      deleteTitle: (name) => `“${name}” silinsin mi?`,
+      deleteNote: 'Anahtarı da silinir.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Bir ajan bunu kullanıyor: önce onu silin'
-          : `${count} ajan bunu kullanıyor: önce onları silin`,
-      agentsRunOnIt: 'Bunu kullanan ajanlar var: önce onları silin.',
+          ? 'Bir ajan bunu kullanıyor; ona başka bir model seçmeniz gerekecek.'
+          : `${count} ajan bunu kullanıyor; onlara başka bir model seçmeniz gerekecek.`,
       gone: 'Sağlayıcı artık yok.',
       cannotRunAgent: 'Bu ajan bu sağlayıcıyla çalışamaz.',
       needsName: 'Sağlayıcının bir adı olmalı.',
       needsAddress: 'Sağlayıcının bir adresi olmalı.',
       couldNotAdd: 'Sağlayıcı eklenemedi.',
       couldNotSave: 'Sağlayıcı kaydedilemedi.',
-      couldNotDelete: 'Sağlayıcı silinemedi.',
       groups: {
         vendor: 'Üreticiler',
         gateway: 'Ağ geçitleri',

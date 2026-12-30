@@ -307,6 +307,7 @@ const chats = Object.assign(emitter(), {
     }
   }),
   opened: vi.fn<(id: string) => void>(),
+  setProvider: vi.fn<(id: string, providerId: string, model: string | null) => void>(),
   rename: vi.fn<(id: string, name: string) => boolean>(() => true),
   setTitle: vi.fn<(id: string, title: string) => void>(),
   delete: vi.fn<(id: string) => Promise<void>>(async () => {}),
@@ -786,7 +787,7 @@ const providers = Object.assign(emitter(), {
   provider: vi.fn<(id: string) => Provider | undefined>((id) => findProvider([], id)),
   addProvider: vi.fn<(input: unknown) => unknown>(() => ({ ok: true })),
   updateProvider: vi.fn<(id: string, change: unknown) => unknown>(() => ({ ok: true })),
-  removeProvider: vi.fn<(id: string) => unknown>(() => ({ ok: true })),
+  removeProvider: vi.fn<(id: string) => void>(),
   addAgent: vi.fn<(input: unknown) => unknown>(() => ({ ok: true })),
   updateAgent: vi.fn<(id: string, change: unknown) => void>(),
   orderAgents: vi.fn<(ids: string[]) => void>(),
@@ -1985,6 +1986,57 @@ describe('the messages of saved sessions', () => {
     }
   })
 
+  it('goes on where its agent starts now once its provider is deleted', async () => {
+    const kimi: Provider = {
+      id: 'p-kimi',
+      name: 'Kimi',
+      presetId: 'kimi',
+      planId: null,
+      apiKey: 'sk-kimi',
+      keyHeader: 'bearer',
+      urls: { anthropic: 'https://api.moonshot.cn/anthropic' },
+      models: ['kimi-k3.1-pro'],
+      cloud: null,
+      own: null,
+    }
+    /** What a session of the deleted provider starts with, its agent being on another by now, or `null`. */
+    const startedWith = async (on: { providerId: string; model: string } | null) => {
+      const agent = { ...ownAgent('claude'), effort: 'max', ...on }
+      providers.agent.mockImplementation(() => (on === null ? undefined : agent))
+      chats.prepareSession.mockResolvedValueOnce({
+        folder: local.folder,
+        launch: { conversationId: local.conversationId, resume: true },
+        providerId: 'p-gone',
+        model: 'gone-1',
+        agentId: 'claude',
+      })
+      expect(await startLocal()).toMatchObject({ ok: true })
+      return (sessionManager.start.mock.lastCall as unknown[] | undefined)?.[3]
+    }
+    providers.provider.mockImplementation((id) => findProvider([kimi], id))
+    try {
+      expect(await startedWith({ providerId: kimi.id, model: 'kimi-k3.1-pro' })).toMatchObject({
+        settings: { model: 'kimi-k3.1-pro', effort: 'max' },
+        provider: kimi,
+      })
+      // It is that one's from now on.
+      expect(chats.setProvider.mock.calls).toEqual([[local.id, kimi.id, 'kimi-k3.1-pro']])
+      // Its agent is on the deleted one still, or gone too: without a model of that one's.
+      expect(await startedWith({ providerId: 'p-gone', model: 'gone-2' })).toMatchObject({
+        settings: { model: null, effort: 'max' },
+        provider: null,
+      })
+      expect(await startedWith(null)).toMatchObject({
+        settings: { model: null, effort: null },
+        provider: null,
+      })
+      expect(chats.setProvider).toHaveBeenCalledTimes(1)
+    } finally {
+      providers.provider.mockImplementation((id) => findProvider([], id))
+      providers.agent.mockImplementation((id) => madeAgents.find((a) => a.id === id))
+    }
+  })
+
   it('gives the saved sessions, makes one in a worktree, and passes on every change of them', async () => {
     expect(await invoke(IpcChannel.listSavedSessions)).toEqual([saved, local])
     expect(
@@ -3019,8 +3071,9 @@ describe('the messages of the Harnesses page', () => {
     expect(providers.addProvider.mock.calls).toEqual([[kimi], [vertex]])
     await invoke(IpcChannel.updateProvider, 'p-kimi', { apiKey: 'sk-new' })
     expect(providers.updateProvider).toHaveBeenCalledWith('p-kimi', { apiKey: 'sk-new' })
-    await invoke(IpcChannel.removeProvider, 'p-kimi')
-    expect(providers.removeProvider).toHaveBeenCalledWith('p-kimi')
+    send(IpcChannel.removeProvider, 'p-kimi')
+    send(IpcChannel.removeProvider, 7)
+    expect(providers.removeProvider.mock.calls).toEqual([['p-kimi']])
 
     const agent = { harness: 'claude', providerId: 'p-kimi', model: 'kimi-k3.1-pro' }
     const mapped = { ...agent, modelMap: { haiku: 'kimi-k3', subagent: 'kimi-k3' } }

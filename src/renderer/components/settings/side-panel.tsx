@@ -1,51 +1,6 @@
-import { useMessages } from '../../lib/messages'
-
 /**
  * A side panel's own classes: no padding or gap of its own, full width up to
  * the panel's maximum so it fits narrow dialogs cleanly, and no ring as the
  * focus comes back to it.
  */
 export const SIDE_PANEL = 'gap-0 p-0 outline-none data-[side=right]:w-full [app-region:no-drag]'
-
-/**
- * The name atop a provider's panel, which reads as a title and edits in
- * place, the one it gets left blank as its placeholder: its saved one, or the
- * one a new provider gets. Esc puts back the name it had, where it was
- * changed.
- */
-export function TitleName({
-  value,
-  own,
-  onChange,
-  onRevert,
-  testId,
-}: {
-  value: string
-  own: string
-  onChange: (text: string) => void
-  /** Puts back the name it had; `null` where nothing was changed. */
-  onRevert?: (() => void) | null
-  testId: string
-}) {
-  const t = useMessages()
-  return (
-    <input
-      value={value}
-      placeholder={own}
-      onChange={(event) => onChange(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Enter') event.currentTarget.blur()
-        if (event.key === 'Escape' && onRevert) {
-          // Only the change goes; the next Esc closes the panel.
-          event.stopPropagation()
-          onRevert()
-        }
-      }}
-      spellCheck={false}
-      aria-label={t.common.name}
-      className="-ml-1.5 h-8 min-w-0 flex-1 rounded-md bg-transparent px-1.5 text-base font-semibold outline-none placeholder:text-foreground hover:bg-muted/60 focus:bg-transparent focus:ring-3 focus:ring-ring/50"
-      data-testid={testId}
-    />
-  )
-}

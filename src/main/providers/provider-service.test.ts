@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatabaseSync } from 'node:sqlite'
-import { OWN_PROVIDER_IDS, type Provider } from '../../shared/providers'
+import { OWN_PROVIDER_IDS, type Provider, type ProvidersState } from '../../shared/providers'
 import { openDatabase } from '../database/database'
 import { ProviderService } from './provider-service'
 import { ProviderStore } from './provider-store'
@@ -191,20 +191,31 @@ describe('ProviderService', () => {
     expect(taken('claude')).toEqual([])
   })
 
-  it('keeps a provider an agent runs on', () => {
+  it('deletes a provider agents run on, which stay to be given another', () => {
     const providers = service()
     const added = providers.addProvider(deepseek)
     if (!added.ok) throw new Error(added.message)
-    const agent = providers.addAgent({
+    const made = providers.addAgent({
       harness: 'claude',
       providerId: added.provider.id,
       model: 'deepseek-pro',
     })
-    if (!agent.ok) throw new Error(agent.message)
-    expect(providers.removeProvider(added.provider.id)).toMatchObject({ ok: false })
-    providers.removeAgent(agent.agent.id)
-    expect(providers.removeProvider(added.provider.id)).toEqual({ ok: true })
-    expect(service().getState().providers).toEqual([])
+    if (!made.ok) throw new Error(made.message)
+    const { agent } = made
+    const changed = vi.fn<(state: ProvidersState) => void>()
+    providers.on('changed', changed)
+    providers.removeProvider(added.provider.id)
+    expect(changed.mock.calls).toEqual([[{ providers: [], agents: [agent] }]])
+    expect(service().getState()).toEqual({ providers: [], agents: [agent] })
+    // Gone already.
+    providers.removeProvider(added.provider.id)
+    expect(changed).toHaveBeenCalledTimes(1)
+    providers.updateAgent(agent.id, { providerId: OWN_PROVIDER_IDS.claude, model: 'opus' })
+    expect(service().agent(agent.id)).toEqual({
+      ...agent,
+      providerId: OWN_PROVIDER_IDS.claude,
+      model: 'opus',
+    })
   })
 
   it('changes a provider as it is asked, keeping what it is not', () => {

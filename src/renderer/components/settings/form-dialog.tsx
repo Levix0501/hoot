@@ -5,12 +5,15 @@ import { closeForms, leaveForms, useForms, type Form } from '../../store/form-st
 import { Dialog, DialogContent } from '../ui/dialog'
 import { AgentForm } from './agent-form'
 import { NewProviderForm, ProviderPresets } from './new-provider-form'
+import { ProviderForm } from './provider-form'
 
 /** A form, by what it makes or changes. */
 function FormOf({ form, nested }: { form: Form; nested: boolean }) {
   switch (form.kind) {
     case 'agent':
       return <AgentForm {...form} nested={nested} />
+    case 'provider':
+      return <ProviderForm {...form} nested={nested} />
     case 'provider-presets':
       return <ProviderPresets {...form} nested={nested} />
     case 'new-provider':

@@ -6,7 +6,7 @@ import {
   ViewOffSlashIcon,
 } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   AZURE_PATH,
   catalogModelIds,
@@ -51,30 +51,27 @@ export function Field({
 }
 
 function KeyField({
+  id,
   value,
   onChange,
   keyUrl,
   autoFocus,
-  onEnter,
 }: {
+  id: string
   value: string
   onChange: (value: string) => void
   keyUrl: string | null
-  autoFocus?: boolean
-  onEnter?: () => void
+  autoFocus: boolean
 }) {
   const t = useMessages()
   const [shown, setShown] = useState(false)
   return (
     <InputGroup>
       <InputGroupInput
-        id="provider-key"
+        id={id}
         type={shown ? 'text' : 'password'}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) onEnter?.()
-        }}
         autoFocus={autoFocus}
         spellCheck={false}
         autoComplete="off"
@@ -432,35 +429,50 @@ function PlanField({
 }
 
 /**
- * The fields of a provider being added or edited, whose name is its panel's
- * title. A preset's: its plan or region, the addresses that fixes,
- * read-only, what reaches it (a key; Azure's endpoint, the path Hoot adds
- * shown in it; Vertex AI's project) and its models; one of the user's own:
- * its addresses, key and models. With `autoFocus`, the one to fill first
+ * The fields of a provider being added or edited: its name, where it is one
+ * to give it (`ownName`). A preset's: its plan or region, the addresses that
+ * fixes, read-only, what reaches it (a key; Azure's endpoint, the path Hoot
+ * adds shown in it; Vertex AI's project) and its models; one of the user's
+ * own: its addresses, key and models. With `autoFocus`, the one to fill first
  * takes the focus: the first address of one of the user's own, a preset's
  * endpoint, project or key.
  */
 export function ProviderFields({
   preset,
   draft,
+  ownName,
   onChange,
-  onSubmit,
   autoFocus = false,
 }: {
   preset: ProviderPreset | null
   draft: FormDraft
+  /** The name it has where none is typed. */
+  ownName?: string
   onChange: (draft: FormDraft) => void
-  /** What Enter does in the last field, where the fields are in no form. */
-  onSubmit?: () => void
   autoFocus?: boolean
 }) {
   const t = useMessages()
   const catalogs = useAppStore((state) => state.modelCatalogs)
+  // Those of a form opened from another one are in the page along with that one's.
+  const id = useId()
   const plan = preset === null ? null : presetPlan(preset, draft.planId)
   const keyUrl = plan?.keyUrl ?? preset?.keyUrl ?? null
   const catalog = draftCatalog(draft)
   return (
     <div className="flex flex-col gap-4">
+      {ownName !== undefined && (
+        <Field label={t.common.name} htmlFor={`${id}-name`}>
+          <Input
+            id={`${id}-name`}
+            value={draft.name}
+            placeholder={ownName}
+            onChange={(event) => onChange({ ...draft, name: event.target.value })}
+            spellCheck={false}
+            autoComplete="off"
+            data-testid="provider-name"
+          />
+        </Field>
+      )}
       {preset === null && (
         <Field label={t.settings.providers.addresses}>
           <UrlsField
@@ -473,10 +485,10 @@ export function ProviderFields({
       {preset !== null && <PlanField preset={preset} draft={draft} onChange={onChange} />}
       {preset !== null && <AddressList urls={addressesOf(preset, draft)} />}
       {preset?.endpoint !== undefined && (
-        <Field label={t.settings.providers.endpoint} htmlFor="provider-endpoint">
+        <Field label={t.settings.providers.endpoint} htmlFor={`${id}-endpoint`}>
           <InputGroup>
             <InputGroupInput
-              id="provider-endpoint"
+              id={`${id}-endpoint`}
               value={draft.endpoint}
               onChange={(event) => onChange({ ...draft, endpoint: event.target.value })}
               placeholder={preset.endpoint}
@@ -492,29 +504,26 @@ export function ProviderFields({
         </Field>
       )}
       {preset?.cloud === 'vertex' ? (
-        <Field label={t.common.project} htmlFor="provider-project">
+        <Field label={t.common.project} htmlFor={`${id}-project`}>
           <Input
-            id="provider-project"
+            id={`${id}-project`}
             value={draft.project}
             onChange={(event) => onChange({ ...draft, project: event.target.value })}
             placeholder="my-project"
             spellCheck={false}
             className="font-mono text-xs md:text-xs"
             autoFocus={autoFocus}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) onSubmit?.()
-            }}
             data-testid="provider-project"
           />
         </Field>
       ) : (
-        <Field label={t.settings.providers.key} htmlFor="provider-key">
+        <Field label={t.settings.providers.key} htmlFor={`${id}-key`}>
           <KeyField
+            id={`${id}-key`}
             value={draft.apiKey}
             onChange={(apiKey) => onChange({ ...draft, apiKey })}
             keyUrl={keyUrl}
             autoFocus={autoFocus && preset !== null && preset.endpoint === undefined}
-            onEnter={onSubmit}
           />
         </Field>
       )}

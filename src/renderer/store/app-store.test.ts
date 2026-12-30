@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelFolder, ReadFileResult } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
-import { OWN_PROVIDER_IDS, type Agent } from '../../shared/providers'
+import { OWN_PROVIDER_IDS, type Agent, type Provider } from '../../shared/providers'
 import { getCodingTool } from '../../shared/tools'
 
 const { api } = vi.hoisted(() => {
@@ -47,6 +47,7 @@ const { api } = vi.hoisted(() => {
       getFontSettings: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
       onFontSettingsChanged: vi.fn<() => void>(),
       orderAgents: vi.fn<(ids: string[]) => void>(),
+      removeProvider: vi.fn<(id: string) => void>(),
     },
   }
 })
@@ -607,6 +608,34 @@ const madeAgent = (id: string): Agent => ({
   createdAt: 1,
 })
 const agentOrder = () => useAppStore.getState().providers?.agents.map(({ id }) => id)
+
+describe('a provider deleted', () => {
+  it('goes at once, and leaves the agents on it', () => {
+    const { removeProvider } = useAppStore.getState()
+    const kimi: Provider = {
+      id: 'p-kimi',
+      name: 'Kimi',
+      presetId: 'kimi',
+      planId: null,
+      apiKey: 'sk-kimi',
+      keyHeader: 'bearer',
+      urls: {},
+      models: ['kimi-k3'],
+      cloud: null,
+      own: null,
+    }
+    const relay = { ...kimi, id: 'p-relay', name: 'Relay' }
+    const agents = [{ ...madeAgent('a'), providerId: kimi.id }, madeAgent('b')]
+    useAppStore.setState({ providers: { providers: [kimi, relay], agents } })
+    api.removeProvider.mockClear()
+    removeProvider(kimi.id)
+    expect(useAppStore.getState().providers).toEqual({ providers: [relay], agents })
+    expect(api.removeProvider.mock.calls).toEqual([[kimi.id]])
+    useAppStore.setState({ providers: null })
+    removeProvider(relay.id)
+    expect(useAppStore.getState().providers).toBeNull()
+  })
+})
 
 describe('the order of the agents', () => {
   it('changes at once as one is moved to the place of another, and is kept', () => {

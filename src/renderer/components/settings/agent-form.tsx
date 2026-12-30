@@ -1,6 +1,6 @@
 import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { AlertCircleIcon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { AgentState } from '../../../shared/agents'
 import { chatAgent } from '../../../shared/chats'
 import {
@@ -196,17 +196,26 @@ function Advanced({
 }
 
 /** An agent on a harness, moved there from another or new, by what is known now (see `draftOnHarness`). */
-function movedDraft(harness: CodingToolId, from: AgentDraft | null): AgentDraft {
+function movedDraft(harness: CodingToolId, from: Partial<AgentDraft>): AgentDraft {
   const { agents, modelCatalogs, providers } = useAppStore.getState()
   const state = agents?.agents.find(({ id }) => id === harness)
   return draftOnHarness(harness, from, providers?.providers ?? [], state, modelCatalogs)
 }
 
-/** The harness a new agent starts on: that of the default agent, else the first installed. */
-function useFirstHarness(): CodingToolId {
+/**
+ * The harness a new agent starts on: that of the default agent, else the first
+ * installed; of those that can run the provider it is asked for on, if any can.
+ */
+function useFirstHarness(providerId: string | undefined): CodingToolId {
   const { installed } = useHarnesses()
   const agent = useAppStore(({ tools, providers }) => chatAgent(tools, providers))
-  return agent?.harness ?? installed[0]?.id ?? 'claude'
+  const provider = useAppStore((app) =>
+    app.providers?.providers.find(({ id }) => id === providerId),
+  )
+  const harnesses = installed.map(({ id }) => id)
+  if (agent !== null) harnesses.unshift(agent.harness)
+  const runs = harnesses.find((id) => provider === undefined || canRun(provider, id))
+  return runs ?? harnesses[0] ?? 'claude'
 }
 
 /**
@@ -216,10 +225,13 @@ function useFirstHarness(): CodingToolId {
  */
 export function AgentForm({
   id,
+  providerId,
   onMade,
   nested,
 }: {
   id: string | null
+  /** The provider a new one is asked for on. */
+  providerId?: string
   /** Told the id of a new one, once made. */
   onMade?: (id: string) => void
   nested: boolean
@@ -235,15 +247,16 @@ export function AgentForm({
   const [agent] = useState<Agent | null>(
     () => all.agents.find((candidate) => candidate.id === id) ?? null,
   )
-  const firstHarness = useFirstHarness()
+  const firstHarness = useFirstHarness(providerId)
   const [harness, setHarness] = useState(agent?.harness ?? firstHarness)
   const [drafts, setDrafts] = useState<Partial<Record<CodingToolId, AgentDraft>>>(() => ({
-    [harness]: agent === null ? movedDraft(harness, null) : draftOf(agent),
+    [harness]: agent === null ? movedDraft(harness, { providerId }) : draftOf(agent),
   }))
   const [name, setName] = useState(agent?.name ?? '')
   /** A model picked that the provider serves but does not list, which it does once this is saved. */
   const [unlisted, setUnlisted] = useState<ModelChoice | null>(null)
   const [saving, setSaving] = useState(false)
+  const nameId = useId()
   // One it was signed in to no account for as they were last read may offer models now.
   useEffect(() => api.readAgentModels(harness), [harness])
 
@@ -288,14 +301,14 @@ export function AgentForm({
   const save = async () => {
     setSaving(true)
     if (lists && unlisted.model !== null) {
-      const { id: providerId, models } = unlisted.provider
-      const result = await updateProvider(providerId, { models: [...models, unlisted.model] })
+      const { id: sourceId, models } = unlisted.provider
+      const result = await updateProvider(sourceId, { models: [...models, unlisted.model] })
       if (!result.ok) return failed(t.settings.providers.couldNotSave, result.message)
     }
     if (agent === null) {
-      const { providerId, model, effort, extraArgs, modelMap } = shown
-      const made = { harness, providerId, model, effort, extraArgs, modelMap, name: given }
-      const result = await makeAgent(made)
+      const { model, effort, extraArgs, modelMap } = shown
+      const made = { harness, model, effort, extraArgs, modelMap, name: given }
+      const result = await makeAgent({ ...made, providerId: shown.providerId })
       if (!result.ok) return failed(t.settings.agent.couldNotMake, result.message)
       onMade?.(result.agent.id)
     } else {
@@ -351,9 +364,9 @@ export function AgentForm({
             }
           />
         </Field>
-        <Field label={t.common.name} htmlFor="agent-name">
+        <Field label={t.common.name} htmlFor={nameId}>
           <Input
-            id="agent-name"
+            id={nameId}
             value={name}
             placeholder={own}
             onChange={(event) => setName(event.target.value)}

@@ -1,146 +1,101 @@
-import { ArrowRight01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { cn } from 'cn'
-import { useState } from 'react'
-import { canRun, maskKey, providerMark, type Provider } from '../../../shared/providers'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState } from 'react'
+import { canRun, hostOf, maskKey, providerMark, type Provider } from '../../../shared/providers'
 import { getCodingTool } from '../../../shared/tools'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
+import { openForm } from '../../store/form-store'
 import { Icon } from '../icon'
 import { ProviderMarkIcon } from '../provider-icon'
 import { ToolIcon } from '../tool-icon'
-import { Button } from '../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { CATALOG_SEARCH, ProviderCatalog, useInstalled } from './provider-catalog'
-import { ProviderPanel, type ProviderTarget } from './provider-panel'
-import { SettingsPageFrame } from './settings-frame'
+import { ProviderSearch, ProviderTiles, useInstalled } from './provider-catalog'
+import { SettingsCard, SettingsColumn, SettingsSection } from './settings-column'
 
-/** The installed harnesses that can run a provider, as small marks. */
-function HarnessMarks({ provider }: { provider: Provider }) {
-  const t = useMessages()
-  const installed = useInstalled()
-  const harnesses = installed.filter((harness) => canRun(provider, harness))
-  return (
-    <span className="flex shrink-0 items-center gap-1" data-testid="provider-harness-marks">
-      {harnesses.map((harness) => (
-        <Tooltip key={harness}>
-          <TooltipTrigger render={<span className="flex" />}>
-            <ToolIcon toolId={harness} className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent>
-            {t.settings.providers.canRun(getCodingTool(harness).label)}
-          </TooltipContent>
-        </Tooltip>
-      ))}
-    </span>
-  )
+/** The models of a provider, or while it lists none, the host it is reached at. */
+function modelsOrHost({ models, urls }: Provider): string {
+  if (models.length > 0) return models.join(' · ')
+  const address = urls.anthropic ?? urls.responses ?? ''
+  return hostOf(address) ?? address
 }
 
 /**
- * A provider's row: its mark, name and models, the harnesses that can run
- * it, its key. A click opens it in the panel.
+ * A provider's row: its name over its models, the installed harnesses that can
+ * run it, by their marks, and its key. A press opens it.
  */
-function ProviderRow({
-  provider,
-  selected,
-  onOpen,
-}: {
-  provider: Provider
-  /** Whether the panel shows it. */
-  selected: boolean
-  onOpen: () => void
-}) {
+function ProviderRow({ provider, isNew }: { provider: Provider; isNew: boolean }) {
+  const installed = useInstalled()
+  const harnesses = installed.filter((harness) => canRun(provider, harness))
+  const row = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (isNew) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [isNew])
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpen()
-        }
-      }}
-      className={cn(
-        'flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:bg-muted/40',
-        selected && 'bg-muted/60 hover:bg-muted/60',
-      )}
-      data-testid="provider-row"
-      data-provider={provider.id}
+    <button
+      ref={row}
+      type="button"
+      onClick={() => openForm({ kind: 'provider', id: provider.id })}
+      className="flex min-h-15 cursor-pointer items-center gap-3 py-2.5 pr-3 pl-4 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      data-testid={`provider-${provider.id}`}
     >
       <ProviderMarkIcon mark={providerMark(provider)} className="size-5 shrink-0" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium" data-testid="provider-row-name">
-            {provider.name}
-          </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5" data-user-text="">
+        <span className="truncate text-sm font-medium">{provider.name}</span>
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {modelsOrHost(provider)}
         </span>
-        {provider.models.length > 0 && (
-          <span className="truncate font-mono text-xs text-muted-foreground">
-            {provider.models.join(' · ')}
-          </span>
-        )}
       </span>
-      <HarnessMarks provider={provider} />
-      <span className="w-24 shrink-0 text-right font-mono text-xs text-muted-foreground">
+      <span className="flex shrink-0 items-center gap-1.5" data-testid="provider-harnesses">
+        {harnesses.map((harness) => (
+          <span key={harness} className="flex">
+            <ToolIcon toolId={harness} className="size-3.5" />
+            <span className="sr-only">{getCodingTool(harness).label}</span>
+          </span>
+        ))}
+      </span>
+      <span className="w-22 shrink-0 text-right font-mono text-xs text-muted-foreground">
         {maskKey(provider.apiKey)}
       </span>
       <Icon icon={ArrowRight01Icon} className="size-4 shrink-0 text-muted-foreground" />
-    </div>
+    </button>
   )
 }
 
 /**
- * The settings' Providers page: the user's providers, then every preset to
- * add one of, or one of the user's own, which Add provider goes to; each
- * provider, and each one being added, in the panel. The harnesses' own
- * models are no provider here: each harness's agent of them is on the
- * Agents page.
+ * The settings' Providers page: the user's providers, then all there are to
+ * add. The harnesses' own accounts are none of them: those are the harnesses'
+ * to sign in to.
  */
 export function ProvidersPage() {
   const t = useMessages()
-  const providers = useAppStore((state) => state.providers)
-  const [target, setTarget] = useState<ProviderTarget>(null)
-  const listed = providers?.providers ?? []
+  const providers = useAppStore((state) => state.providers?.providers) ?? []
+  /** The provider added last, by its id. */
+  const [added, setAdded] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const pick = (presetId: string | null) =>
+    openForm({ kind: 'new-provider', presetId, onAdded: ({ id }) => setAdded(id) })
   return (
-    <>
-      <SettingsPageFrame
-        title={t.settings.nav.providers}
-        testId="providers-page"
+    <SettingsColumn title={t.settings.nav.providers} testId="providers-page">
+      {providers.length > 0 && (
+        <SettingsCard testId="providers-list">
+          {providers.map((provider) => (
+            <ProviderRow key={provider.id} provider={provider} isNew={provider.id === added} />
+          ))}
+        </SettingsCard>
+      )}
+      <SettingsSection
+        title={t.settings.providers.addTitle}
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const search = document.getElementById(CATALOG_SEARCH)
-              search?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-              search?.focus({ preventScroll: true })
-            }}
-            data-testid="add-provider"
-          >
-            <Icon icon={PlusSignIcon} />
-            {t.settings.providers.addProvider}
-          </Button>
+          <ProviderSearch
+            query={query}
+            onQueryChange={setQuery}
+            onPick={pick}
+            className="h-7 w-52"
+          />
         }
+        testId="provider-catalog"
       >
-        {listed.length > 0 && (
-          <div
-            className="flex flex-col divide-y overflow-hidden rounded-xl border"
-            data-testid="providers-list"
-          >
-            {listed.map((provider) => (
-              <ProviderRow
-                key={provider.id}
-                provider={provider}
-                selected={target !== null && 'id' in target && target.id === provider.id}
-                onOpen={() => setTarget({ id: provider.id })}
-              />
-            ))}
-          </div>
-        )}
-        <ProviderCatalog onPick={(presetId) => setTarget({ presetId })} />
-      </SettingsPageFrame>
-      <ProviderPanel target={target} onTargetChange={setTarget} />
-    </>
+        <ProviderTiles query={query} onPick={pick} />
+      </SettingsSection>
+    </SettingsColumn>
   )
 }

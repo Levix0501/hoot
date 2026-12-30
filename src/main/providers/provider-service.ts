@@ -129,16 +129,12 @@ export class ProviderService extends EventEmitter<{ changed: [ProvidersState] }>
     return { ok: true, provider: { ...next } }
   }
 
-  /** Deletes a provider no agent runs on. */
-  removeProvider(id: string): ProviderResult {
-    if (!this.providers.some((provider) => provider.id === id)) return { ok: true }
-    if (this.agents.some((agent) => agent.providerId === id)) {
-      return { ok: false, message: messages().settings.providers.agentsRunOnIt }
-    }
+  /** Deletes a provider. The agents on it stay, for the user to give another model. */
+  removeProvider(id: string): void {
+    if (!this.providers.some((provider) => provider.id === id)) return
     this.providers = this.providers.filter((provider) => provider.id !== id)
     this.store.deleteProvider(id)
     this.emitChanged()
-    return { ok: true }
   }
 
   /** Makes an agent, after all the others. */

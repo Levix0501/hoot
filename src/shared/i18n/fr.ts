@@ -1252,7 +1252,6 @@ export const fr: Messages = {
       search: 'Rechercher un fournisseur',
       searchShort: 'Rechercher',
       custom: 'Personnalisé',
-      canRun: (agent) => `Compatible avec ${agent}`,
       key: 'Clé API',
       getKey: 'Obtenir une clé',
       showKey: 'Afficher la clé',
@@ -1267,18 +1266,20 @@ export const fr: Messages = {
       searchModelsPlaceholder: 'Rechercher un modèle…',
       selectAll: 'Tout sélectionner',
       deselectAll: 'Tout désélectionner',
-      inUse: (count) =>
+      usedBy: 'Utilisé par',
+      added: (name) => `${quoted(name)} a été ajouté`,
+      deleteTitle: (name) => `Supprimer ${quoted(name)}\u00a0?`,
+      deleteNote: 'Sa clé sera supprimée avec lui.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Supprimez d’abord l’agent qui l’utilise'
-          : `Supprimez d’abord les ${count} agents qui l’utilisent`,
-      agentsRunOnIt: 'Des agents l’utilisent\u00a0: supprimez-les d’abord.',
+          ? 'Un agent l’utilise et aura besoin d’un autre modèle.'
+          : `${count} agents l’utilisent et auront besoin d’un autre modèle.`,
       gone: 'Le fournisseur n’existe plus.',
       cannotRunAgent: 'Ce fournisseur n’est pas compatible avec cet agent.',
       needsName: 'Un fournisseur doit avoir un nom.',
       needsAddress: 'Un fournisseur doit avoir une adresse.',
       couldNotAdd: 'Impossible d’ajouter le fournisseur.',
       couldNotSave: 'Impossible d’enregistrer le fournisseur.',
-      couldNotDelete: 'Impossible de supprimer le fournisseur.',
       groups: {
         vendor: 'Éditeurs',
         gateway: 'Passerelles',

@@ -1228,7 +1228,6 @@ export const es: Messages = {
       search: 'Buscar proveedores',
       searchShort: 'Buscar',
       custom: 'Personalizado',
-      canRun: (agent) => `Compatible con ${agent}`,
       key: 'Clave de API',
       getKey: 'Obtener una clave',
       showKey: 'Mostrar clave',
@@ -1243,18 +1242,20 @@ export const es: Messages = {
       searchModelsPlaceholder: 'Buscar modelos…',
       selectAll: 'Seleccionar todos',
       deselectAll: 'Deseleccionar todos',
-      inUse: (count) =>
+      usedBy: 'En uso por',
+      added: (name) => `Se ha añadido “${name}”`,
+      deleteTitle: (name) => `¿Eliminar “${name}”?`,
+      deleteNote: 'Su clave también se eliminará.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Primero elimina el agente que lo usa'
-          : `Primero elimina los ${count} agentes que lo usan`,
-      agentsRunOnIt: 'Primero elimina los agentes que lo usan.',
+          ? 'Un agente lo usa y necesitará otro modelo.'
+          : `${count} agentes lo usan y necesitarán otro modelo.`,
       gone: 'El proveedor ya no existe.',
       cannotRunAgent: 'El proveedor no es compatible con este agente.',
       needsName: 'El proveedor necesita un nombre.',
       needsAddress: 'El proveedor necesita una dirección.',
       couldNotAdd: 'No se pudo añadir el proveedor.',
       couldNotSave: 'No se pudo guardar el proveedor.',
-      couldNotDelete: 'No se pudo eliminar el proveedor.',
       groups: {
         vendor: 'Proveedores directos',
         gateway: 'Pasarelas',

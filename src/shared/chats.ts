@@ -32,9 +32,10 @@ export interface SavedSessionInfo {
   lastOpenedAt: number
   /**
    * The provider its agent runs on (see `Provider`), which it keeps when its
-   * agent changes or goes, so that its conversation goes on where it began;
-   * `null` for one made before providers, which runs on its agent's own
-   * configuration until Hoot records the provider that names.
+   * agent changes or goes, so that its conversation goes on where it began.
+   * With that one deleted, it goes on with its agent's, which it keeps from
+   * then on. `null` for one made before providers, which runs on its agent's
+   * own configuration until Hoot records the provider that names.
    */
   providerId: string | null
   /** The model it started with; `null` for its agent's default. */

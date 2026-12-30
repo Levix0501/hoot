@@ -1058,10 +1058,9 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { ok: false, message: 'Invalid provider.' }
     return deps.providers.updateProvider(...parsed.data)
   })
-  handle(IpcChannel.removeProvider, (_event, value) => {
+  on(IpcChannel.removeProvider, (value) => {
     const parsed = agentId.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid provider.' }
-    return deps.providers.removeProvider(parsed.data)
+    if (parsed.success) deps.providers.removeProvider(parsed.data)
   })
   handle(IpcChannel.makeAgent, (_event, value) => {
     const parsed = newAgent.safeParse(value)
@@ -1096,9 +1095,10 @@ export function registerIpc(deps: IpcDependencies): void {
 
   /**
    * What the agent of a saved session of a harness starts with: the provider
-   * it runs on, which it keeps, or with that gone, the harness's own
-   * configuration; its model, else its agent's; and its agent's effort level
-   * and extra arguments, while that agent is there and runs that harness.
+   * it runs on, which it keeps; its model, else its agent's; and its agent's
+   * effort level and extra arguments, while that agent is there and runs that
+   * harness. With its provider gone, and its model with it, it goes on where
+   * its agent starts now, or else on the harness's own configuration.
    */
   const preparedAgent = (
     harness: CodingToolId,
@@ -1106,12 +1106,16 @@ export function registerIpc(deps: IpcDependencies): void {
   ): AgentLaunch => {
     const made = prepared.agentId === null ? undefined : deps.providers.agent(prepared.agentId)
     const agent = made?.harness === harness ? made : undefined
-    // On another provider since, its model is none of the session's.
-    const ownModel = agent?.providerId === prepared.providerId ? agent.model : undefined
-    const provider =
+    const kept =
       prepared.providerId === null ? null : (deps.providers.provider(prepared.providerId) ?? null)
+    const gone = prepared.providerId !== null && kept === null
+    const now = gone && agent !== undefined ? deps.providers.provider(agent.providerId) : undefined
+    const provider = now !== undefined && canRun(now, harness) ? now : kept
+    // On another provider since, its model is none of the session's.
+    const ownModel =
+      provider !== null && agent?.providerId === provider.id ? agent.model : undefined
     const catalogs = deps.models.catalogs()
-    const model = prepared.model ?? ownModel ?? null
+    const model = (gone ? null : prepared.model) ?? ownModel ?? null
     return {
       settings: {
         enabled: true,
@@ -1572,12 +1576,13 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       if (!prepared) return { ok: false, message: messages().sessions.savedSessionGone }
       try {
-        const session = await deps.sessions.start(
-          request,
-          null,
-          prepared.launch,
-          preparedAgent(saved.toolId, prepared),
-        )
+        const launch = preparedAgent(saved.toolId, prepared)
+        const session = await deps.sessions.start(request, null, prepared.launch, launch)
+        const { provider, settings } = launch
+        // With the provider it kept gone, it keeps the one it goes on with.
+        if (provider !== null && provider.id !== prepared.providerId) {
+          deps.chats.setProvider(saved.id, provider.id, settings.model)
+        }
         // Opening it again does not move its row: saved sessions stay in the
         // order they were made.
         deps.chats.opened(saved.id)

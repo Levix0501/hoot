@@ -183,9 +183,6 @@ export type ProviderResult = { ok: true; provider: Provider } | { ok: false; mes
 /** An agent made, or why not. */
 export type AgentResult = { ok: true; agent: Agent } | { ok: false; message: string }
 
-/** Whether a provider was deleted, or why not. */
-export type ProviderChangeResult = { ok: true } | { ok: false; message: string }
-
 /** A saved session Hoot made, or why it could not. */
 export type CreateSavedSessionResult =
   | { ok: true; session: SavedSessionInfo }
@@ -727,8 +724,8 @@ export interface HootApi {
   onModelCatalogsChanged(listener: (catalogs: ModelCatalogs) => void): () => void
   addProvider(provider: NewProvider): Promise<ProviderResult>
   updateProvider(id: string, change: ProviderChange): Promise<ProviderResult>
-  /** Deletes a provider no agent runs on. */
-  removeProvider(id: string): Promise<ProviderChangeResult>
+  /** Deletes a provider. The agents on it stay, without one. */
+  removeProvider(id: string): void
   /** Makes an agent of a harness and a provider. */
   makeAgent(agent: NewAgent): Promise<AgentResult>
   /** Changes an agent, for the sessions that start from now on. */

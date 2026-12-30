@@ -40,18 +40,16 @@ export function SettingsNavToggle() {
 
 /**
  * Shared frame for standard settings pages inside the settings dialog: a fixed
- * header with the page title and optional right-aligned actions (leaving room
- * for the dialog's close button), above a scrollable content column.
+ * header with the page title (leaving room for the dialog's close button),
+ * above a scrollable content column.
  */
 export function SettingsPageFrame({
   title,
-  action,
   testId,
   contentClassName,
   children,
 }: {
   title: string
-  action?: ReactNode
   testId: string
   contentClassName?: string
   children: ReactNode
@@ -61,7 +59,6 @@ export function SettingsPageFrame({
       <header className="flex h-13 shrink-0 items-center gap-2 border-b pr-12 pl-6 @max-2xl/settings:pl-3">
         <SettingsNavToggle />
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
-        {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </header>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pl-6 scrollbar-pr-6 fade-y-5">
         <div className={cn('@container/page flex w-full flex-col gap-6 pb-3', contentClassName)}>

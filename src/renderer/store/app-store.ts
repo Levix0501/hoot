@@ -25,7 +25,6 @@ import type {
   CreateProjectResult,
   FileOpenRequest,
   Project,
-  ProviderChangeResult,
   ProviderResult,
   SessionCommand,
   SessionStartAnswer,
@@ -592,7 +591,8 @@ export interface AppState {
   setYoloMode(on: boolean): void
   addProvider(provider: NewProvider): Promise<ProviderResult>
   updateProvider(id: string, change: ProviderChange): Promise<ProviderResult>
-  removeProvider(id: string): Promise<ProviderChangeResult>
+  /** Deletes a provider. The agents on it stay, for the user to give another model. */
+  removeProvider(id: string): void
   /** Makes an agent of a harness and a provider. */
   makeAgent(agent: NewAgent): Promise<AgentResult>
   /** Changes an agent for the sessions that start from now on. */
@@ -4330,9 +4330,17 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     removeProvider(id) {
-      return api
-        .removeProvider(id)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
+      set((state) =>
+        state.providers === null
+          ? {}
+          : {
+              providers: {
+                ...state.providers,
+                providers: state.providers.providers.filter((provider) => provider.id !== id),
+              },
+            },
+      )
+      api.removeProvider(id)
     },
 
     makeAgent(agent) {

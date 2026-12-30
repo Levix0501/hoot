@@ -1246,7 +1246,6 @@ export const ptBR: Messages = {
       search: 'Buscar provedores',
       searchShort: 'Buscar',
       custom: 'Personalizado',
-      canRun: (agent) => `Compatível com o ${agent}`,
       key: 'Chave de API',
       getKey: 'Obter uma chave',
       showKey: 'Mostrar chave',
@@ -1261,18 +1260,20 @@ export const ptBR: Messages = {
       searchModelsPlaceholder: 'Buscar modelos…',
       selectAll: 'Selecionar todos',
       deselectAll: 'Desmarcar todos',
-      inUse: (count) =>
+      usedBy: 'Usado por',
+      added: (name) => `“${name}” foi adicionado`,
+      deleteTitle: (name) => `Excluir “${name}”?`,
+      deleteNote: 'A chave dele também será excluída.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Um agente usa este provedor: exclua o agente primeiro'
-          : `${count} agentes usam este provedor: exclua-os primeiro`,
-      agentsRunOnIt: 'Há agentes que usam este provedor: exclua-os primeiro.',
+          ? 'Um agente usa este provedor e vai precisar de outro modelo.'
+          : `${count} agentes usam este provedor e vão precisar de outro modelo.`,
       gone: 'O provedor não existe mais.',
       cannotRunAgent: 'O provedor não é compatível com este agente.',
       needsName: 'O provedor precisa de um nome.',
       needsAddress: 'O provedor precisa de um endereço.',
       couldNotAdd: 'Não foi possível adicionar o provedor.',
       couldNotSave: 'Não foi possível salvar o provedor.',
-      couldNotDelete: 'Não foi possível excluir o provedor.',
       groups: {
         vendor: 'Fabricantes',
         gateway: 'Gateways',

@@ -23,12 +23,12 @@ import {
 } from '../../shared/providers'
 import { searchable } from '../../shared/search'
 
-/** A provider as its panel keeps it until it is added or saved. */
+/** A provider as its form keeps it until it is added or saved. */
 export interface FormDraft {
   presetId: string | null
   /** The preset's plan or region; `null` for a provider of the user's own. */
   planId: string | null
-  /** The name typed: blank for a new provider's own (see `newProviderName`). */
+  /** The name typed; blank for the one it has without (see `newProviderName`). */
   name: string
   apiKey: string
   /** Azure's: the user's resource. */
@@ -91,7 +91,7 @@ export function azureResource(endpoint: string): string {
   return trimUrl(endpoint).replace(/\/openai(\/v1)?$/, '')
 }
 
-/** A provider of the user's, as the edit panel starts with it: on the plan its addresses or region are. */
+/** A provider of the user's, as its form shows it: on the plan its addresses or region are. */
 export function draftOfProvider(provider: Provider): FormDraft {
   const preset = presetById(provider.presetId) ?? null
   const plan = providerPlan(provider)?.plan ?? (preset === null ? null : presetPlan(preset, null))
@@ -109,11 +109,11 @@ export function draftOfProvider(provider: Provider): FormDraft {
 }
 
 /**
- * Whether a draft can be added: a key, what else its preset asks for, and a
- * model, which one of the user's own can do without, its agents offering the
- * models of its address's maker, Claude's at an Anthropic-compatible address
- * and OpenAI's at a Responses one (see `addedModels`). One left unnamed gets
- * a name (see `newProviderName`).
+ * Whether a draft can be added, or saved: a key, what else its preset asks
+ * for, and a model, which one of the user's own can do without, its agents
+ * offering the models of its address's maker, Claude's at an
+ * Anthropic-compatible address and OpenAI's at a Responses one (see
+ * `addedModels`). One left unnamed gets a name (see `newProviderName`).
  */
 export function canAdd(draft: FormDraft, preset: ProviderPreset | null): boolean {
   if (preset === null) {
@@ -124,11 +124,6 @@ export function canAdd(draft: FormDraft, preset: ProviderPreset | null): boolean
   if (preset.cloud === 'vertex') return draft.project.trim() !== ''
   if (preset.endpoint !== undefined && azureResource(draft.endpoint) === '') return false
   return draft.apiKey.trim() !== ''
-}
-
-/** Whether an edited provider's draft can be saved: as one added can (see `canAdd`), and named. */
-export function canSave(draft: FormDraft, preset: ProviderPreset | null): boolean {
-  return canAdd(draft, preset) && draft.name.trim() !== ''
 }
 
 const blank = (text: string | undefined) => (text ?? '').trim() === ''
@@ -142,35 +137,13 @@ function sameAddresses(
   return [...formats].every((format) => (a[format] ?? '').trim() === (b[format] ?? '').trim())
 }
 
-/**
- * An edited provider's draft with what keeps it from being saved (see
- * `canSave`) put back as the provider has it: a blank name, key, endpoint or
- * project; for one of the user's own, addresses that leave it none; for a
- * preset's, its models, where none is left. The draft itself where nothing
- * is put back.
- */
-export function savableDraft(
-  draft: FormDraft,
-  provider: Provider,
-  preset: ProviderPreset | null,
-): FormDraft {
-  const saved = draftOfProvider(provider)
-  const next = { ...draft }
-  if (blank(next.name)) next.name = saved.name
-  if (blank(next.apiKey) && preset?.cloud !== 'vertex') next.apiKey = saved.apiKey
-  if (preset?.endpoint !== undefined && azureResource(next.endpoint) === '') {
-    next.endpoint = saved.endpoint
+/** What was changed in a draft: its fields that are not as they were. */
+export function draftEdits(before: FormDraft, after: FormDraft): Partial<FormDraft> {
+  const edits = { ...after }
+  for (const field of Object.keys(edits) as Array<keyof FormDraft>) {
+    if (after[field] === before[field]) delete (edits as Partial<FormDraft>)[field]
   }
-  if (preset?.cloud === 'vertex' && blank(next.project)) next.project = saved.project
-  if (preset === null) {
-    if (Object.values(next.urls).every((url) => blank(url))) next.urls = saved.urls
-  } else if (next.models.length === 0) {
-    next.models = saved.models
-  }
-  const changed = (Object.keys(next) as Array<keyof FormDraft>).some(
-    (field) => next[field] !== draft[field],
-  )
-  return changed ? next : draft
+  return edits
 }
 
 /** A provider's cloud, as compared: its kind, region and project, trimmed. */

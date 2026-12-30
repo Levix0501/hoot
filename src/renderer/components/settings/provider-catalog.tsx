@@ -1,6 +1,5 @@
 import { PlusSignIcon, SearchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
-import { useState, type ReactNode } from 'react'
 import { presetHarnesses, PROVIDER_PRESETS, type ProviderPreset } from '../../../shared/providers'
 import { toolStatus } from '../../../shared/tool-status'
 import { CODING_TOOL_IDS, getTool, type CodingToolId } from '../../../shared/tools'
@@ -17,43 +16,70 @@ export function useInstalled(): CodingToolId[] {
   return CODING_TOOL_IDS.filter((id) => toolStatus(tools, getTool(id)) === 'available')
 }
 
-interface Section {
-  id: 'vendor' | 'gateway'
-  presets: ProviderPreset[]
+/** What a search finds of the providers there are to add. */
+interface CatalogSearch {
+  query: string
+  /** For an agent, its harness: only those it can run are found. */
+  harness?: CodingToolId
+  /** Told the preset picked; `null` for one of the user's own. */
+  onPick: (presetId: string | null) => void
 }
 
-/**
- * The presets offered for a search, makers of models first, then gateways,
- * each by name; for an agent's picker, only those its harness can run.
- */
-export function sectionsOf(query: string, harness: CodingToolId | null): Section[] {
+/** The presets found, makers of models first, then gateways, each by name; and whether one of the user's own is. */
+function find({ query, harness }: Omit<CatalogSearch, 'onPick'>) {
   const presets = PROVIDER_PRESETS.filter(
     (preset) =>
       presetMatches(preset, query) &&
-      (harness === null || presetHarnesses(preset).includes(harness)),
+      (harness === undefined || presetHarnesses(preset).includes(harness)),
   )
-  return (['vendor', 'gateway'] as const)
-    .map((group) => ({
-      id: group,
-      presets: presets.filter((preset) => preset.group === group),
-    }))
-    .filter((section) => section.presets.length > 0)
+  const groups = (['vendor', 'gateway'] as const)
+    .map((id) => ({ id, presets: presets.filter((preset) => preset.group === id) }))
+    .filter((group) => group.presets.length > 0)
+  return { groups, custom: customMatches(query) }
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
-  return <div className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">{children}</div>
+/** The field that searches the providers there are to add, in which Enter picks the first found. */
+export function ProviderSearch({
+  query,
+  harness,
+  onPick,
+  onQueryChange,
+  autoFocus = false,
+  className,
+}: CatalogSearch & {
+  onQueryChange: (query: string) => void
+  autoFocus?: boolean
+  className?: string
+}) {
+  const t = useMessages()
+  return (
+    <InputGroup className={className}>
+      <InputGroupAddon>
+        <Icon icon={SearchIcon} />
+      </InputGroupAddon>
+      <InputGroupInput
+        autoFocus={autoFocus}
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          if (query.trim() === '') return
+          const { groups, custom } = find({ query, harness })
+          const first = groups[0]?.presets[0]
+          if (first !== undefined || custom) onPick(first?.id ?? null)
+        }}
+        spellCheck={false}
+        placeholder={t.settings.providers.searchShort}
+        aria-label={t.settings.providers.search}
+        data-testid="provider-search"
+      />
+    </InputGroup>
+  )
 }
 
 /** A preset to pick, or one of the user's own; dimmed while no installed agent can run it. */
-export function PresetTile({
-  preset,
-  onPick,
-  bordered = false,
-}: {
-  preset: ProviderPreset | null
-  onPick: () => void
-  bordered?: boolean
-}) {
+function ProviderTile({ preset, onPick }: { preset: ProviderPreset | null; onPick: () => void }) {
   const t = useMessages()
   const installed = useInstalled()
   const unusable =
@@ -63,14 +89,14 @@ export function PresetTile({
       type="button"
       onClick={onPick}
       className={cn(
-        'flex h-10 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
-        bordered && 'h-11 border bg-background px-3 hover:bg-muted/60',
+        'flex h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border bg-background px-3 text-left text-sm outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
         unusable && 'text-muted-foreground',
       )}
       data-testid={`provider-preset-${preset?.id ?? 'custom'}`}
     >
       {preset === null ? (
-        <Icon icon={PlusSignIcon} className="size-4 shrink-0 text-muted-foreground" />
+        // As wide as the marks of the others.
+        <Icon icon={PlusSignIcon} className="mx-0.5 size-4 shrink-0 text-muted-foreground" />
       ) : (
         <ProviderMarkIcon
           mark={preset.mark}
@@ -84,62 +110,33 @@ export function PresetTile({
   )
 }
 
-/** The id of the catalog's search, which the Providers page's Add provider focuses. */
-export const CATALOG_SEARCH = 'provider-catalog-search'
-
-/**
- * Every preset, on the Providers page below the user's providers, as cards
- * of makers of models and of gateways, then one of the user's own; one
- * picked opens its form (`null` for one of the user's own).
- */
-export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) => void }) {
+/** The providers there are to add, as tiles to pick one: makers of models, gateways, then one of the user's own. */
+export function ProviderTiles({ onPick, ...search }: CatalogSearch) {
   const t = useMessages()
-  const [query, setQuery] = useState('')
-  const sections = sectionsOf(query, null)
+  const { groups, custom } = find(search)
+  // On the page, a third column where there is room for it.
+  const grid = 'grid grid-cols-2 gap-2 @lg/page:grid-cols-3'
   return (
-    <div className="flex flex-col gap-3" data-testid="provider-catalog">
-      <div className="flex items-center justify-between gap-4 pt-2">
-        <h2 className="text-sm font-medium">{t.settings.providers.addTitle}</h2>
-        <InputGroup className="w-56">
-          <InputGroupAddon>
-            <Icon icon={SearchIcon} />
-          </InputGroupAddon>
-          <InputGroupInput
-            id={CATALOG_SEARCH}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              const first = sections[0]?.presets[0]
-              if (first !== undefined) onPick(first.id)
-              else if (customMatches(query)) onPick(null)
-            }}
-            placeholder={t.settings.providers.searchShort}
-            aria-label={t.settings.providers.search}
-          />
-        </InputGroup>
-      </div>
-      {sections.map((section) => (
-        <div key={section.id} className="flex flex-col">
-          <div className="-mx-2">
-            <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>
-          </div>
-          <div className="grid grid-cols-2 gap-2 @lg/page:grid-cols-3">
-            {section.presets.map((preset) => (
-              <PresetTile
-                key={preset.id}
-                preset={preset}
-                bordered
-                onPick={() => onPick(preset.id)}
-              />
+    <div className="flex flex-col gap-4">
+      {groups.map(({ id, presets }) => (
+        <div key={id} className="flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">
+            {t.settings.providers.groups[id]}
+          </h3>
+          <div className={grid}>
+            {presets.map((preset) => (
+              <ProviderTile key={preset.id} preset={preset} onPick={() => onPick(preset.id)} />
             ))}
           </div>
         </div>
       ))}
-      {customMatches(query) && (
-        <div className="grid grid-cols-2 gap-2 @lg/page:grid-cols-3">
-          <PresetTile preset={null} bordered onPick={() => onPick(null)} />
+      {custom && (
+        <div className={grid}>
+          <ProviderTile preset={null} onPick={() => onPick(null)} />
         </div>
+      )}
+      {groups.length === 0 && !custom && (
+        <p className="py-6 text-center text-sm text-muted-foreground">{t.common.noMatches}</p>
       )}
     </div>
   )

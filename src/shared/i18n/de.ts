@@ -1253,7 +1253,6 @@ export const de: Messages = {
       search: 'Anbieter suchen',
       searchShort: 'Suchen',
       custom: 'Eigener Anbieter',
-      canRun: (agent) => `Mit ${agent} nutzbar`,
       key: 'API-Schlüssel',
       getKey: 'Schlüssel abrufen',
       showKey: 'Schlüssel anzeigen',
@@ -1268,18 +1267,20 @@ export const de: Messages = {
       searchModelsPlaceholder: 'Modelle suchen\u00a0…',
       selectAll: 'Alle auswählen',
       deselectAll: 'Alle abwählen',
-      inUse: (count) =>
+      usedBy: 'Verwendet von',
+      added: (name) => `„${name}“ hinzugefügt`,
+      deleteTitle: (name) => `„${name}“ löschen?`,
+      deleteNote: 'Der Schlüssel wird mit gelöscht.',
+      deleteInUse: (count) =>
         count === 1
-          ? 'Wird von einem Agenten verwendet: zuerst diesen löschen'
-          : `Wird von ${count} Agenten verwendet: zuerst diese löschen`,
-      agentsRunOnIt: 'Der Anbieter wird von Agenten verwendet. Löschen Sie diese zuerst.',
+          ? 'Ein Agent verwendet diesen Anbieter und braucht danach ein anderes Modell.'
+          : `${count} Agenten verwenden diesen Anbieter und brauchen danach ein anderes Modell.`,
       gone: 'Der Anbieter existiert nicht mehr.',
       cannotRunAgent: 'Mit diesem Anbieter lässt sich der Agent nicht ausführen.',
       needsName: 'Ein Anbieter braucht einen Namen.',
       needsAddress: 'Ein Anbieter braucht eine Adresse.',
       couldNotAdd: 'Der Anbieter konnte nicht hinzugefügt werden.',
       couldNotSave: 'Der Anbieter konnte nicht gespeichert werden.',
-      couldNotDelete: 'Der Anbieter konnte nicht gelöscht werden.',
       groups: {
         vendor: 'Hersteller',
         gateway: 'Gateways',

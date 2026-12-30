@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/languages'
 import { setLanguage } from '../../shared/i18n/set-language'
-import { presetById, type Provider } from '../../shared/providers'
+import { presetById, presetPlans, PROVIDER_PRESETS, type Provider } from '../../shared/providers'
 import {
   addressesOf,
   azureResource,
   canAdd,
-  canSave,
   customMatches,
+  draftEdits,
   draftOf,
   draftOfProvider,
   newProviderName,
@@ -15,7 +15,6 @@ import {
   presetMatches,
   providerChange,
   providerInputOf,
-  savableDraft,
   withPlan,
 } from './provider-draft'
 
@@ -210,6 +209,22 @@ describe('a provider being edited', () => {
     expect(draftOfProvider(provider({})).planId).toBeNull()
   })
 
+  it('has nothing to save as it opens, whatever its preset and plan', () => {
+    for (const each of PROVIDER_PRESETS) {
+      for (const plan of presetPlans(each)) {
+        const draft = {
+          ...withPlan(draftOf(each, catalogs), each, plan.id, catalogs),
+          apiKey: 'sk-1',
+          endpoint: 'https://r.openai.azure.com',
+          project: 'my-project',
+        }
+        const added = provider(newProviderOf(draft, each, []))
+        const change = providerChange(added, draftOfProvider(added), each)
+        expect(change, `${each.id} ${plan.id}`).toEqual({})
+      }
+    }
+  })
+
   it('changes only what differs, as the provider keeps it', () => {
     const custom = provider({ urls: { anthropic: 'https://relay.example.com' } })
     const draft = draftOfProvider(custom)
@@ -258,55 +273,20 @@ describe('a provider being edited', () => {
     })
   })
 
-  it('puts back what would keep it from being saved, and only that', () => {
-    const custom = provider({ urls: { anthropic: 'https://relay.example.com' }, models: [] })
+  it('keeps what was changed alone, over the provider as it is by then', () => {
+    const custom = provider({ urls: { anthropic: 'https://relay.example.com' } })
     const draft = draftOfProvider(custom)
-    expect(savableDraft(draft, custom, null)).toBe(draft)
-    expect(savableDraft({ ...draft, name: ' ', apiKey: '', models: ['m'] }, custom, null)).toEqual({
-      ...draft,
-      models: ['m'],
-    })
-    // Without an address, its addresses come back.
-    expect(savableDraft({ ...draft, urls: { anthropic: ' ' } }, custom, null).urls).toEqual(
-      custom.urls,
-    )
-    // Without models, a Responses address does as well as an Anthropic-compatible one.
-    const responses = { anthropic: '', responses: 'https://relay.example.com/v1' }
-    const moved = { ...draft, urls: responses }
-    expect(savableDraft(moved, custom, null)).toBe(moved)
-    const named = provider({ urls: { responses: 'https://relay.example.com/v1' }, models: ['m'] })
-    const emptied = { ...draftOfProvider(named), models: [] }
-    expect(savableDraft(emptied, named, null)).toBe(emptied)
-    const deepseek = provider({ presetId: 'deepseek', urls: { ...preset('deepseek').urls } })
-    const none = { ...draftOfProvider(deepseek), models: [] }
-    expect(savableDraft(none, deepseek, preset('deepseek')).models).toEqual(['m'])
-    const azure = provider({
-      presetId: 'azure',
-      urls: { responses: 'https://r.openai.azure.com/openai/v1' },
-    })
-    const blankEndpoint = { ...draftOfProvider(azure), endpoint: '/openai/v1' }
-    expect(savableDraft(blankEndpoint, azure, preset('azure')).endpoint).toBe(
-      'https://r.openai.azure.com',
-    )
-    // Vertex AI takes no key, but a project.
-    const vertex = provider({
-      presetId: 'vertex',
-      apiKey: '',
-      cloud: { kind: 'vertex', region: 'eu', project: 'my-project' },
-    })
-    const unnamed = { ...draftOfProvider(vertex), project: '' }
-    expect(savableDraft(unnamed, vertex, preset('vertex'))).toMatchObject({
-      apiKey: '',
-      project: 'my-project',
-    })
-  })
-
-  it('is saved with a name, as it can be added', () => {
-    const deepseek = provider({ presetId: 'deepseek', urls: { ...preset('deepseek').urls } })
-    const draft = draftOfProvider(deepseek)
-    expect(canSave(draft, preset('deepseek'))).toBe(true)
-    expect(canSave({ ...draft, name: ' ' }, preset('deepseek'))).toBe(false)
-    expect(canSave({ ...draft, apiKey: '' }, preset('deepseek'))).toBe(false)
+    expect(draftEdits(draft, draft)).toEqual({})
+    const edits = draftEdits(draft, { ...draft, apiKey: 'sk-2' })
+    expect(edits).toEqual({ apiKey: 'sk-2' })
+    // A model an agent added to it meanwhile stays.
+    const now = provider({ ...custom, models: ['m', 'n'] })
+    const saved = { ...draftOfProvider(now), ...edits }
+    expect(providerChange(now, saved, null)).toEqual({ apiKey: 'sk-2' })
+    // Another plan comes with its models.
+    const zhipu = draftOfProvider(provider({ presetId: 'zhipu', planId: 'coding' }))
+    const api = withPlan(zhipu, preset('zhipu'), 'api', catalogs)
+    expect(draftEdits(zhipu, api)).toEqual({ planId: 'api', models: [] })
   })
 
   it('takes an Azure endpoint with or without the path Hoot adds', () => {

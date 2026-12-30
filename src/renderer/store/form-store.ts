@@ -4,9 +4,12 @@ import type { CodingToolId } from '../../shared/tools'
 
 /** What the form dialog makes or changes. */
 export type Form =
-  /** An agent, by its id, or a new one, whose id `onMade` is told. */
-  | { kind: 'agent'; id: string; onMade?: undefined }
-  | { kind: 'agent'; id: null; onMade: (id: string) => void }
+  /** An agent, by its id. */
+  | { kind: 'agent'; id: string }
+  /** A new agent, on a provider where one is given. `onMade` is told its id. */
+  | { kind: 'agent'; id: null; providerId?: string; onMade?: (id: string) => void }
+  /** A provider of the user's, by its id. */
+  | { kind: 'provider'; id: string }
   /** The providers there are to add that a harness can run. */
   | { kind: 'provider-presets'; harness: CodingToolId; onAdded: (provider: Provider) => void }
   /** A provider to add: of a preset, or one of the user's own (`null`). */

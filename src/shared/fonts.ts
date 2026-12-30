@@ -14,17 +14,24 @@ export const UI_FONT_SIZE = { default: 13, min: 11, max: 16 } as const
 export const CONTENT_FONT_SIZE = { default: 14, min: 12, max: 24 } as const
 
 /**
- * The font size of terminals and of all other code, such as files, diffs and
- * code blocks in chats, in CSS pixels: what Hoot uses until another is picked,
- * and how small and how large it can be set.
+ * The font size of code, such as files, diffs and code blocks in chats, in CSS
+ * pixels: what Hoot uses until another is picked, and how small and how large
+ * it can be set.
  */
 export const CODE_FONT_SIZE = { default: 12, min: 8, max: 24 } as const
 
 /**
+ * The font size of terminals in CSS pixels: what Hoot uses until another is
+ * picked, and how small and how large it can be set.
+ */
+export const TERMINAL_FONT_SIZE = { default: 14, min: 8, max: 24 } as const
+
+/**
  * The typography picked on the settings' Appearance page: the font family and
- * size for the interface, those for content, and those for terminals and code.
- * A `null` family means Hoot's own default: the system font for the interface,
- * the interface's font for content, and Geist Mono for terminals and code.
+ * size for the interface, those for content, those for code, and those for
+ * terminals. A `null` family means Hoot's own default: the system font for the
+ * interface, the interface's font for content, Geist Mono for code, and the
+ * font of code for terminals.
  */
 export interface FontSettings {
   uiFont: string | null
@@ -33,6 +40,8 @@ export interface FontSettings {
   contentFontSize: number
   codeFont: string | null
   codeFontSize: number
+  terminalFont: string | null
+  terminalFontSize: number
 }
 
 /** A partial update to the font settings. */
@@ -46,6 +55,8 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   contentFontSize: CONTENT_FONT_SIZE.default,
   codeFont: null,
   codeFontSize: CODE_FONT_SIZE.default,
+  terminalFont: null,
+  terminalFontSize: TERMINAL_FONT_SIZE.default,
 }
 
 /** Maximum length accepted for a saved font family name. */
@@ -86,9 +97,14 @@ export function contentFontSizeWithin(size: unknown): number {
   return sizeWithin(size, CONTENT_FONT_SIZE)
 }
 
-/** `size` brought within the code and terminal font size limits, in whole pixels. */
+/** `size` brought within the code font size limits, in whole pixels. */
 export function codeFontSizeWithin(size: unknown): number {
   return sizeWithin(size, CODE_FONT_SIZE)
+}
+
+/** `size` brought within the terminal font size limits, in whole pixels. */
+export function terminalFontSizeWithin(size: unknown): number {
+  return sizeWithin(size, TERMINAL_FONT_SIZE)
 }
 
 /** The default size of the interface and of code before content had a size of its own. */
@@ -100,22 +116,31 @@ const FORMER_DEFAULT_SIZE = 14
  * Settings from before content had a size of its own hold the default of that
  * time for a size that was never picked: today's takes its place. Content,
  * which was as large as the interface, gets its own default, or stays as large
- * as it was where that is larger.
+ * as it was where that is larger. Terminals, which were as large as code before
+ * they had a size of their own, get their own default, or stay as large as they
+ * were where that was picked.
  */
 export function normalizeFontSettings(value: unknown): FontSettings {
   if (typeof value !== 'object' || value === null) return { ...DEFAULT_FONT_SETTINGS }
   const record = value as Record<string, unknown>
   const former = record.contentFontSize === undefined
-  const picked = (size: unknown) => (former && size === FORMER_DEFAULT_SIZE ? undefined : size)
+  /** A saved size, or none where it is the default of the time it was saved. */
+  const picked = (size: unknown, defaultSize: number) =>
+    size === (former ? FORMER_DEFAULT_SIZE : defaultSize) ? undefined : size
+  const codeFontSize = picked(record.codeFontSize, CODE_FONT_SIZE.default)
   return {
     uiFont: normalizeFontName(record.uiFont),
-    uiFontSize: uiFontSizeWithin(picked(record.uiFontSize)),
+    uiFontSize: uiFontSizeWithin(picked(record.uiFontSize, UI_FONT_SIZE.default)),
     contentFont: normalizeFontName(record.contentFont),
     contentFontSize: former
       ? Math.max(CONTENT_FONT_SIZE.default, contentFontSizeWithin(record.uiFontSize))
       : contentFontSizeWithin(record.contentFontSize),
     codeFont: normalizeFontName(record.codeFont),
-    codeFontSize: codeFontSizeWithin(picked(record.codeFontSize)),
+    codeFontSize: codeFontSizeWithin(codeFontSize),
+    terminalFont: normalizeFontName(record.terminalFont),
+    terminalFontSize: terminalFontSizeWithin(
+      record.terminalFontSize === undefined ? codeFontSize : record.terminalFontSize,
+    ),
   }
 }
 
@@ -141,6 +166,14 @@ export function withFontSettingsChange(
       change.codeFontSize !== undefined
         ? codeFontSizeWithin(change.codeFontSize)
         : current.codeFontSize,
+    terminalFont:
+      change.terminalFont !== undefined
+        ? normalizeFontName(change.terminalFont)
+        : current.terminalFont,
+    terminalFontSize:
+      change.terminalFontSize !== undefined
+        ? terminalFontSizeWithin(change.terminalFontSize)
+        : current.terminalFontSize,
   }
 }
 
@@ -151,8 +184,15 @@ export function sameFontSettings(a: FontSettings, b: FontSettings): boolean {
     a.contentFont === b.contentFont &&
     a.contentFontSize === b.contentFontSize &&
     a.codeFont === b.codeFont &&
-    a.codeFontSize === b.codeFontSize
+    a.codeFontSize === b.codeFontSize &&
+    a.terminalFont === b.terminalFont &&
+    a.terminalFontSize === b.terminalFontSize
   )
+}
+
+/** The font picked for terminals: their own, or else that of code; `null` for Hoot's default. */
+export function terminalFontOf({ terminalFont, codeFont }: FontSettings): string | null {
+  return terminalFont ?? codeFont
 }
 
 /** Quotes a font family name for use in CSS `font-family` or Canvas `font`. */

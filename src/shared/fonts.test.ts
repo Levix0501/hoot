@@ -13,6 +13,9 @@ import {
   quoteFontFamily,
   rootFontSizePx,
   sameFontSettings,
+  TERMINAL_FONT_SIZE,
+  terminalFontOf,
+  terminalFontSizeWithin,
   UI_FONT_SIZE,
   uiFontSizeWithin,
   withFontSettingsChange,
@@ -48,6 +51,11 @@ describe('fonts', () => {
     expect(codeFontSizeWithin(2)).toBe(CODE_FONT_SIZE.min)
     expect(codeFontSizeWithin(99)).toBe(CODE_FONT_SIZE.max)
     expect(codeFontSizeWithin(13.4)).toBe(13)
+
+    expect(terminalFontSizeWithin(null)).toBe(TERMINAL_FONT_SIZE.default)
+    expect(terminalFontSizeWithin(2)).toBe(TERMINAL_FONT_SIZE.min)
+    expect(terminalFontSizeWithin(99)).toBe(TERMINAL_FONT_SIZE.max)
+    expect(terminalFontSizeWithin(15.5)).toBe(16)
   })
 
   it('normalizes stored settings field by field', () => {
@@ -61,6 +69,8 @@ describe('fonts', () => {
         contentFontSize: 2,
         codeFont: '   ',
         codeFontSize: 100,
+        terminalFont: ' Menlo',
+        terminalFontSize: 'big',
       }),
     ).toEqual({
       uiFont: 'PingFang SC',
@@ -69,6 +79,8 @@ describe('fonts', () => {
       contentFontSize: CONTENT_FONT_SIZE.min,
       codeFont: null,
       codeFontSize: CODE_FONT_SIZE.max,
+      terminalFont: 'Menlo',
+      terminalFontSize: TERMINAL_FONT_SIZE.default,
     })
   })
 
@@ -78,6 +90,8 @@ describe('fonts', () => {
       ...before,
       contentFont: null,
       contentFontSize: 15,
+      terminalFont: null,
+      terminalFontSize: 16,
     })
     // The interface could be larger then than it can be now.
     expect(normalizeFontSettings({ ...before, uiFontSize: 20 })).toMatchObject({
@@ -96,7 +110,28 @@ describe('fonts', () => {
       ...former,
       contentFont: null,
       contentFontSize: 15,
+      terminalFont: null,
+      terminalFontSize: 14,
     })
+  })
+
+  it('reads settings from before terminals had a size of their own', () => {
+    const { terminalFont: _font, terminalFontSize: _size, ...before } = DEFAULT_FONT_SETTINGS
+    // Their own default, unless a size was picked for code, which they were as large as.
+    expect(normalizeFontSettings(before)).toEqual(DEFAULT_FONT_SETTINGS)
+    expect(normalizeFontSettings({ ...before, codeFont: 'Menlo', codeFontSize: 16 })).toEqual({
+      ...before,
+      codeFont: 'Menlo',
+      codeFontSize: 16,
+      terminalFont: null,
+      terminalFontSize: 16,
+    })
+    // What is the default now was picked where the default was another one.
+    const { contentFont: _contentFont, contentFontSize: _contentSize, ...former } = before
+    expect(normalizeFontSettings(former)).toMatchObject({ codeFontSize: 12, terminalFontSize: 12 })
+    // From then on, the two are set apart.
+    const after = { ...DEFAULT_FONT_SETTINGS, codeFontSize: 16, terminalFontSize: 12 }
+    expect(normalizeFontSettings(after)).toEqual(after)
   })
 
   it('applies partial changes without losing untouched fields', () => {
@@ -108,6 +143,8 @@ describe('fonts', () => {
       contentFontSize: 14,
       codeFont: null,
       codeFontSize: 12,
+      terminalFont: null,
+      terminalFontSize: 14,
     })
     const second = withFontSettingsChange(first, { codeFont: 'Menlo', uiFont: null })
     expect(second).toEqual({
@@ -117,12 +154,24 @@ describe('fonts', () => {
       contentFontSize: 14,
       codeFont: 'Menlo',
       codeFontSize: 12,
+      terminalFont: null,
+      terminalFontSize: 14,
     })
     expect(sameFontSettings(first, second)).toBe(false)
     const third = withFontSettingsChange(second, { contentFont: 'Georgia', contentFontSize: 18 })
     expect(third).toEqual({ ...second, contentFont: 'Georgia', contentFontSize: 18 })
     expect(sameFontSettings(second, third)).toBe(false)
-    expect(sameFontSettings(third, { ...third })).toBe(true)
+    const fourth = withFontSettingsChange(third, { terminalFont: 'Monaco', terminalFontSize: 13 })
+    expect(fourth).toEqual({ ...third, terminalFont: 'Monaco', terminalFontSize: 13 })
+    expect(sameFontSettings(third, fourth)).toBe(false)
+    expect(sameFontSettings(fourth, { ...fourth })).toBe(true)
+  })
+
+  it('draws terminals in the font of code until they have one of their own', () => {
+    expect(terminalFontOf(DEFAULT_FONT_SETTINGS)).toBeNull()
+    const code = { ...DEFAULT_FONT_SETTINGS, codeFont: 'Menlo' }
+    expect(terminalFontOf(code)).toBe('Menlo')
+    expect(terminalFontOf({ ...code, terminalFont: 'Monaco' })).toBe('Monaco')
   })
 
   it('quotes font family names safely for CSS', () => {

@@ -1431,9 +1431,11 @@ export const en = {
       uiFont: 'Interface font',
       contentFont: 'Content font',
       codeFont: 'Code font',
+      terminalFont: 'Terminal font',
       fontSize: 'Font size',
       systemFont: 'System',
       sameAsInterface: 'Same as interface',
+      sameAsCode: 'Same as code',
       /** Text to see the content's font by: the start of a sentence that samples of fonts are known for. */
       contentSample: 'The quick brown fox',
       searchFonts: 'Search fonts…',

@@ -2,13 +2,19 @@ import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { ListTodoIcon, SquarePenIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { APPEARANCES, isAppearance } from '../../../shared/appearance'
-import { CODE_FONT_SIZE, CONTENT_FONT_SIZE, UI_FONT_SIZE } from '../../../shared/fonts'
+import {
+  CODE_FONT_SIZE,
+  CONTENT_FONT_SIZE,
+  TERMINAL_FONT_SIZE,
+  terminalFontOf,
+  UI_FONT_SIZE,
+} from '../../../shared/fonts'
 import { useMessages } from '../../lib/messages'
 import { useSystemFonts } from '../../lib/system-fonts'
 import { TEXT_COLORS } from '../../lib/text-colors'
 import { useAppStore } from '../../store/app-store'
 import { useFontStore } from '../../store/font-store'
-import { DEFAULT_CODE_FONT_LABEL, GEIST_MONO } from '../../terminal/terminal-font'
+import { codeFontFamily, DEFAULT_CODE_FONT_LABEL, GEIST_MONO } from '../../terminal/terminal-font'
 import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import {
@@ -97,6 +103,7 @@ function FontPicker({
   ref,
   value,
   defaultLabel,
+  withGeistMono = false,
   installedFonts,
   exclude,
   labelledBy,
@@ -106,6 +113,8 @@ function FontPicker({
   ref: Ref<HTMLButtonElement>
   value: string | null
   defaultLabel: string
+  /** Whether Geist Mono, which comes with Hoot, is there besides the default. */
+  withGeistMono?: boolean
   installedFonts: readonly string[]
   /** Lowercased family names to omit from `installedFonts`. */
   exclude?: ReadonlySet<string>
@@ -117,6 +126,10 @@ function FontPicker({
   const options = useMemo<FontOption[]>(() => {
     const items: FontOption[] = [{ value: null, label: defaultLabel }]
     const seen = new Set<string>()
+    if (withGeistMono) {
+      items.push({ value: GEIST_MONO, label: DEFAULT_CODE_FONT_LABEL })
+      seen.add(GEIST_MONO.toLowerCase())
+    }
     for (const family of installedFonts) {
       const key = family.toLowerCase()
       if (exclude?.has(key) || seen.has(key)) continue
@@ -127,7 +140,7 @@ function FontPicker({
       items.splice(1, 0, { value, label: value })
     }
     return items
-  }, [defaultLabel, installedFonts, exclude, value])
+  }, [defaultLabel, withGeistMono, installedFonts, exclude, value])
 
   const selected = useMemo(
     () => options.find((option) => option.value === value) ?? options[0],
@@ -180,7 +193,7 @@ function FontPicker({
 /**
  * A font size on a line from small to large. It is applied as the thumb is let
  * go: the interface's own size moves the line away from under the pointer, and
- * every terminal is laid out again for a new code font size.
+ * every terminal is laid out again for a new terminal font size.
  */
 function FontSizeSlider({
   value,
@@ -257,6 +270,17 @@ function CodeSample() {
   )
 }
 
+/** A shell's line in the terminal's font, with the cursor where typing goes on. */
+function TerminalSample({ fontFamily }: { fontFamily: string }) {
+  return (
+    <span className="flex items-center" style={{ fontFamily }}>
+      <span className={TEXT_COLORS.emerald}>~/hoot</span>
+      <span className="whitespace-pre"> $ git pull</span>
+      <span className="ml-[1ch] h-[1.25em] w-[1ch] bg-foreground" />
+    </span>
+  )
+}
+
 /** A font, `null` for Hoot's default, and its size in pixels. */
 interface FontChoice {
   font: string | null
@@ -272,6 +296,7 @@ function FontRow({
   name,
   value,
   defaultLabel,
+  withGeistMono,
   exclude,
   sizes,
   sample,
@@ -281,6 +306,8 @@ function FontRow({
   name: string
   value: FontChoice
   defaultLabel: string
+  /** Whether Geist Mono, which comes with Hoot, can be picked besides the default. */
+  withGeistMono?: boolean
   /** Lowercased family names to omit from the installed fonts. */
   exclude?: ReadonlySet<string>
   sizes: { default: number; min: number; max: number }
@@ -337,6 +364,7 @@ function FontRow({
           ref={fontRef}
           value={value.font}
           defaultLabel={defaultLabel}
+          withGeistMono={withGeistMono}
           installedFonts={installedFonts}
           exclude={exclude}
           labelledBy={nameId}
@@ -360,7 +388,7 @@ function FontRow({
   )
 }
 
-/** The settings' Appearance page: the theme, and the fonts of the interface, of content and of code. */
+/** The settings' Appearance page: the theme, and the fonts of the interface, content, code and terminals. */
 export function AppearancePage() {
   const t = useMessages()
   const fonts = useFontStore((state) => state.settings)
@@ -402,6 +430,17 @@ export function AppearancePage() {
             sample={<CodeSample />}
             testId="code-font"
             onChange={({ font, size }) => update({ codeFont: font, codeFontSize: size })}
+          />
+          <FontRow
+            name={t.settings.appearance.terminalFont}
+            value={{ font: fonts.terminalFont, size: fonts.terminalFontSize }}
+            defaultLabel={t.settings.appearance.sameAsCode}
+            withGeistMono
+            exclude={DEFAULT_CODE_FONT_NAMES}
+            sizes={TERMINAL_FONT_SIZE}
+            sample={<TerminalSample fontFamily={codeFontFamily(terminalFontOf(fonts))} />}
+            testId="terminal-font"
+            onChange={({ font, size }) => update({ terminalFont: font, terminalFontSize: size })}
           />
         </SettingsCard>
       </div>

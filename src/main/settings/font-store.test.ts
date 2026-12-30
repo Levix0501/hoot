@@ -40,11 +40,14 @@ describe('FontStore', () => {
       contentFontSize: 14,
       codeFont: null,
       codeFontSize: 12,
+      terminalFont: null,
+      terminalFontSize: 14,
     })
     expect(new FontStore(directory).settings).toEqual(first.settings)
 
     first.update({ contentFont: 'Georgia', contentFontSize: 18 })
     first.update({ codeFont: 'Menlo', codeFontSize: 15 })
+    first.update({ terminalFont: 'Monaco', terminalFontSize: 13 })
     expect(saved()).toEqual({
       fonts: {
         uiFont: 'Inter',
@@ -53,6 +56,8 @@ describe('FontStore', () => {
         contentFontSize: 18,
         codeFont: 'Menlo',
         codeFontSize: 15,
+        terminalFont: 'Monaco',
+        terminalFontSize: 13,
       },
     })
     expect(new FontStore(directory).settings).toEqual(first.settings)
@@ -103,6 +108,21 @@ describe('FontStore', () => {
     })
   })
 
+  it('sets terminals apart from code, whose size they had before', () => {
+    const { terminalFont: _font, terminalFontSize: _size, ...before } = DEFAULT_FONT_SETTINGS
+    writeSettings({ fonts: before })
+    expect(new FontStore(directory).settings).toEqual(DEFAULT_FONT_SETTINGS)
+
+    writeSettings({ fonts: { ...before, codeFontSize: 16 } })
+    const store = new FontStore(directory)
+    expect(store.settings).toMatchObject({ codeFontSize: 16, terminalFontSize: 16 })
+    store.update({ codeFontSize: 12 })
+    expect(new FontStore(directory).settings).toMatchObject({
+      codeFontSize: 12,
+      terminalFontSize: 16,
+    })
+  })
+
   it('recovers cleanly when saved values are invalid or malformed', () => {
     writeSettings({
       fonts: {
@@ -112,6 +132,8 @@ describe('FontStore', () => {
         contentFontSize: 1,
         codeFont: '  ',
         codeFontSize: 'big',
+        terminalFont: [],
+        terminalFontSize: 100,
       },
     })
     expect(new FontStore(directory).settings).toEqual({
@@ -121,6 +143,8 @@ describe('FontStore', () => {
       contentFontSize: 12,
       codeFont: null,
       codeFontSize: 12,
+      terminalFont: null,
+      terminalFontSize: 24,
     })
 
     writeSettings('{ not json')

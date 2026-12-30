@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
+import { TERMINAL_FONT_SIZE } from '../../shared/fonts'
 import { messages } from '../../shared/i18n/messages'
 import {
   watchProgramStatus,
@@ -9,7 +10,7 @@ import {
 import type { WindowsPty } from '../../shared/windows-pty'
 import { watchOutputParsing } from './output-parsing'
 import { connectClipboard } from './terminal-clipboard'
-import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
+import { TERMINAL_FONT_FAMILY } from './terminal-font'
 import { connectLinks, connectMarkdownLinks, type NamedMarkdownFiles } from './terminal-links'
 import { terminalTheme, type ColorScheme } from './themes'
 import { applyCurrentUnicodeWidths } from './unicode-widths'
@@ -42,7 +43,7 @@ export interface SessionTerminalOptions {
   size?: { cols: number; rows: number }
   /** The font family stack to draw the terminal with; defaults to `TERMINAL_FONT_FAMILY`. */
   fontFamily?: string
-  /** The font size in CSS pixels; defaults to `TERMINAL_FONT_SIZE`. */
+  /** The font size in CSS pixels; defaults to that of `TERMINAL_FONT_SIZE`. */
   fontSize?: number
   /** The pseudo terminal the session runs in, on Windows; `null` elsewhere. */
   windowsPty: WindowsPty | null
@@ -74,7 +75,7 @@ export function createSessionTerminal(
   {
     size,
     fontFamily = TERMINAL_FONT_FAMILY,
-    fontSize = TERMINAL_FONT_SIZE,
+    fontSize = TERMINAL_FONT_SIZE.default,
     windowsPty,
     linkTarget,
     openInHoot,

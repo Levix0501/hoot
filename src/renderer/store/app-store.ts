@@ -67,6 +67,7 @@ import {
 } from '../../shared/session'
 import { isLoopbackLink } from '../../shared/browser'
 import { CHATS_FOLDER, folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
+import { terminalFontOf } from '../../shared/fonts'
 import { messages } from '../../shared/i18n/messages'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import {
@@ -2565,8 +2566,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       },
       {
         size,
-        fontFamily: codeFontFamily(fonts.codeFont),
-        fontSize: fonts.codeFontSize,
+        fontFamily: codeFontFamily(terminalFontOf(fonts)),
+        fontSize: fonts.terminalFontSize,
         // One on another computer runs in that computer's pseudo terminal.
         windowsPty: remote
           ? (computerOfFolder(projectRoot)?.windowsPty ?? null)
@@ -3818,28 +3819,25 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
       })
 
-      // Every terminal follows the code font and size picked in the settings,
+      // Every terminal follows the font and size picked for them in the settings,
       // refitting any terminal currently on screen once its cell size changes.
       let fontChangeId = 0
       useFontStore.subscribe((state, previous) => {
-        const { codeFont, codeFontSize } = state.settings
-        if (
-          codeFont === previous.settings.codeFont &&
-          codeFontSize === previous.settings.codeFontSize
-        ) {
-          return
-        }
+        const font = terminalFontOf(state.settings)
+        const fontSize = state.settings.terminalFontSize
+        const isOtherFont = font !== terminalFontOf(previous.settings)
+        if (!isOtherFont && fontSize === previous.settings.terminalFontSize) return
         const changeId = ++fontChangeId
-        const fontFamily = codeFontFamily(codeFont)
+        const fontFamily = codeFontFamily(font)
         const applyToTerminals = () => {
           for (const [id, sessionTerminal] of terminals.entries()) {
-            setTerminalFont(sessionTerminal, fontFamily, codeFontSize)
+            setTerminalFont(sessionTerminal, fontFamily, fontSize)
             if (sessionTerminal.terminal.element?.isConnected) fitShownTerminal(id)
           }
         }
         applyToTerminals()
-        if (codeFont !== previous.settings.codeFont && codeFont !== null) {
-          void loadTerminalFont(codeFont).then(() => {
+        if (isOtherFont && font !== null) {
+          void loadTerminalFont(font).then(() => {
             if (changeId !== fontChangeId) return
             for (const [id, sessionTerminal] of terminals.entries()) {
               sessionTerminal.terminal.clearTextureAtlas()

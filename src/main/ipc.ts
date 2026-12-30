@@ -1244,6 +1244,8 @@ export function registerIpc(deps: IpcDependencies): void {
     contentFontSize: z.number().finite().optional(),
     codeFont: z.string().nullable().optional(),
     codeFontSize: z.number().finite().optional(),
+    terminalFont: z.string().nullable().optional(),
+    terminalFontSize: z.number().finite().optional(),
   })
   handle(IpcChannel.getFonts, () => deps.fonts.settings)
   on(IpcChannel.setFonts, (change) => {

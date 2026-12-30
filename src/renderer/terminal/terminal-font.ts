@@ -1,4 +1,4 @@
-import { CODE_FONT_SIZE, quoteFontFamily } from '../../shared/fonts'
+import { quoteFontFamily, TERMINAL_FONT_SIZE } from '../../shared/fonts'
 
 /** The family name of Geist Mono, which comes with Hoot (from @fontsource-variable/geist-mono). */
 export const GEIST_MONO = 'Geist Mono Variable'
@@ -8,8 +8,6 @@ export const DEFAULT_CODE_FONT_LABEL = 'Geist Mono'
 
 /** The default interface font stack: San Francisco on macOS, Segoe UI on Windows. */
 export const DEFAULT_UI_FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-
-export const TERMINAL_FONT_SIZE = CODE_FONT_SIZE.default
 
 /**
  * Geist Mono first. Characters it lacks come from Menlo and the other fonts
@@ -53,7 +51,7 @@ export function codeFontFamily(family: string | null): string {
 }
 
 /**
- * Loads every face of Geist Mono, and the picked code font if one is set.
+ * Loads every face of Geist Mono, and the font picked for terminals if one is.
  * Terminals measure their cells with their font when they open, and the WebGL
  * renderer draws each character with the faces loaded when it first appears.
  */
@@ -63,7 +61,9 @@ export async function loadTerminalFont(customFamily: string | null = null): Prom
   )
   const loads: Array<Promise<unknown>> = faces.map((face) => face.load())
   if (customFamily !== null) {
-    loads.push(document.fonts.load(`${TERMINAL_FONT_SIZE}px ${quoteFontFamily(customFamily)}`))
+    loads.push(
+      document.fonts.load(`${TERMINAL_FONT_SIZE.default}px ${quoteFontFamily(customFamily)}`),
+    )
   }
   await Promise.allSettled(loads)
 }

@@ -11,9 +11,9 @@
 
 /*
  * The interface's text defaults to the system's own font (San Francisco on
- * macOS, Segoe UI on Windows), content to the interface's, and terminals and
- * code to Geist Mono. All can be changed on the Appearance page, which updates
- * the custom properties on `:root` below.
+ * macOS, Segoe UI on Windows), content to the interface's, and code to Geist
+ * Mono. All can be changed on the Appearance page, which updates the custom
+ * properties on `:root` below.
  */
 @theme inline {
   --font-heading: var(--font-sans);

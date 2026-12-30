@@ -1137,7 +1137,7 @@ describe('the language of the interface', () => {
   })
 })
 
-describe('the fonts of the interface, content and terminals', () => {
+describe('the fonts of the interface, content, code and terminals', () => {
   it('are told to the window, as it asks and as they change', async () => {
     expect(await invoke(IpcChannel.getFonts)).toEqual(fonts.settings)
 
@@ -1148,6 +1148,8 @@ describe('the fonts of the interface, content and terminals', () => {
       contentFontSize: 18,
       codeFont: 'Menlo',
       codeFontSize: 15,
+      terminalFont: 'Monaco',
+      terminalFontSize: 13,
     }
     fonts.emit('changed', changed)
     expect(webContents.send.mock.calls).toEqual([[IpcChannel.fontsChanged, changed]])
@@ -1156,11 +1158,13 @@ describe('the fonts of the interface, content and terminals', () => {
   it('are updated from the window, ignoring malformed payloads', () => {
     say(IpcChannel.setFonts, { uiFont: 'Inter', uiFontSize: 16 })
     say(IpcChannel.setFonts, { contentFont: 'Georgia', contentFontSize: 18 })
+    say(IpcChannel.setFonts, { terminalFont: 'Monaco', terminalFontSize: 13 })
     say(IpcChannel.setFonts, { uiFontSize: Number.NaN })
     say(IpcChannel.setFonts, 'bad')
     expect(fonts.update.mock.calls).toEqual([
       [{ uiFont: 'Inter', uiFontSize: 16 }],
       [{ contentFont: 'Georgia', contentFontSize: 18 }],
+      [{ terminalFont: 'Monaco', terminalFontSize: 13 }],
     ])
   })
 })

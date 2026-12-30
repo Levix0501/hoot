@@ -3,6 +3,7 @@ import './index.css'
 import { ThemeProvider } from 'next-themes'
 import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { terminalFontOf } from '../shared/fonts'
 import { App } from './App'
 import { DatabaseErrorPage } from './components/database-error-page'
 import { loadDescriptionEditor } from './components/issues/description-editor'
@@ -51,7 +52,7 @@ async function start(): Promise<void> {
   // Terminals measure their cells with their font when they open, and the
   // sidebar opens as it was left, with the other computers' groups.
   await Promise.all([
-    loadTerminalFont(useFontStore.getState().settings.codeFont),
+    loadTerminalFont(terminalFontOf(useFontStore.getState().settings)),
     useAppStore.getState().initializeWindow(),
     useRemoteStore.getState().initialize(),
   ])

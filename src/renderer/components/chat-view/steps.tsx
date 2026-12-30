@@ -138,6 +138,34 @@ function Failed() {
 }
 
 /**
+ * What a line has at its end only while it is `open`. It comes and goes with
+ * the room it takes, so that the words before it do not jump.
+ */
+function WhileOpen({
+  open,
+  className,
+  children,
+}: {
+  open: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <span
+      className={cn(
+        'flex w-max shrink-0 overflow-clip transition-[width,margin,opacity] duration-320 ease-[cubic-bezier(0.22,1,0.36,1)] [interpolate-size:allow-keywords] [overflow-clip-margin:4px] empty:hidden motion-reduce:transition-none',
+        className,
+        // The gap before what comes next goes with it.
+        !open && '-mr-1.5 w-0 opacity-0',
+      )}
+      inert={!open}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
  * A step of a run that is open, on a line of its own, which a click makes the
  * head of a card with what there is to see of it. The card lies behind the
  * line, which stays where it is as the card comes and goes.
@@ -211,9 +239,13 @@ function StepRow({
         </CollapsibleTrigger>
         {lines !== null && <Changes {...lines} className="h-7.5 items-center" />}
         <span className="ml-auto flex h-7.5 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {isThought(step)
-            ? open && <Translate thought={step} className="relative z-1" />
-            : !open && <Thumbs calls={[step]} className="relative z-1 mr-0.5" />}
+          {isThought(step) ? (
+            <WhileOpen open={open} className="relative z-1">
+              <Translate thought={step} />
+            </WhileOpen>
+          ) : (
+            <Thumbs calls={[step]} className="relative z-1 mr-0.5" />
+          )}
           {step.status === 'failed' ? (
             <Failed />
           ) : (
@@ -433,8 +465,14 @@ export function Steps({
         >
           <Arrivals>{line}</Arrivals>
         </CollapsibleTrigger>
-        {!open && <Thumbs calls={calls} />}
-        {open && thought !== null && <Translate thought={thought} className="mr-1.5 ml-auto" />}
+        {thought === null ? (
+          // Beside the first line of what is said, however many there are.
+          <Thumbs calls={calls} className="my-0.75 mr-1.5 self-start" />
+        ) : (
+          <WhileOpen open={open} className="mr-1.5 ml-auto">
+            <Translate thought={thought} />
+          </WhileOpen>
+        )}
       </div>
       <CollapsibleContent className={UNFOLDS}>
         <Arrivals>

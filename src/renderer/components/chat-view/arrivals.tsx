@@ -3,12 +3,14 @@ import {
   use,
   useCallback,
   useLayoutEffect,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
   type RefCallback,
 } from 'react'
 import { reducedMotion } from '../tasks/fly'
+import { goOnIn, unroll, unrollIn } from './unroll'
 
 /** How whatever comes into a chat moves to its place. */
 const MOVE = { opacity: [0, 1], transform: ['translateY(4px)', 'none'] }
@@ -37,37 +39,65 @@ export function Arrivals({ ready = true, children }: { ready?: boolean; children
   return <Around value={around}>{children}</Around>
 }
 
-/** How many left by each name with the change that is being drawn. */
-const left = new Map<string, number>()
+/** What left by each name with the change that is being drawn. */
+const left = new Map<string, HTMLElement[]>()
 
-function leave(name: string): void {
+function leave(name: string, element: HTMLElement): void {
   if (left.size === 0) queueMicrotask(() => left.clear())
-  left.set(name, (left.get(name) ?? 0) + 1)
+  const all = left.get(name)
+  if (all === undefined) left.set(name, [element])
+  else all.push(element)
 }
 
-/** Whether what comes by `name` is one that left by it, in another place. */
-function moved(name: string): boolean {
-  const count = left.get(name) ?? 0
-  if (count > 0) left.set(name, count - 1)
-  return count > 0
-}
+/** What has things that came move to their places. */
+const moves = new WeakMap<Element, Animation>()
 
 /**
  * The ref of something that comes into a chat by itself, all of which moves to
  * its place in the same way. Where something leaves by the same `name` at the
- * same time, it is that one in another place, which it has at once, as a
- * message has that was on its way into the conversation. What goes by another
+ * same time, it is that one in another place, where it goes on as it was, as a
+ * message does that was on its way into the conversation. What goes by another
  * name from then on, as it says something else, comes anew.
  */
 export function useArrival(name: string): RefCallback<HTMLElement> {
   const around = use(Around)
   return useCallback(
     (element) => {
-      const isNew = !moved(name) && around.wasThere
-      if (isNew && !reducedMotion()) element?.animate(MOVE, TIMING)
-      return () => leave(name)
+      if (element === null) return undefined
+      const before = left.get(name)?.shift()
+      if (before === undefined) {
+        const isNew = around.wasThere && !reducedMotion()
+        if (isNew) moves.set(element, element.animate(MOVE, TIMING))
+      } else {
+        const move = moves.get(before)
+        if (move !== undefined) moves.set(element, move)
+        goOnIn(element, move)
+        unrollIn(element, before)
+      }
+      return () => leave(name, element)
     },
     [around, name],
+  )
+}
+
+/**
+ * The ref of the element around `text`, which an agent wrote, or still writes.
+ * That comes by `name` as all else does (see `useArrival`), and what of it
+ * comes in one piece shows in the order it is read (see `unroll`).
+ */
+export function useUnrolling(name: string, text: string): RefCallback<HTMLElement> {
+  const around = use(Around)
+  const arrival = useArrival(name)
+  const latest = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (latest.current !== null) unroll(latest.current, text.length, around.wasThere)
+  }, [around, text])
+  return useCallback(
+    (element) => {
+      latest.current = element
+      return arrival(element)
+    },
+    [arrival],
   )
 }
 

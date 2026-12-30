@@ -31,7 +31,7 @@ import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Activity, Ended, type TurnEnd } from './activity'
-import { Arrivals, useArrival } from './arrivals'
+import { Arrivals, useArrival, useUnrolling } from './arrivals'
 import { CARD_FRAME, CARD_HEIGHT, CardScroll } from './card'
 import { EndKeeper } from './end-keeper'
 import { MessageRail } from './message-rail'
@@ -182,9 +182,14 @@ function Background({
   )
 }
 
-/** What the agent wrote. */
-function Written({ text }: { text: string }) {
-  return <Prose ref={useArrival('prose')} text={text} />
+/** What the agent wrote, or has so far, while it is `writing`. */
+function Written({ text: latest, writing }: { text: string; writing?: boolean }) {
+  const text = useDeferredValue(latest)
+  return (
+    <div ref={useUnrolling('prose', text)}>
+      <Prose text={text} writing={writing} />
+    </div>
+  )
 }
 
 /** What a command of the user's printed. */
@@ -350,11 +355,6 @@ function isEnd(item: ShownItem | undefined): item is TurnEnd {
 /** Whether what an agent asks is a question, rather than to allow something. */
 function asksQuestion(tool: ChatViewTool, ask: ChatViewAsk): boolean {
   return CHAT_READERS[tool].askCard?.(ask).kind === 'questions'
-}
-
-/** What the agent is writing now. */
-function Answer({ text }: { text: string }) {
-  return <Prose ref={useArrival('prose')} text={useDeferredValue(text)} writing />
 }
 
 /** The way back to the end of a conversation, while that is out of sight. */
@@ -533,7 +533,7 @@ export function Conversation({
               plan={askedPlan}
               sends={sends}
             />
-            {answer !== null && <Answer key={answer.id} text={answer.text} />}
+            {answer !== null && <Written key={answer.id} text={answer.text} writing />}
             <Items
               items={after}
               folder={folder}

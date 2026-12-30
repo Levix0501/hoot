@@ -1,6 +1,6 @@
 import './prose.css'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
-import { createElement, Fragment, memo, useMemo, type ReactNode, type Ref } from 'react'
+import { createElement, Fragment, memo, useMemo, type ReactNode } from 'react'
 import { browserLink } from '../../../shared/links'
 import { fileMention, linkedFile, withMentions, type FileMention } from '../../lib/file-mentions'
 import { isPictureFile } from '../../lib/file-previews'
@@ -257,7 +257,6 @@ interface ProseProps {
   /** Whether more of it comes, which a caret at its end says. */
   writing?: boolean
   className?: string
-  ref?: Ref<HTMLDivElement>
 }
 
 /** What an agent writes, in Markdown. */
@@ -274,15 +273,9 @@ export function ProseBlocks({
   blocks,
   writing = false,
   className,
-  ref,
 }: ProseProps & { blocks: readonly string[] }) {
   return (
-    <div
-      ref={ref}
-      className={cn('chat-prose', className)}
-      data-user-text=""
-      data-testid="chat-prose"
-    >
+    <div className={cn('chat-prose', className)} data-user-text="" data-testid="chat-prose">
       {blocks.map((html, index) => (
         <Block key={index} html={html} writing={writing && index === blocks.length - 1} />
       ))}

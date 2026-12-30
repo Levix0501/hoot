@@ -4,11 +4,14 @@
 /* The content follows the shadcn/ui typography styles, in the editor and in  */
 /* `NotraRenderer`. It is unlayered on purpose: it must win against global    */
 /* element styles of the host application (e.g. `h1 { ... }`).               */
+/*                                                                            */
+/* Its sizes and spaces are multiples of the size of its text,                */
+/* `--notra-content-size`, so that they stay in proportion to it.             */
 /* -------------------------------------------------------------------------- */
 .notra-content {
   position: relative;
-  font-size: 1rem;
-  line-height: 1.75rem;
+  font-size: var(--notra-content-size);
+  line-height: calc(1.75 * var(--notra-content-size));
   overflow-wrap: break-word;
   /* Spaces and line breaks of the text are kept, as in the editor (ProseMirror). */
   white-space: break-spaces;
@@ -37,27 +40,27 @@
     details,
     [data-type="callout"]
   ) {
-  margin-top: 1.5rem;
+  margin-top: calc(1.5 * var(--notra-content-size));
 }
 
 .notra-content h1 {
-  margin-top: 3rem;
+  margin-top: calc(3 * var(--notra-content-size));
 }
 
 .notra-content h2 {
-  margin-top: 2.5rem;
+  margin-top: calc(2.5 * var(--notra-content-size));
 }
 
 .notra-content h3 {
-  margin-top: 2rem;
+  margin-top: calc(2 * var(--notra-content-size));
 }
 
 .notra-content :is(h4, h5, h6) {
-  margin-top: 1.75rem;
+  margin-top: calc(1.75 * var(--notra-content-size));
 }
 
 .notra-content li {
-  margin-top: 0.5rem;
+  margin-top: calc(0.5 * var(--notra-content-size));
 }
 
 .notra-content li > :is(p, ul, ol) {
@@ -65,7 +68,7 @@
 }
 
 .notra-content :is(th, td) > * + * {
-  margin-top: 0.5rem;
+  margin-top: calc(0.5 * var(--notra-content-size));
 }
 
 /* The first block of a container (document, list item, quote, cell, toggle). */
@@ -99,45 +102,45 @@
 /* Text */
 
 .notra-content h1 {
-  font-size: 2.25rem;
-  line-height: 2.5rem;
+  font-size: calc(2.25 * var(--notra-content-size));
+  line-height: calc(2.5 * var(--notra-content-size));
   font-weight: 800;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .notra-content h2 {
-  padding-bottom: 0.5rem;
+  padding-bottom: calc(0.5 * var(--notra-content-size));
   border-bottom: 1px solid var(--notra-border);
-  font-size: 1.875rem;
-  line-height: 2.25rem;
+  font-size: calc(1.875 * var(--notra-content-size));
+  line-height: calc(2.25 * var(--notra-content-size));
   font-weight: 600;
   letter-spacing: -0.025em;
 }
 
 .notra-content h3 {
-  font-size: 1.5rem;
-  line-height: 2rem;
+  font-size: calc(1.5 * var(--notra-content-size));
+  line-height: calc(2 * var(--notra-content-size));
   font-weight: 600;
   letter-spacing: -0.025em;
 }
 
 .notra-content h4 {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
+  font-size: calc(1.25 * var(--notra-content-size));
+  line-height: calc(1.75 * var(--notra-content-size));
   font-weight: 600;
   letter-spacing: -0.025em;
 }
 
 .notra-content h5 {
-  font-size: 1.125rem;
-  line-height: 1.75rem;
+  font-size: calc(1.125 * var(--notra-content-size));
+  line-height: calc(1.75 * var(--notra-content-size));
   font-weight: 600;
 }
 
 .notra-content h6 {
-  font-size: 1rem;
-  line-height: 1.75rem;
+  font-size: var(--notra-content-size);
+  line-height: calc(1.75 * var(--notra-content-size));
   font-weight: 600;
   color: var(--notra-muted-foreground);
 }
@@ -152,7 +155,7 @@
 
 .notra-content mark {
   padding: 0.1em 0.15em;
-  border-radius: 0.25rem;
+  border-radius: calc(0.25 * var(--notra-content-size));
   color: inherit;
   background-color: var(--notra-highlight-yellow);
   box-decoration-break: clone;
@@ -161,10 +164,10 @@
 
 .notra-content :not(pre) > code {
   position: relative;
-  padding: 0.2rem 0.3rem;
-  border-radius: 0.25rem;
+  padding: calc(0.2 * var(--notra-content-size)) calc(0.3 * var(--notra-content-size));
+  border-radius: calc(0.25 * var(--notra-content-size));
   font-family: var(--notra-font-mono);
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--notra-content-size));
   font-weight: 600;
   background-color: var(--notra-muted);
 }
@@ -172,7 +175,7 @@
 /* Lists */
 
 .notra-content :is(ul, ol) {
-  margin-left: 1.5rem;
+  margin-left: calc(1.5 * var(--notra-content-size));
 }
 
 .notra-content ul {
@@ -191,14 +194,14 @@
 .notra-content ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: calc(0.5 * var(--notra-content-size));
 }
 
 .notra-content ul[data-type="taskList"] li > label {
   display: flex;
   flex: none;
   align-items: center;
-  height: 1.75rem;
+  height: calc(1.75 * var(--notra-content-size));
   user-select: none;
 }
 
@@ -217,8 +220,8 @@
   position: relative;
   display: grid;
   place-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: var(--notra-content-size);
+  height: var(--notra-content-size);
   margin: 0;
   border: 1px solid var(--notra-input);
   border-radius: 4px;
@@ -239,8 +242,8 @@
 
 .notra-content ul[data-type="taskList"] input[type="checkbox"]::before {
   content: "";
-  width: 0.875rem;
-  height: 0.875rem;
+  width: calc(0.875 * var(--notra-content-size));
+  height: calc(0.875 * var(--notra-content-size));
   background-color: currentcolor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
     center / contain no-repeat;
@@ -264,7 +267,7 @@
 /* Quote */
 
 .notra-content blockquote {
-  padding-left: 1.5rem;
+  padding-left: calc(1.5 * var(--notra-content-size));
   border-left: 2px solid var(--notra-border);
   font-style: italic;
 }
@@ -279,11 +282,11 @@
 /* Code block (styled like the shadcn/ui code block) */
 
 .notra-content pre {
-  padding: 0.75rem;
+  padding: calc(0.75 * var(--notra-content-size));
   border: 1px solid var(--notra-input);
   border-radius: var(--notra-radius);
   font-family: var(--notra-font-mono);
-  font-size: 0.875rem;
+  font-size: calc(0.875 * var(--notra-content-size));
   line-height: 1.625;
   white-space: pre;
   overflow-x: auto;
@@ -416,7 +419,7 @@
 .notra-content :is(th, td) {
   position: relative;
   min-width: 2em;
-  padding: 0.5rem 1rem;
+  padding: calc(0.5 * var(--notra-content-size)) var(--notra-content-size);
   border: 1px solid var(--notra-border);
   text-align: left;
   vertical-align: top;
@@ -434,7 +437,7 @@
 .notra-content details > summary {
   position: relative;
   display: block;
-  padding-left: 1.75rem;
+  padding-left: calc(1.75 * var(--notra-content-size));
   list-style: none;
   cursor: pointer;
 }
@@ -447,10 +450,10 @@
 .notra-content details > summary::before {
   content: "";
   position: absolute;
-  top: 0.375rem;
-  left: 0.25rem;
-  width: 1rem;
-  height: 1rem;
+  top: calc(0.375 * var(--notra-content-size));
+  left: calc(0.25 * var(--notra-content-size));
+  width: var(--notra-content-size);
+  height: var(--notra-content-size);
   background-color: var(--notra-muted-foreground);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
     center / contain no-repeat;
@@ -468,8 +471,8 @@
 }
 
 .notra-content details > [data-type="detailsContent"] {
-  margin-top: 0.5rem;
-  padding-left: 1.75rem;
+  margin-top: calc(0.5 * var(--notra-content-size));
+  padding-left: calc(1.75 * var(--notra-content-size));
 }
 
 /* Callout (GitHub alert), with Lucide icons */
@@ -479,7 +482,7 @@
   --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
 
   position: relative;
-  padding: 0.75rem 1rem;
+  padding: calc(0.75 * var(--notra-content-size)) var(--notra-content-size);
   border: 1px solid var(--notra-border);
   border-left: 3px solid var(--notra-callout-color);
   border-radius: var(--notra-radius);
@@ -488,10 +491,10 @@
 .notra-content [data-type="callout"]::before {
   content: attr(data-label);
   display: block;
-  margin-bottom: 0.25rem;
-  padding-left: 1.5rem;
-  font-size: 0.875rem;
-  line-height: 1.75rem;
+  margin-bottom: calc(0.25 * var(--notra-content-size));
+  padding-left: calc(1.5 * var(--notra-content-size));
+  font-size: calc(0.875 * var(--notra-content-size));
+  line-height: calc(1.75 * var(--notra-content-size));
   font-weight: 600;
   color: var(--notra-callout-color);
 }
@@ -499,10 +502,10 @@
 .notra-content [data-type="callout"]::after {
   content: "";
   position: absolute;
-  top: calc(0.75rem + 0.375rem);
-  left: 1rem;
-  width: 1rem;
-  height: 1rem;
+  top: calc((0.75 + 0.375) * var(--notra-content-size));
+  left: var(--notra-content-size);
+  width: var(--notra-content-size);
+  height: var(--notra-content-size);
   background-color: var(--notra-callout-color);
   mask: var(--notra-callout-icon) center / contain no-repeat;
   pointer-events: none;
@@ -537,10 +540,10 @@
 .notra-content pre[data-type="raw-block"]::before {
   content: attr(data-label);
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: calc(0.25 * var(--notra-content-size));
   font-family: var(--notra-font-sans);
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: calc(0.75 * var(--notra-content-size));
+  line-height: var(--notra-content-size);
   font-weight: 500;
   color: var(--notra-muted-foreground);
   user-select: none;
@@ -549,7 +552,7 @@
 /* Source blocks displayed by the application (`renderRawBlock`), with the white space of HTML */
 
 .notra-content .notra-raw-block {
-  margin-top: 1.5rem;
+  margin-top: calc(1.5 * var(--notra-content-size));
   white-space: normal;
 }
 
@@ -559,11 +562,11 @@
 }
 
 .notra-content [data-type="raw-inline"] {
-  padding: 0.1rem 0.3rem;
+  padding: calc(0.1 * var(--notra-content-size)) calc(0.3 * var(--notra-content-size));
   border: 1px dashed var(--notra-border);
-  border-radius: 0.25rem;
+  border-radius: calc(0.25 * var(--notra-content-size));
   font-family: var(--notra-font-mono);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--notra-content-size));
   color: var(--notra-muted-foreground);
   white-space: pre-wrap;
   box-decoration-break: clone;

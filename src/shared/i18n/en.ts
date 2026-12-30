@@ -1399,11 +1399,14 @@ export const en = {
     },
     appearance: {
       theme: 'Theme',
-      interface: 'Interface',
-      code: 'Code',
-      font: 'Font',
+      uiFont: 'Interface font',
+      contentFont: 'Content font',
+      codeFont: 'Code font',
       fontSize: 'Font size',
       systemFont: 'System',
+      sameAsInterface: 'Same as interface',
+      /** Text to see the content's font by: the start of a sentence that samples of fonts are known for. */
+      contentSample: 'The quick brown fox',
       searchFonts: 'Search fonts…',
       resetFonts: 'Reset',
       themes: {

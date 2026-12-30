@@ -1335,11 +1335,13 @@ export const de: Messages = {
     },
     appearance: {
       theme: 'Design',
-      interface: 'Oberfläche',
-      code: 'Code',
-      font: 'Schriftart',
+      uiFont: 'Oberflächenschrift',
+      contentFont: 'Inhaltsschrift',
+      codeFont: 'Codeschrift',
       fontSize: 'Schriftgröße',
       systemFont: 'Systemschrift',
+      sameAsInterface: 'Wie die Oberfläche',
+      contentSample: 'Zwölf Boxkämpfer jagen',
       searchFonts: 'Schriftarten suchen…',
       resetFonts: 'Zurücksetzen',
       themes: {

@@ -18,7 +18,7 @@
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content {
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--content-rem));
   line-height: 1.6;
 }
 
@@ -30,26 +30,26 @@
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content h1 {
-  font-size: 1rem;
-  line-height: 1.5rem;
+  font-size: var(--content-rem);
+  line-height: calc(1.5 * var(--content-rem));
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content h2 {
-  font-size: 0.90625rem;
-  line-height: 1.375rem;
+  font-size: calc(0.90625 * var(--content-rem));
+  line-height: calc(1.375 * var(--content-rem));
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content :is(h3, h4) {
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  font-size: calc(0.8125 * var(--content-rem));
+  line-height: calc(1.25 * var(--content-rem));
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content :not(pre) > code {
-  padding: 0.1rem 0.25rem;
-  font-size: 0.75rem;
+  padding: calc(0.1 * var(--content-rem)) calc(0.25 * var(--content-rem));
+  font-size: calc(0.75 * var(--content-rem));
   font-weight: 500;
 }
 
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content pre {
-  font-size: 0.75rem;
+  font-size: calc(0.75 * var(--content-rem));
 }

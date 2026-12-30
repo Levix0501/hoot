@@ -1267,11 +1267,13 @@ export const zhTW: Messages = {
     },
     appearance: {
       theme: '主題',
-      interface: '介面',
-      code: '程式碼',
-      font: '字體',
+      uiFont: '介面字體',
+      contentFont: '內容字體',
+      codeFont: '程式碼字體',
       fontSize: '字級',
       systemFont: '跟隨系統',
+      sameAsInterface: '跟隨介面',
+      contentSample: 'Aa 視野無限廣，窗外有藍天',
       searchFonts: '搜尋字體…',
       resetFonts: '恢復預設',
       themes: {

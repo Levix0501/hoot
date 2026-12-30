@@ -1293,11 +1293,13 @@ export const ko: Messages = {
     },
     appearance: {
       theme: '테마',
-      interface: '인터페이스',
-      code: '코드',
-      font: '글꼴',
+      uiFont: '인터페이스 글꼴',
+      contentFont: '콘텐츠 글꼴',
+      codeFont: '코드 글꼴',
       fontSize: '글꼴 크기',
       systemFont: '시스템 글꼴',
+      sameAsInterface: '인터페이스와 동일',
+      contentSample: 'Aa 다람쥐 헌 쳇바퀴',
       searchFonts: '글꼴 검색…',
       resetFonts: '초기화',
       themes: {

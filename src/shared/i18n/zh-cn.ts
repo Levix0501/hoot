@@ -1268,11 +1268,13 @@ export const zhCN: Messages = {
     },
     appearance: {
       theme: '主题',
-      interface: '界面',
-      code: '代码',
-      font: '字体',
+      uiFont: '界面字体',
+      contentFont: '内容字体',
+      codeFont: '代码字体',
       fontSize: '字号',
       systemFont: '跟随系统',
+      sameAsInterface: '跟随界面',
+      contentSample: 'Aa 视野无限广，窗外有蓝天',
       searchFonts: '搜索字体…',
       resetFonts: '恢复默认',
       themes: {

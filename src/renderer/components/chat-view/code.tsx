@@ -105,7 +105,7 @@ ${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);
-  --diffs-font-size: var(--chat-code-font-size);
+  --diffs-font-size: var(--code-font-size);
   --diffs-line-height: var(--chat-code-line-height);
   --diffs-gap-block: 0px;
   --diffs-light-bg: var(--card) !important;

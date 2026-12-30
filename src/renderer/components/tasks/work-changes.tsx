@@ -29,7 +29,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { diffFontMetrics, workChangesHeaderHeight } from '../../../shared/fonts'
+import { diffLineHeight, workChangesHeaderHeight } from '../../../shared/fonts'
 import { TREE_FADES_CSS } from '../../files/folder-tree'
 import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
@@ -278,17 +278,17 @@ function NextButton({
 }
 
 /**
- * Inside the diffs' shadow root: the code in the chosen code font and diff
- * size, on the panel's own background; lines added and removed tinted from
- * Git's green and red, the runs of unchanged lines between them on a faint
- * blue, and line numbers at 65% of the text; and the window's scrollbars.
+ * Inside the diffs' shadow root: the code in the chosen code font and size, on
+ * the panel's own background; lines added and removed tinted from Git's green
+ * and red, the runs of unchanged lines between them on a faint blue, and line
+ * numbers at 65% of the text; and the window's scrollbars.
  */
 const DIFF_CSS = `
 ${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);
-  --diffs-font-size: var(--diff-font-size);
+  --diffs-font-size: var(--code-font-size);
   --diffs-line-height: var(--diff-line-height);
   --diffs-light-bg: var(--background) !important;
   --diffs-dark-bg: var(--background) !important;
@@ -616,7 +616,7 @@ function Diffs({
   )
   const codeFontSize = useFontStore((state) => state.settings.codeFontSize)
   const uiFontSize = useFontStore((state) => state.settings.uiFontSize)
-  const { lineHeight } = diffFontMetrics(codeFontSize)
+  const lineHeight = diffLineHeight(codeFontSize)
   const fileHeaderHeight = workChangesHeaderHeight(uiFontSize)
   const options = useMemo(
     () =>

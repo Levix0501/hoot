@@ -311,7 +311,7 @@ function TaskForm({
                 ref={promptRef}
                 id={`${id}-prompt`}
                 // Of six lines at least, and as high as it takes up to a third of the window.
-                className="max-h-[max(8.5rem,34dvh)] min-h-34 overflow-y-auto"
+                className="max-h-[max(6lh+1rem,34dvh)] min-h-[calc(6lh+1rem)] overflow-y-auto font-content text-(length:--content-font-size)/[calc(1.25*var(--content-rem))]"
                 value={draft.prompt}
                 maxLength={SCHEDULED_TASK_PROMPT_MAX_LENGTH}
                 onChange={(event) => change({ prompt: event.target.value })}

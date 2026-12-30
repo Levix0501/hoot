@@ -1238,6 +1238,8 @@ export function registerIpc(deps: IpcDependencies): void {
   const fontSettingsChange = z.object({
     uiFont: z.string().nullable().optional(),
     uiFontSize: z.number().finite().optional(),
+    contentFont: z.string().nullable().optional(),
+    contentFontSize: z.number().finite().optional(),
     codeFont: z.string().nullable().optional(),
     codeFontSize: z.number().finite().optional(),
   })

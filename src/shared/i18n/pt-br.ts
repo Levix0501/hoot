@@ -1327,11 +1327,13 @@ export const ptBR: Messages = {
     },
     appearance: {
       theme: 'Tema',
-      interface: 'Interface',
-      code: 'Código',
-      font: 'Fonte',
+      uiFont: 'Fonte da interface',
+      contentFont: 'Fonte do conteúdo',
+      codeFont: 'Fonte do código',
       fontSize: 'Tamanho da fonte',
       systemFont: 'Sistema',
+      sameAsInterface: 'Igual à interface',
+      contentSample: 'Um pequeno jabuti xereta',
       searchFonts: 'Pesquisar fontes…',
       resetFonts: 'Redefinir',
       themes: {

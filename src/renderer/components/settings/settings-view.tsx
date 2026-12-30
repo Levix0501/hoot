@@ -258,8 +258,10 @@ export function SettingsDialog() {
         finalFocus={focusAfterOverlay}
         // Centered with inset-0 m-auto instead of translate(-50%, -50%) so no
         // transform creates a containing block for fixed InternalBackdrop of
-        // side sheets portaled into this dialog.
-        className="inset-0 m-auto flex h-[min(44rem,calc(100svh-3rem))] w-[min(60rem,calc(100vw-2rem))] max-w-none translate-none gap-0 rounded-2xl bg-background p-0 shadow-xl sm:max-w-none dark:shadow-black/50"
+        // side sheets portaled into this dialog. Its size follows the
+        // interface's font size at once, which the duration it opens in
+        // would draw out: `transition-none`.
+        className="inset-0 m-auto flex h-[min(44rem,calc(100svh-3rem))] w-[min(60rem,calc(100vw-2rem))] max-w-none translate-none gap-0 rounded-2xl bg-background p-0 shadow-xl transition-none sm:max-w-none dark:shadow-black/50"
         data-testid="settings-dialog"
       >
         <DialogTitle className="sr-only">{t.sidebar.settings}</DialogTitle>

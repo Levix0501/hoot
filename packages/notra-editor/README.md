@@ -451,8 +451,13 @@ Override any token on `:root` (or on a wrapper element):
 | `--notra-primary`, `--notra-accent`, `--notra-muted` (+ foregrounds) | Interactive states             |
 | `--notra-border`, `--notra-input`, `--notra-ring`                    | Borders and focus rings        |
 | `--notra-radius`, `--notra-font-sans`, `--notra-font-mono`           | Shape and typography           |
+| `--notra-content-font`, `--notra-content-size`                       | Font and size of the content   |
 | `--notra-text-{color}`, `--notra-highlight-{color}`                  | Text and highlight colors      |
 | `--notra-syntax-*`                                                   | Code block syntax highlighting |
+
+The content has the font of the editor (`--notra-font-sans`) unless `--notra-content-font` gives it
+one of its own, which the menus do not take. `--notra-content-size` is the size of its text, `1rem` by
+default: headings, code and the spaces between blocks stay in proportion to it.
 
 ### Using your shadcn/ui theme
 

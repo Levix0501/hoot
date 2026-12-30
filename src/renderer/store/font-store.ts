@@ -1,37 +1,30 @@
 import { create } from 'zustand'
 import {
-  chatCodeFontMetrics,
+  chatCodeLineHeight,
   DEFAULT_FONT_SETTINGS,
-  diffFontMetrics,
-  editorFontMetrics,
+  diffLineHeight,
+  editorLineHeight,
   rootFontSizePx,
   sameFontSettings,
-  UI_FONT_SIZE,
   withFontSettingsChange,
   type FontSettings,
   type FontSettingsChange,
 } from '../../shared/fonts'
 import { api } from '../lib/api'
-import { codeFontFamily, uiFontFamily } from '../terminal/terminal-font'
+import { codeFontFamily, contentFontFamily, uiFontFamily } from '../terminal/terminal-font'
 
-/** Applies the chosen interface and code font families and sizes to the document root. */
+/** Applies the chosen font families and sizes of the interface, content and code to the document root. */
 export function applyFontsToDocument(settings: FontSettings): void {
   const root = document.documentElement.style
-  const editor = editorFontMetrics(settings.codeFontSize)
-  const diff = diffFontMetrics(settings.codeFontSize)
-  const chatCode = chatCodeFontMetrics(settings.codeFontSize)
-
   root.setProperty('--ui-font-family', uiFontFamily(settings.uiFont))
+  root.setProperty('--content-font-family', contentFontFamily(settings.contentFont))
+  root.setProperty('--content-font-size', `${settings.contentFontSize}px`)
   root.setProperty('--code-font-family', codeFontFamily(settings.codeFont))
   root.setProperty('--code-font-size', `${settings.codeFontSize}px`)
-  root.setProperty('--editor-font-size', `${editor.fontSize}px`)
-  root.setProperty('--editor-line-height', `${editor.lineHeight}px`)
-  root.setProperty('--diff-font-size', `${diff.fontSize}px`)
-  root.setProperty('--diff-line-height', `${diff.lineHeight}px`)
-  root.setProperty('--chat-code-font-size', `${chatCode.fontSize}px`)
-  root.setProperty('--chat-code-line-height', `${chatCode.lineHeight}px`)
-  root.fontSize =
-    settings.uiFontSize === UI_FONT_SIZE.default ? '' : `${rootFontSizePx(settings.uiFontSize)}px`
+  root.setProperty('--editor-line-height', `${editorLineHeight(settings.codeFontSize)}px`)
+  root.setProperty('--diff-line-height', `${diffLineHeight(settings.codeFontSize)}px`)
+  root.setProperty('--chat-code-line-height', `${chatCodeLineHeight(settings.codeFontSize)}px`)
+  root.fontSize = `${rootFontSizePx(settings.uiFontSize)}px`
 }
 
 interface FontStoreState {

@@ -1313,11 +1313,13 @@ export const tr: Messages = {
     },
     appearance: {
       theme: 'Tema',
-      interface: 'Arayüz',
-      code: 'Kod',
-      font: 'Yazı tipi',
+      uiFont: 'Arayüz yazı tipi',
+      contentFont: 'İçerik yazı tipi',
+      codeFont: 'Kod yazı tipi',
       fontSize: 'Yazı boyutu',
       systemFont: 'Sistem',
+      sameAsInterface: 'Arayüz ile aynı',
+      contentSample: 'Pijamalı hasta yağız',
       searchFonts: 'Yazı tipi ara…',
       resetFonts: 'Sıfırla',
       themes: {

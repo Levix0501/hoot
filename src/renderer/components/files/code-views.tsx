@@ -27,7 +27,7 @@ ${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);
-  --diffs-font-size: var(--editor-font-size);
+  --diffs-font-size: var(--code-font-size);
   --diffs-line-height: var(--editor-line-height);
   --diffs-light-bg: var(--background) !important;
   --diffs-dark-bg: var(--background) !important;

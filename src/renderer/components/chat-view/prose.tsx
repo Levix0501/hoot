@@ -117,7 +117,7 @@ export function Table({ element, place = {} }: { element: Element; place?: Place
     <table>
       <colgroup>
         {widths.map((width, index) => (
-          <col key={index} style={{ minWidth: `calc(${width}em + 1.25rem)` }} />
+          <col key={index} style={{ minWidth: `calc(${width}em + 1.25 * var(--content-rem))` }} />
         ))}
       </colgroup>
       {childrenOf(element, place)}

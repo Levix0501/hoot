@@ -280,13 +280,13 @@
 .notra-content :is([data-type="image-placeholder"], [data-type="video-placeholder"]) {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.75rem 1rem;
+  gap: calc(0.625 * var(--notra-content-size));
+  padding: calc(0.75 * var(--notra-content-size)) var(--notra-content-size);
   border-radius: var(--notra-radius);
   background-color: var(--notra-muted);
   color: var(--notra-muted-foreground);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
+  font-size: calc(0.875 * var(--notra-content-size));
+  line-height: calc(1.25 * var(--notra-content-size));
   cursor: pointer;
   user-select: none;
   transition: background-color 0.15s;
@@ -299,8 +299,8 @@
 .notra-content :is([data-type="image-placeholder"], [data-type="video-placeholder"])::before {
   content: "";
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: calc(1.25 * var(--notra-content-size));
+  height: calc(1.25 * var(--notra-content-size));
   background-color: currentcolor;
   mask: var(--notra-placeholder-icon) center / contain no-repeat;
 }
@@ -371,7 +371,7 @@
 
 .notra-content [data-type="details"] {
   display: flex;
-  gap: 0.25rem;
+  gap: calc(0.25 * var(--notra-content-size));
 }
 
 .notra-content [data-type="details"] > button {
@@ -379,9 +379,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  margin-top: 0.125rem;
+  width: calc(1.5 * var(--notra-content-size));
+  height: calc(1.5 * var(--notra-content-size));
+  margin-top: calc(0.125 * var(--notra-content-size));
   border-radius: calc(var(--notra-radius) * 0.8);
   color: var(--notra-muted-foreground);
   background-color: transparent;
@@ -398,8 +398,8 @@
 
 .notra-content [data-type="details"] > button::before {
   content: "";
-  width: 1rem;
-  height: 1rem;
+  width: var(--notra-content-size);
+  height: var(--notra-content-size);
   background-color: currentcolor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
     center / contain no-repeat;
@@ -421,7 +421,7 @@
 }
 
 .notra-content [data-type="details"] [data-type="detailsContent"] {
-  margin-top: 0.5rem;
+  margin-top: calc(0.5 * var(--notra-content-size));
 }
 
 .notra-content .notra-raw-preview {

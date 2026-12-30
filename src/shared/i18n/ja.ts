@@ -1306,11 +1306,13 @@ export const ja: Messages = {
     },
     appearance: {
       theme: 'テーマ',
-      interface: 'インターフェース',
-      code: 'コード',
-      font: 'フォント',
+      uiFont: 'インターフェースフォント',
+      contentFont: 'コンテンツフォント',
+      codeFont: 'コードフォント',
       fontSize: 'フォントサイズ',
       systemFont: 'システム',
+      sameAsInterface: 'インターフェースと同じ',
+      contentSample: 'Aa いろはにほへと',
       searchFonts: 'フォントを検索…',
       resetFonts: 'リセット',
       themes: {

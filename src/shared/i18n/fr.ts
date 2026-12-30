@@ -1335,11 +1335,13 @@ export const fr: Messages = {
     },
     appearance: {
       theme: 'Thème',
-      interface: 'Interface',
-      code: 'Code',
-      font: 'Police',
+      uiFont: 'Police de l’interface',
+      contentFont: 'Police du contenu',
+      codeFont: 'Police du code',
       fontSize: 'Taille de police',
       systemFont: 'Système',
+      sameAsInterface: 'Comme l’interface',
+      contentSample: 'Voix ambiguë d’un cœur',
       searchFonts: 'Rechercher des polices…',
       resetFonts: 'Réinitialiser',
       themes: {

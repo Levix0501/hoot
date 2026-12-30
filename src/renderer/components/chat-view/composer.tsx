@@ -123,7 +123,7 @@ export function Composer({
         )}
         <InputGroupTextarea
           rows={1}
-          className="max-h-[40vh] min-h-11 px-3.5 py-3 leading-5"
+          className="max-h-[40vh] min-h-0 self-center px-3.5 py-3 font-content text-(length:--content-font-size)/[calc(1.25*var(--content-rem))]"
           placeholder={chatView.message}
           aria-label={chatView.message}
           aria-autocomplete="list"
@@ -141,7 +141,11 @@ export function Composer({
           data-chat-field=""
           data-testid="chat-composer"
         />
-        <InputGroupAddon align="inline-end" className="py-1.5 pr-1.5 has-[>button]:mr-0">
+        <InputGroupAddon
+          align="inline-end"
+          // As tall as the field with one line, however large that is: the button is in its middle.
+          className="h-[calc(1.5rem+1.25*var(--content-rem))] min-h-11 py-0 pr-1.5 has-[>button]:mr-0"
+        >
           {working && empty ? (
             <InputGroupButton
               variant="secondary"

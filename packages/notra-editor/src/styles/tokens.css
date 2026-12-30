@@ -25,6 +25,7 @@
   --notra-font-sans:
     ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --notra-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --notra-content-size: 1rem;
 
   --notra-background: oklch(1 0 0);
   --notra-foreground: oklch(0.145 0 0);

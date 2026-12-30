@@ -1137,13 +1137,15 @@ describe('the language of the interface', () => {
   })
 })
 
-describe('the fonts of the interface and terminals', () => {
+describe('the fonts of the interface, content and terminals', () => {
   it('are told to the window, as it asks and as they change', async () => {
     expect(await invoke(IpcChannel.getFonts)).toEqual(fonts.settings)
 
     const changed: FontSettings = {
       uiFont: 'Inter',
       uiFontSize: 16,
+      contentFont: 'Georgia',
+      contentFontSize: 18,
       codeFont: 'Menlo',
       codeFontSize: 15,
     }
@@ -1153,9 +1155,13 @@ describe('the fonts of the interface and terminals', () => {
 
   it('are updated from the window, ignoring malformed payloads', () => {
     say(IpcChannel.setFonts, { uiFont: 'Inter', uiFontSize: 16 })
+    say(IpcChannel.setFonts, { contentFont: 'Georgia', contentFontSize: 18 })
     say(IpcChannel.setFonts, { uiFontSize: Number.NaN })
     say(IpcChannel.setFonts, 'bad')
-    expect(fonts.update.mock.calls).toEqual([[{ uiFont: 'Inter', uiFontSize: 16 }]])
+    expect(fonts.update.mock.calls).toEqual([
+      [{ uiFont: 'Inter', uiFontSize: 16 }],
+      [{ contentFont: 'Georgia', contentFontSize: 18 }],
+    ])
   })
 })
 

@@ -76,7 +76,7 @@ function Message({
         {text !== '' && (
           <div
             className={cn(
-              'max-w-full rounded-2xl bg-muted px-3.5 py-2 text-sm leading-6',
+              'max-w-full rounded-2xl bg-muted px-3.5 py-2 font-content text-(length:--content-font-size)/[calc(1.5*var(--content-rem))]',
               state !== null && 'text-muted-foreground',
             )}
             data-bubble=""
@@ -90,7 +90,7 @@ function Message({
             {long && (
               <button
                 type="button"
-                className="mt-1 cursor-pointer rounded-sm text-[0.8125rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="mt-1 cursor-pointer rounded-sm font-sans text-[0.8125rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => setAll(true)}
               >
                 {chatView.showAll}

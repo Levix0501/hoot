@@ -262,7 +262,7 @@ export function TaskDetail({ item }: { item: WorkItem }) {
     >
       <div className="shrink-0 px-10 pt-7 @max-[40rem]/task:px-6 @max-[40rem]/task:pt-5">
         {/* A title of many lines scrolls by itself, and leaves the rest its room. */}
-        <div className="max-h-32 overflow-y-auto" {...writing}>
+        <div className="max-h-[calc(8*var(--content-rem))] overflow-y-auto" {...writing}>
           <TitleField
             value={typed ?? issue.title}
             onFocus={() => setTyped(issue.title)}
@@ -274,7 +274,7 @@ export function TaskDetail({ item }: { item: WorkItem }) {
             onEnter={() => description.current?.focus()}
             onEscape={(field) => field.blur()}
             aria-label={t.common.title}
-            className="text-[1.375rem]/8 font-semibold tracking-tight md:text-[1.375rem]/8"
+            className="font-content text-[length:calc(1.375*var(--content-rem))]/[calc(2*var(--content-rem))] font-semibold tracking-tight"
             data-user-text=""
             data-testid="task-title"
           />

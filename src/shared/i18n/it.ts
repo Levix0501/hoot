@@ -1321,11 +1321,13 @@ export const it: Messages = {
     },
     appearance: {
       theme: 'Tema',
-      interface: 'Interfaccia',
-      code: 'Codice',
-      font: 'Font',
+      uiFont: 'Font dell’interfaccia',
+      contentFont: 'Font dei contenuti',
+      codeFont: 'Font del codice',
       fontSize: 'Dimensione font',
       systemFont: 'Sistema',
+      sameAsInterface: 'Come l’interfaccia',
+      contentSample: 'Ma la volpe, col suo balzo',
       searchFonts: 'Cerca font…',
       resetFonts: 'Ripristina',
       themes: {

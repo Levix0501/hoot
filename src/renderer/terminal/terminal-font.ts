@@ -35,6 +35,16 @@ export function uiFontFamily(family: string | null): string {
     : `${quoteFontFamily(family)}, ${DEFAULT_UI_FONT_FAMILY}`
 }
 
+/**
+ * The CSS `font-family` stack for content: the interface's, with the picked
+ * font ahead of it for the characters it has.
+ */
+export function contentFontFamily(family: string | null): string {
+  return family === null
+    ? 'var(--ui-font-family)'
+    : `${quoteFontFamily(family)}, var(--ui-font-family)`
+}
+
 /** The CSS `font-family` stack for terminals and code, with the picked font ahead of Geist Mono and fallbacks. */
 export function codeFontFamily(family: string | null): string {
   return family === null

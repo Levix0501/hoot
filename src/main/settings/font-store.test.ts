@@ -36,16 +36,21 @@ describe('FontStore', () => {
     expect(first.settings).toEqual({
       uiFont: 'Inter',
       uiFontSize: 16,
+      contentFont: null,
+      contentFontSize: 14,
       codeFont: null,
-      codeFontSize: 14,
+      codeFontSize: 12,
     })
     expect(new FontStore(directory).settings).toEqual(first.settings)
 
+    first.update({ contentFont: 'Georgia', contentFontSize: 18 })
     first.update({ codeFont: 'Menlo', codeFontSize: 15 })
     expect(saved()).toEqual({
       fonts: {
         uiFont: 'Inter',
         uiFontSize: 16,
+        contentFont: 'Georgia',
+        contentFontSize: 18,
         codeFont: 'Menlo',
         codeFontSize: 15,
       },
@@ -57,13 +62,13 @@ describe('FontStore', () => {
     const store = new FontStore(directory)
     const changes: FontSettings[] = []
     store.on('changed', (settings) => changes.push(settings))
-    store.update({ uiFontSize: 14 })
+    store.update({ uiFontSize: 13 })
     store.update({ uiFontSize: 16 })
     store.update({ uiFontSize: 16 })
     store.update({ codeFont: 'Menlo' })
     expect(changes).toEqual([
-      { uiFont: null, uiFontSize: 16, codeFont: null, codeFontSize: 14 },
-      { uiFont: null, uiFontSize: 16, codeFont: 'Menlo', codeFontSize: 14 },
+      { ...DEFAULT_FONT_SETTINGS, uiFontSize: 16 },
+      { ...DEFAULT_FONT_SETTINGS, uiFontSize: 16, codeFont: 'Menlo' },
     ])
   })
 
@@ -74,32 +79,54 @@ describe('FontStore', () => {
     fonts.update({ codeFont: 'Menlo', codeFontSize: 15 })
     expect(saved()).toEqual({
       appearance: 'dark',
-      fonts: {
-        uiFont: null,
-        uiFontSize: 14,
-        codeFont: 'Menlo',
-        codeFontSize: 15,
-      },
+      fonts: { ...DEFAULT_FONT_SETTINGS, codeFont: 'Menlo', codeFontSize: 15 },
     })
     expect(new AppearanceStore(directory).appearance).toBe('dark')
     expect(new FontStore(directory).settings.codeFont).toBe('Menlo')
   })
 
+  it('sets content apart from the interface, whose size it had before', () => {
+    writeSettings({
+      fonts: { uiFont: null, uiFontSize: 16, codeFont: null, codeFontSize: 14 },
+    })
+    const store = new FontStore(directory)
+    expect(store.settings).toEqual({
+      ...DEFAULT_FONT_SETTINGS,
+      uiFontSize: 16,
+      contentFontSize: 16,
+    })
+    store.update({ uiFontSize: 12 })
+    expect(new FontStore(directory).settings).toEqual({
+      ...DEFAULT_FONT_SETTINGS,
+      uiFontSize: 12,
+      contentFontSize: 16,
+    })
+  })
+
   it('recovers cleanly when saved values are invalid or malformed', () => {
-    writeSettings({ fonts: { uiFont: 123, uiFontSize: 999, codeFont: '  ', codeFontSize: 'big' } })
+    writeSettings({
+      fonts: {
+        uiFont: 123,
+        uiFontSize: 999,
+        contentFont: 'a\nb',
+        contentFontSize: 1,
+        codeFont: '  ',
+        codeFontSize: 'big',
+      },
+    })
     expect(new FontStore(directory).settings).toEqual({
       uiFont: null,
-      uiFontSize: 20,
+      uiFontSize: 16,
+      contentFont: null,
+      contentFontSize: 12,
       codeFont: null,
-      codeFontSize: 14,
+      codeFontSize: 12,
     })
 
     writeSettings('{ not json')
     const store = new FontStore(directory)
     expect(store.settings).toEqual(DEFAULT_FONT_SETTINGS)
     store.update({ uiFontSize: 15 })
-    expect(saved()).toEqual({
-      fonts: { uiFont: null, uiFontSize: 15, codeFont: null, codeFontSize: 14 },
-    })
+    expect(saved()).toEqual({ fonts: { ...DEFAULT_FONT_SETTINGS, uiFontSize: 15 } })
   })
 })

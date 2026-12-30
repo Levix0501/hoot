@@ -1330,11 +1330,13 @@ export const ru: Messages = {
     },
     appearance: {
       theme: 'Тема',
-      interface: 'Интерфейс',
-      code: 'Код',
-      font: 'Шрифт',
+      uiFont: 'Шрифт интерфейса',
+      contentFont: 'Шрифт содержимого',
+      codeFont: 'Шрифт кода',
       fontSize: 'Размер шрифта',
       systemFont: 'Системный',
+      sameAsInterface: 'Как в интерфейсе',
+      contentSample: 'Съешь ещё этих булок',
       searchFonts: 'Поиск шрифтов…',
       resetFonts: 'Сбросить',
       themes: {

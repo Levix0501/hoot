@@ -18,7 +18,10 @@ const FEW_LINES = 3
 
 /** The frame of code: a card of its own, or, on a card, a shade of that. */
 const frame = (onCard: boolean) =>
-  cn('chat-block not-italic', onCard ? 'tool-command overflow-hidden rounded-md' : CARD_FRAME)
+  cn(
+    'chat-block font-sans not-italic',
+    onCard ? 'tool-command overflow-hidden rounded-md' : CARD_FRAME,
+  )
 
 /** Commands, which can be written in a terminal. */
 function Commands({ text, language }: Extract<Block, { kind: 'command' }>) {

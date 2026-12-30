@@ -1309,11 +1309,13 @@ export const es: Messages = {
     },
     appearance: {
       theme: 'Tema',
-      interface: 'Interfaz',
-      code: 'Código',
-      font: 'Fuente',
+      uiFont: 'Fuente de la interfaz',
+      contentFont: 'Fuente del contenido',
+      codeFont: 'Fuente del código',
       fontSize: 'Tamaño de fuente',
       systemFont: 'Sistema',
+      sameAsInterface: 'Igual que la interfaz',
+      contentSample: 'El veloz murciélago',
       searchFonts: 'Buscar fuentes…',
       resetFonts: 'Restablecer',
       themes: {

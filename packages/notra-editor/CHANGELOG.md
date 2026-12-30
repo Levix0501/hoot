@@ -5,6 +5,7 @@
 ### Minor Changes
 
 - `tooltipDelay` sets how long the pointer rests on a button before its tooltip shows, in milliseconds (`500` by default).
+- `--notra-content-font` and `--notra-content-size` give the content a font and a text size of its own, which its headings, code and spaces stay in proportion to. The menus keep the font of the editor.
 
 ## 3.0.0-canary.4
 

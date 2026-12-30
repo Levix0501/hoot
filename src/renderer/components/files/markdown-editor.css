@@ -25,12 +25,14 @@
   --notra-font-sans: var(--font-sans);
   /* As code shows in the panel's text editor: in the chosen code font. */
   --notra-font-mono: var(--code-font-family);
+  --notra-content-font: var(--content-font-family);
+  --notra-content-size: var(--content-rem);
 }
 
 /* The scrollbar of a code block lies in the padding under its lines, there whether it scrolls or not. */
 .notra-content pre {
   overflow-x: scroll;
-  padding-bottom: calc(0.75rem - var(--scrollbar-gutter));
+  padding-bottom: calc(0.75 * var(--content-rem) - var(--scrollbar-gutter));
 }
 
 /*

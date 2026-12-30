@@ -31,6 +31,18 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /*
+   * Content can have a font of its own, unlike the menus: that of the editor,
+   * and that of `NotraRenderer`, whose root it is.
+   */
+  :where(.notra-editor) :where(.notra-content) {
+    font-family: var(--notra-content-font, inherit);
+  }
+
+  :where(.notra-scope.notra-content) {
+    font-family: var(--notra-content-font, var(--notra-font-sans));
+  }
+
   :where(.notra-scope) :where(h1, h2, h3, h4, h5, h6) {
     font-size: inherit;
     font-weight: inherit;

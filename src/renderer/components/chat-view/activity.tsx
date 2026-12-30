@@ -140,8 +140,8 @@ function Now({
   const heard = [typeof doing === 'string' ? doing : doing.is, ...lengths].join()
   const isQuiet = useLasting(heard, SILENT_MS) && (is === 'working' || is === 'thinking')
   const elapsed = useElapsed(time ?? { ms: 0, since: null })
-  /** How many tokens its last thought has so far, about; 0 where that is not known. */
-  const tokens = beforeThought === null ? 0 : written - beforeThought.written
+  /** How many tokens its last thought has so far, at least; 0 where that is not known. */
+  const tokens = beforeThought === null ? 0 : Math.max(0, written - beforeThought.written)
   const says = isQuiet ? (wrote ? 'prepares' : 'awaitsModel') : is === 'calling' ? 'working' : is
   const text = now[says]
   const arrives = useArrival(`now:${says}`)

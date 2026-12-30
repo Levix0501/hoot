@@ -289,6 +289,15 @@ async function startClaudeCode(
         }
         if (agentId === undefined) await append('assistant', pieces.join(''), 'response')
       }, agentId),
+    /** Takes a step in these parts, for which it writes so many tokens. */
+    steps: (parts: ReadonlyArray<'thinking' | 'text'>, tokens: number, agentId?: string) =>
+      step(async function* () {
+        for (const [index, kind] of parts.entries()) {
+          yield { kind, index, text: 'Hm.' }
+          await sleep(PIECE_MS)
+        }
+        yield { kind: 'stop', stopReason: 'tool_use', usage: { output_tokens: tokens } }
+      }, agentId),
     /**
      * Thinks a piece at a time, then writes the calls of Bash with these
      * inputs, likewise. Each has a row of its own as it ends, of which Claude
@@ -515,6 +524,26 @@ describe('the conversation', () => {
     views.open(SESSION, 400)
     await sleep(30)
     expect(rows()[1]).toEqual(thought)
+  })
+
+  it('has how much the model wrote in the turn before it thinks, where that is known', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    const told = () =>
+      hoot.told.flatMap((event) =>
+        event.type === 'thought' && event.id !== null ? [event.before] : [],
+      )
+    await claude.startTurn()
+    await claude.steps(['thinking'], 400)
+    await claude.steps(['thinking'], 3_000, 'agent-1')
+    // Two in a row are one to the user, but what comes after something else is not.
+    await claude.steps(['thinking', 'thinking', 'text', 'thinking'], 160)
+    await claude.steps(['thinking'], 90)
+    await expect.poll(told).toEqual([0, 400, 400, undefined, 560])
+    await claude.startTurn(undefined, 't2')
+    await claude.steps(['thinking'], 50)
+    await expect.poll(() => told().at(-1)).toBe(0)
   })
 
   it('has nothing more of what the model was writing as the user stopped it', async () => {

@@ -117,6 +117,7 @@ export const chatViewReport = z.object({
         text: z.string(),
         began: z.number().optional(),
         ended: z.number().optional(),
+        before: z.number().optional(),
       }),
       z.object({
         type: z.literal('answer'),

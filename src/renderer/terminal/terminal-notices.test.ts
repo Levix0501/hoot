@@ -265,11 +265,13 @@ describe('of Claude Code', () => {
     await says('{orange}✻ Baking… {grey}(0s · thinking)')
     expect(written).toEqual([])
     await says('{orange}✶ Baking… {grey}(4s · ↓ 650 tokens · thinking)')
+    await says('{orange}✳ Baking… {grey}(9s · ↓ 1.0k tokens)')
     await says('{orange}✳ Baking… {grey}(1m 3s · ↓ 3.1k tokens)')
     await says('{orange}✢ Baking… {grey}(1m 4s · ↑ 3.1k tokens · thought for 9s)')
     await says('')
     await says('{red}✻ Baking… {grey}(2s · ↓ 12 tokens · thinking)')
-    expect(written).toEqual([650, 3_100, 12])
+    // From a thousand on it rounds them: that is the least they can be.
+    expect(written).toEqual([650, 1_000, 3_050, 12])
     expect(told).toEqual([])
   })
 

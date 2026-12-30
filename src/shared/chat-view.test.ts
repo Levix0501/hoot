@@ -57,8 +57,8 @@ const thinks = (
   id: string | null,
   from: number,
   text: string,
-  times: { began?: number; ended?: number } = {},
-): ChatViewEvent => ({ type: 'thought', id, from, text, ...times })
+  more: { began?: number; ended?: number; before?: number } = {},
+): ChatViewEvent => ({ type: 'thought', id, from, text, ...more })
 /** What a chat view knows once it is told `events`. */
 const after = (...events: ChatViewEvent[]) => events.reduce(withChatViewEvent, EMPTY_CHAT_VIEW)
 const offers = (...modes: PlanMode[]): ChatViewEvent => ({ type: 'offered', modes })
@@ -131,10 +131,10 @@ describe('withChatViewEvent', () => {
       written: 900,
       beforeThought: { id: 'u', written: 650 },
     })
-    // It was less than it said of the first, as it tells now.
-    expect(after(...second.slice(0, -1), wrote(600), wrote(700))).toMatchObject({
-      written: 700,
-      beforeThought: { id: 'u', written: 600 },
+    // Its tool knows that better than what it said by then.
+    expect(after(...first, thinks('u', 0, '', { before: 700 }), wrote(900))).toMatchObject({
+      written: 900,
+      beforeThought: { id: 'u', written: 700 },
     })
     // Each turn counts anew.
     const next = [...second, does('busy', 2, 'two')]

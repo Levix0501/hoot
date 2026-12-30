@@ -272,13 +272,15 @@ function offeredByClaude(rows: readonly Row[]): PlanMode[] {
   return ways.flatMap(({ text }) => CLAUDE_MODES.find(([says]) => says.test(text))?.[1] ?? [])
 }
 
-/** How many tokens Claude Code says that the model wrote so far in the turn, on a screen of these rows. */
+/** How many tokens Claude Code says that the model wrote so far in the turn, at least, on a screen of these rows. */
 function writtenInClaude(rows: readonly Row[]): number | undefined {
   const spinner = rows.findLast(({ text }) => CLAUDE_SPINNER.test(text))
   const said = CLAUDE_WRITTEN.exec(spinner?.text ?? '')
   if (said === null) return undefined
   const unit = { '': 1, k: 1_000, m: 1_000_000 }[said[2] as '' | 'k' | 'm']
-  return Math.round(Number(said[1]) * unit)
+  const tokens = Math.round(Number(said[1]) * unit)
+  // From a thousand on, it rounds them to one decimal.
+  return unit === 1 ? tokens : Math.max(unit, tokens - unit / 20)
 }
 
 /**

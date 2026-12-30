@@ -196,8 +196,9 @@ export type ChatViewEvent =
   | { type: 'rows'; rows: ChatViewRow[]; reset: boolean; earlier: boolean }
   /**
    * What the agent is thinking, from `from` on, under the id its row is to
-   * have, or was, where it `ended`; `null` once it is among the rows, or came
-   * to nothing.
+   * have, or was, where it `ended`, with how many tokens the model wrote in
+   * the turn `before`, where its tool knows that; `null` once it is among the
+   * rows, or came to nothing.
    */
   | {
       type: 'thought'
@@ -206,6 +207,7 @@ export type ChatViewEvent =
       text: string
       began?: number
       ended?: number
+      before?: number
     }
   /** The answer being written, from `from` on; `null` once it is among the rows. */
   | { type: 'answer'; id: number | null; from: number; text: string }
@@ -225,7 +227,7 @@ export type ChatViewEvent =
   | { type: 'notices'; began: ChatViewNotice[]; now: ChatViewNotice[] }
   /** What it warned of in the conversation just now, as a row that the agent does not keep. */
   | { type: 'warned'; row: ChatViewRow }
-  /** How many tokens the model wrote so far in the turn, about, where the agent's tool says that. */
+  /** How many tokens the model wrote so far in the turn, at least, where the agent's tool says that. */
   | { type: 'written'; tokens: number }
   /** The modes its terminal offers now to go by its plan in (see `ChatViewContent.offered`). */
   | { type: 'offered'; modes: PlanMode[] }
@@ -300,9 +302,9 @@ export interface ChatViewContent {
   began: readonly ChatViewNotice[]
   /** What its tool warns of now, for as long as that holds. */
   now: readonly ChatViewNotice[]
-  /** How many tokens the model wrote so far in the turn, about; 0 where its tool does not say that. */
+  /** How many tokens the model wrote so far in the turn, at least; 0 where its tool does not say that. */
   written: number
-  /** How many of them came before its last thought in the turn, with the id of that; `null` before the first. */
+  /** How many of them came before its last thought in the turn, with the id of that; `null` before the first. Several in a row in one step count as one. */
   beforeThought: { id: string; written: number } | null
 }
 
@@ -367,14 +369,16 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
         ? { ...content, ...ROWS_ALONE, rows: event.rows, earlier: event.earlier }
         : { ...content, rows: [...(content.rows ?? []), ...event.rows] }
     case 'thought': {
-      const { type: _type, id, from, text, ...times } = event
+      const { type: _type, id, from, text, before, ...times } = event
       if (id === null) return { ...content, thought: null }
-      const before = content.thought?.id === id ? content.thought.text : ''
+      const told = content.thought?.id === id ? content.thought.text : ''
       const { written, beforeThought } = content
       return {
         ...content,
-        thought: { id, text: before.slice(0, from) + text, ...times },
-        beforeThought: beforeThought?.id === id ? beforeThought : { id, written },
+        thought: { id, text: told.slice(0, from) + text, ...times },
+        // What its tool said last may be behind, or more than it was.
+        beforeThought:
+          beforeThought?.id === id ? beforeThought : { id, written: before ?? written },
       }
     }
     case 'answer': {
@@ -397,13 +401,8 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return { ...content, offered: event.modes }
     case 'warned':
       return { ...content, rows: [...(content.rows ?? []), event.row] }
-    case 'written': {
-      const { tokens: written } = event
-      const { beforeThought: before } = content
-      // Once the model has answered, its tool may know that it was less, which can be told after the next thought began.
-      const isLess = before !== null && written < before.written
-      return { ...content, written, beforeThought: isLess ? { ...before, written } : before }
-    }
+    case 'written':
+      return { ...content, written: event.tokens }
   }
 }
 

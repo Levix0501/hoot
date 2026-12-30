@@ -102,8 +102,19 @@ export type ViewEvent =
     }
   /** The rows since the last told; with `reset`, in place of all told before: the answer and the messages that wait are told anew too. */
   | { type: 'rows'; rows: Row[]; reset: boolean; earlier: boolean }
-  /** What the model thinks, from `from` on, by the id of the row it becomes; `null` once that was told. */
-  | { type: 'thought'; id: string | null; from: number; text: string; began?: number }
+  /**
+   * What the model thinks, from `from` on, by the id of the row it becomes,
+   * with how many tokens it wrote in the turn `before`, where that is known;
+   * `null` once that was told.
+   */
+  | {
+      type: 'thought'
+      id: string | null
+      from: number
+      text: string
+      began?: number
+      before?: number
+    }
   /** The answer being written, from `from` on, and `null` once its row was told. */
   | { type: 'answer'; id: number | null; from: number; text: string }
   /** The tool calls being written, each with what it was given so far, until its row was told. */
@@ -239,7 +250,7 @@ interface CompactEvent {
   agentId?: string
 }
 
-/** A piece of the model's response, as far as the plugin reads it: of a text or a thought, or of a tool call, with the JSON of its input. */
+/** A piece of the model's response, as far as the plugin reads it: of a text or a thought, of a tool call, with the JSON of its input, or its end, with how many tokens it had. */
 interface Chunk {
   kind: string
   /** The part of the response it is of. */
@@ -248,14 +259,23 @@ interface Chunk {
   id?: string
   name?: string
   json?: string
+  usage?: { output_tokens?: number }
 }
 
 /** What the model writes in a step of its turn, each until its row was told. */
 interface Written {
   /** The part of the response it is at. */
   index?: number
+  /** How many tokens it wrote in the turn before what it thinks; not known once it wrote something else in the step. */
+  before: number | undefined
   /** With the row each became. */
-  thought: { id: string; text: string; began: number; row: string | null } | null
+  thought: {
+    id: string
+    text: string
+    began: number
+    before: number | undefined
+    row: string | null
+  } | null
   answer: { id: number; text: string; row: string | null } | null
   calls: Array<{ id: string; name: string; json: string }>
 }
@@ -329,6 +349,8 @@ let since = Date.now()
 const calls = new Map<string, { began: number; ended?: number; mode?: string }>()
 /** The turn of the session's own agent that runs. */
 let turn: string | null = null
+/** How many tokens the model wrote in that, in the steps that are over. */
+let spent = 0
 /** Whether the conversation is being written down in short, which the agent waits for. */
 let compacting = false
 /** The permission mode it is in, once that is known. */
@@ -518,16 +540,24 @@ function keepThought(uuid: string, content: readonly Block[]): void {
 /** Takes in a piece of what the model writes. */
 function write(
   to: Written,
-  { kind, index, id = '', name = '', text = '', json = '' }: Chunk,
+  { kind, index, id = '', name = '', text = '', json = '', usage }: Chunk,
 ): void {
+  if (kind === 'stop') spent += usage?.output_tokens ?? 0
   if (!['thinking', 'text', 'tool', 'input'].includes(kind)) return
   const begins = to.index !== index
   to.index = index
   // One without a row by now gets none.
   if (begins && to.thought?.row === null) to.thought = null
+  if (kind !== 'thinking') to.before = undefined
   if (kind === 'thinking') {
     if (begins || to.thought === null) {
-      to.thought = { id: `thought:${(texts += 1)}`, text: '', began: Date.now(), row: null }
+      to.thought = {
+        id: `thought:${(texts += 1)}`,
+        text: '',
+        began: Date.now(),
+        before: to.before,
+        row: null,
+      }
     }
     to.thought.text += text
   } else if (kind === 'text') {
@@ -643,7 +673,10 @@ async function news($: Api, to: Connection, view: Feed | null): Promise<ViewEven
     // Nothing from here on waits, so that it all is from one moment.
     const { thought = null, answer = null, calls: writes = [] } = written ?? {}
     const thinks = pieceOf(view.thought, thought)
-    if (thinks !== null) events.push({ type: 'thought', ...thinks, began: thought?.began })
+    if (thinks !== null) {
+      const { began, before } = thought ?? {}
+      events.push({ type: 'thought', ...thinks, began, before })
+    }
     const says = pieceOf(view.answer, answer)
     if (says !== null) events.push({ type: 'answer', ...says })
     const uses = writes.map(({ id, name, json }) => ({
@@ -945,6 +978,7 @@ export function register(on: On): void {
   on('turn.start', async (_$, event, next) => {
     if (event.agentId === undefined) {
       turn = event.turnId
+      spent = 0
       look()
     }
     return next(event)
@@ -979,7 +1013,7 @@ export function register(on: On): void {
     const pieces = (async function* () {
       result = yield* step
     })()
-    const own: Written = { thought: null, answer: null, calls: [] }
+    const own: Written = { before: spent, thought: null, answer: null, calls: [] }
     written = own
     try {
       for await (const piece of pieces) {

@@ -33,7 +33,7 @@ const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => 
       sendIssueToAgent:
         vi.fn<(issueId: number, agentId: string, options: { show: boolean }) => Promise<boolean>>(),
     },
-    agents: { checking: false, usable: [] as { id: string }[], marked: null as string | null },
+    agents: { checking: false, usable: [] as { id: string }[] },
     enqueue: vi.fn<(issueId: number, agent: unknown) => void>(),
     setUpAgent: vi.fn<(failure: string) => void>(),
   }
@@ -45,20 +45,18 @@ vi.mock('./app-store', () => ({ useAppStore: { getState: () => app } }))
 vi.mock('./work-queue-store', () => ({ useWorkQueue: { getState: () => ({ enqueue }) } }))
 vi.mock('../../shared/chats', () => ({
   agentsChecking: () => agents.checking,
-  chatAgent: (...given: unknown[]) => agentAmong(agents.usable, given[3]),
+  chatAgent: (...given: unknown[]) => agentAmong(agents.usable, given[2]),
   // DeepSeek Harness's agents name nothing.
   namingAgent: (...given: unknown[]) =>
     agentAmong(
       agents.usable.filter(({ id }) => id !== 'deepseek'),
-      given[3],
+      given[2],
     ),
 }))
 
-/** The agent used among some: the one picked, else the default one, else the first. */
+/** The agent used among some: the one picked, else the default one, which is the first. */
 const agentAmong = (usable: { id: string }[], picked: unknown) =>
-  [picked, agents.marked, usable[0]?.id].flatMap((wanted) =>
-    usable.filter(({ id }) => id === wanted),
-  )[0] ?? null
+  usable.find(({ id }) => id === picked) ?? usable[0] ?? null
 
 const NAMES: IssueNames = {
   title: 'Widen the coupon field',
@@ -105,11 +103,7 @@ const land: QueueLanding = (_issue, commit) => commit()
 beforeEach(() => {
   vi.resetAllMocks()
   app.addIssue.mockImplementation(async (issue) => ({ id: 7, ...issue }) as unknown as Issue)
-  Object.assign(agents, {
-    checking: false,
-    usable: [{ id: 'claude' }, { id: 'codex' }],
-    marked: null,
-  })
+  Object.assign(agents, { checking: false, usable: [{ id: 'claude' }, { id: 'codex' }] })
   Object.assign(app, { currentPage: tasksOf(HOME), issues: [] })
   useTasksView.setState({ shown: 'new', lastIssue: undefined })
   useNewTask.setState({
@@ -188,7 +182,7 @@ describe('naming a task', () => {
       await store().name(1)
       return api.nameIssue.mock.lastCall![0].agentId
     }
-    agents.marked = 'codex'
+    agents.usable = [{ id: 'codex' }, { id: 'claude' }]
     expect(await askedOf()).toBe('codex')
     store().setNamer('claude')
     expect(await askedOf()).toBe('claude')
@@ -196,7 +190,6 @@ describe('naming a task', () => {
     expect(await askedOf()).toBe('codex')
     // One that names no tasks can still be the default for sessions.
     agents.usable = [{ id: 'deepseek' }, { id: 'codex' }]
-    agents.marked = 'deepseek'
     expect(await askedOf()).toBe('codex')
   })
 
@@ -281,7 +274,7 @@ describe('queueing a task', () => {
       await store().queue(1, land)
       return enqueue.mock.lastCall![1]
     }
-    agents.marked = 'codex'
+    agents.usable = [{ id: 'codex' }, { id: 'claude' }]
     expect(await queuedFor()).toEqual(queued('codex'))
     store().setAssignee('claude')
     expect(await queuedFor()).toEqual(queued('claude'))

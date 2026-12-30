@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { Delete02Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { messages } from '../../../shared/i18n/messages'
@@ -11,7 +11,6 @@ import {
   type ProviderMark,
   type ProviderPreset,
 } from '../../../shared/providers'
-import type { CodingToolId } from '../../../shared/tools'
 import { useMessages } from '../../lib/messages'
 import {
   canAdd,
@@ -30,12 +29,11 @@ import { AgentIcon, ProviderMarkIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { PresetPicker } from './provider-catalog'
 import { Field, ProviderFields } from './provider-fields'
 import { useSettingsPanelContainer } from './settings-frame'
 import { SIDE_PANEL, TitleName } from './side-panel'
 
-/** A provider panel's classes: wider than an agent's, for the addresses on one line each. */
+/** A provider panel's classes: wide enough for its addresses, on one line each. */
 const PROVIDER_PANEL = cn(
   SIDE_PANEL,
   'data-[side=right]:max-w-[30rem] data-[side=right]:sm:max-w-[30rem]',
@@ -112,34 +110,10 @@ function DeleteProviderButton({
   )
 }
 
-/**
- * The panel's header: Back, where there is somewhere to go back to, the
- * provider's mark, then its name and what else is said of it.
- */
-function Header({
-  mark,
-  onBack,
-  children,
-}: {
-  mark: ProviderMark
-  onBack?: () => void
-  children: ReactNode
-}) {
-  const t = useMessages()
+/** The panel's header: the provider's mark, then its name and what else is said of it. */
+function Header({ mark, children }: { mark: ProviderMark; children: ReactNode }) {
   return (
     <div className="flex h-13 shrink-0 items-center gap-3 border-b px-5">
-      {onBack !== undefined && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="-mr-1 -ml-2"
-          aria-label={t.settings.back}
-          onClick={onBack}
-          data-testid="add-provider-back"
-        >
-          <Icon icon={ArrowLeft01Icon} />
-        </Button>
-      )}
       <ProviderMarkIcon mark={mark} className="size-5 shrink-0" />
       {children}
     </div>
@@ -226,13 +200,10 @@ function EditProvider({ provider, onClose }: { provider: Provider; onClose: () =
  */
 function NewProvider({
   preset,
-  onBack,
   onAdded,
   onCancel,
 }: {
   preset: ProviderPreset | null
-  /** Goes back to the presets it was picked among, where it was picked in the panel. */
-  onBack?: () => void
   onAdded: (provider: Provider) => void
   onCancel: () => void
 }) {
@@ -256,7 +227,7 @@ function NewProvider({
       className="flex h-full flex-col"
       data-testid={`new-provider-panel-${preset?.id ?? 'custom'}`}
     >
-      <Header mark={providerMark({ presetId: preset?.id ?? null, own: null })} onBack={onBack}>
+      <Header mark={providerMark({ presetId: preset?.id ?? null, own: null })}>
         <SheetTitle render={<div className="flex min-w-0 flex-1" />}>
           <TitleName
             value={draft.name}
@@ -340,58 +311,6 @@ export function ProviderPanel({
         data-testid="provider-panel"
       >
         {content}
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-/**
- * The panel over an agent's that adds a provider for it: the presets its
- * harness can run, then the form of the one picked, the provider added
- * going to the agent as the panel closes.
- */
-export function AddProviderPanel({
-  harness,
-  open,
-  onOpenChange,
-  onAdded,
-}: {
-  harness: CodingToolId
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onAdded: (provider: Provider) => void
-}) {
-  // undefined: picking; null: one of the user's own; a preset: its form.
-  const [picked, setPicked] = useState<ProviderPreset | null | undefined>(undefined)
-  const panelContainer = useSettingsPanelContainer()
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={onOpenChange}
-      // Back on the presets for the next time, once it has closed.
-      onOpenChangeComplete={(opened) => !opened && setPicked(undefined)}
-    >
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        container={panelContainer}
-        className={PROVIDER_PANEL}
-        data-testid="add-provider-panel"
-      >
-        {picked === undefined ? (
-          <PresetPicker harness={harness} onPick={setPicked} />
-        ) : (
-          <NewProvider
-            key={picked?.id ?? ''}
-            preset={picked}
-            onBack={() => setPicked(undefined)}
-            onAdded={(provider) => {
-              onAdded(provider)
-              onOpenChange(false)
-            }}
-            onCancel={() => onOpenChange(false)}
-          />
-        )}
       </SheetContent>
     </Sheet>
   )

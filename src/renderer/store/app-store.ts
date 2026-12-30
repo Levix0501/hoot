@@ -41,12 +41,7 @@ import {
   type IssueChanges,
   type NewIssue,
 } from '../../shared/issues'
-import {
-  withDefaultAgent,
-  withHarnessOrder,
-  withYoloMode,
-  type LaunchSettings,
-} from '../../shared/launch-settings'
+import { withYoloMode, type LaunchSettings } from '../../shared/launch-settings'
 import {
   issueAgent,
   withAgentChange,
@@ -81,13 +76,7 @@ import {
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockerText } from '../../shared/start-blockers'
 import { toolStatus } from '../../shared/tool-status'
-import {
-  CODING_TOOLS,
-  getTool,
-  normalizeHarnessOrder,
-  type CodingToolId,
-  type ToolId,
-} from '../../shared/tools'
+import { CODING_TOOLS, getTool, type CodingToolId, type ToolId } from '../../shared/tools'
 import type { UpdateStatus } from '../../shared/updates'
 import {
   issueWorktree,
@@ -405,9 +394,9 @@ export interface AppState {
   tools: ToolsState
   /** The harnesses of the Harnesses page and their operations; `null` until they are known. */
   agents: AgentsState | null
-  /** The default agent and the YOLO mode switch; `null` until they are known. */
+  /** The YOLO mode switch; `null` until it is known. */
   launchSettings: LaunchSettings | null
-  /** The user's providers and the agents made of them; `null` until they are known. */
+  /** The user's providers and the agents; `null` until they are known. */
   providers: ProvidersState | null
   /** The models of the providers Hoot knows, as models.dev lists them; none until they are known. */
   modelCatalogs: ModelCatalogs
@@ -599,12 +588,8 @@ export interface AppState {
   restoreAgent(id: CodingToolId): void
   uninstallAgent(id: CodingToolId, path: string): void
   retryAgentOperation(id: CodingToolId): void
-  /** Makes an agent the default agent, by its id, or none. */
-  setDefaultAgent(id: string | null): void
   /** Turns YOLO mode on or off for the sessions that start from now on. */
   setYoloMode(on: boolean): void
-  /** Sets the order of the harnesses, for the settings and the new session menus. */
-  setHarnessOrder(order: CodingToolId[]): void
   addProvider(provider: NewProvider): Promise<ProviderResult>
   updateProvider(id: string, change: ProviderChange): Promise<ProviderResult>
   removeProvider(id: string): Promise<ProviderChangeResult>
@@ -612,6 +597,8 @@ export interface AppState {
   makeAgent(agent: NewAgent): Promise<AgentResult>
   /** Changes an agent for the sessions that start from now on. */
   changeAgent(id: string, change: AgentChange): void
+  /** Moves an agent to the place in the list of another, by their ids, those between making room. */
+  moveAgent(id: string, place: string): void
   deleteAgent(id: string): void
   /**
    * Opens a saved session's page: when its agent does not run, starts it in
@@ -630,10 +617,10 @@ export interface AppState {
   /**
    * Makes a saved session in a worktree, or with `null` for the worktree, in
    * the project's own folder, and opens it: of an agent, by its id, or
-   * without one, of the default agent while it can be used, else the first
-   * agent that can. Without an agent that can be used, says that one must be
-   * set up, and shows where (see `showAgentSetup`). Until the first detection
-   * of the agents finishes, nothing happens.
+   * without one, of the default agent, the first that can be used. Without
+   * an agent that can be used, says that one must be set up, and shows where
+   * (see `showAgentSetup`). Until the first detection of the agents finishes,
+   * nothing happens.
    */
   newWorktreeSession(
     projectRoot: string,
@@ -2042,13 +2029,8 @@ function fail(message: string): SessionStartAnswer {
 }
 
 /** The agent work on an issue starts with (see `issueAgent`); `null` while there is none. */
-export function issueAgentOf(
-  state: Pick<AppState, 'tools' | 'providers' | 'launchSettings'>,
-): Agent | null {
-  return issueAgent(
-    usableChatAgents(state.tools, state.providers),
-    state.launchSettings?.defaultAgent ?? null,
-  )
+export function issueAgentOf(state: Pick<AppState, 'tools' | 'providers'>): Agent | null {
+  return issueAgent(usableChatAgents(state.tools, state.providers))
 }
 
 /** Says why the worktree of an issue could not be created, with Git's own words in its font. */
@@ -4329,23 +4311,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.cancelAgentOperation(id)
     },
 
-    setDefaultAgent(id) {
-      const launchSettings = withDefaultAgent(get().launchSettings, id)
-      if (launchSettings !== null) set({ launchSettings })
-      api.setDefaultAgent(id)
-    },
-
     setYoloMode(on) {
       const launchSettings = withYoloMode(get().launchSettings, on)
       if (launchSettings !== null) set({ launchSettings })
       api.setYoloMode(on)
-    },
-
-    setHarnessOrder(order) {
-      const next = normalizeHarnessOrder(order)
-      const launchSettings = withHarnessOrder(get().launchSettings, next)
-      if (launchSettings !== null) set({ launchSettings })
-      api.setHarnessOrder(next)
     },
 
     addProvider(provider) {
@@ -4387,6 +4356,19 @@ export const useAppStore = create<AppState>()((set, get) => {
             },
       )
       api.changeAgent(id, change)
+    },
+
+    moveAgent(id, place) {
+      const { providers } = get()
+      if (providers === null) return
+      const { agents } = providers
+      const from = agents.findIndex((agent) => agent.id === id)
+      const to = agents.findIndex((agent) => agent.id === place)
+      const moved = agents[from]
+      if (moved === undefined || to === -1 || from === to) return
+      const reordered = agents.toSpliced(from, 1).toSpliced(to, 0, moved)
+      set({ providers: { ...providers, agents: reordered } })
+      api.orderAgents(reordered.map((agent) => agent.id))
     },
 
     deleteAgent(id) {
@@ -4474,9 +4456,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (agentId === undefined) return
         id = agentId
       } else {
-        const { tools, providers, launchSettings } = get()
-        if (agentsChecking(tools, get().providers)) return
-        const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
+        const { tools, providers } = get()
+        if (agentsChecking(tools, providers)) return
+        const agent = chatAgent(tools, providers, agentId ?? null)
         if (agent === null || (agentId !== undefined && agent.id !== agentId)) {
           toast.error(messages().common.couldNotStartSession, {
             description: messages().common.setUpAgentFirst,

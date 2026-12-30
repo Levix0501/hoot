@@ -102,8 +102,8 @@ describe('the messages in Chinese', () => {
     expect(agents.failures.exited(agents.failures.installer, 1)).toBe(
       '安装程序已退出，退出代码为 1',
     )
-    expect(settings.agent.notListed('claude-opus-5-5')).toBe('claude-opus-5-5 未列出此项')
-    expect(settings.agent.notListed(null)).toBe('此模型未列出此项')
+    expect(settings.agents.usedInstead('2.1.330')).toBe('将改用 2.1.330。')
+    expect(settings.agents.usedInstead(null)).toBe('将改用另一份副本。')
   })
 })
 

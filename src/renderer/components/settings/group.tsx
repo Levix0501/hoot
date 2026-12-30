@@ -25,16 +25,3 @@ export function Group({
     </section>
   )
 }
-
-/** Keeps a click or a key on a control of a row from opening the row. */
-export function RowControl({ children }: { children: ReactNode }) {
-  return (
-    <span
-      className="inline-flex"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      {children}
-    </span>
-  )
-}

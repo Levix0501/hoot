@@ -1,5 +1,4 @@
 import type { ToolsState } from './ipc'
-import type { LaunchSettings } from './launch-settings'
 import { sessionAgent, usableAgents, type Agent, type ProvidersState } from './providers'
 import { sessionName } from './session'
 import { toolStatus } from './tool-status'
@@ -75,21 +74,12 @@ export function chatName(chat: {
 
 /**
  * The agents a new session can use (see `usableAgents`): those of the coding
- * tools the last detection found installed, grouped in the user's harness
- * order when given. Until the first detection has finished, and until the
- * agents are known, none is.
+ * tools the last detection found installed. Until the first detection has
+ * finished, and until the agents are known, none is.
  */
-export function usableChatAgents(
-  tools: ToolsState,
-  providers: ProvidersState | null,
-  launchSettings: LaunchSettings | null = null,
-): Agent[] {
+export function usableChatAgents(tools: ToolsState, providers: ProvidersState | null): Agent[] {
   if (providers === null) return []
-  return usableAgents(
-    providers,
-    (harness) => toolStatus(tools, getTool(harness)) === 'available',
-    launchSettings?.harnessOrder,
-  )
+  return usableAgents(providers, (harness) => toolStatus(tools, getTool(harness)) === 'available')
 }
 
 /**
@@ -112,34 +102,25 @@ export function agentsChecking(tools: ToolsState, providers: ProvidersState | nu
 
 /**
  * The agent a new session uses: the one asked for, by id, when it is among the
- * usable ones, else the default agent while it is usable, else the first
- * usable agent in the default harness order (so reordering harnesses never
- * changes the default agent); `null` when no agent is usable. Without one
- * asked for, the agent the menus mark Default.
+ * usable ones, else the first of them; `null` when no agent is usable. Without
+ * one asked for, the agent marked Default.
  */
 export function chatAgent(
   tools: ToolsState,
   providers: ProvidersState | null,
-  launchSettings: LaunchSettings | null,
   asked: string | null = null,
 ): Agent | null {
-  return sessionAgent(
-    usableChatAgents(tools, providers),
-    launchSettings?.defaultAgent ?? null,
-    asked,
-  )
+  return sessionAgent(usableChatAgents(tools, providers), asked)
 }
 
 /** The agent that names a task: as `chatAgent`, among those that can (see `writesIssues`). */
 export function namingAgent(
   tools: ToolsState,
   providers: ProvidersState | null,
-  launchSettings: LaunchSettings | null,
   asked: string | null = null,
 ): Agent | null {
   return sessionAgent(
     usableChatAgents(tools, providers).filter(({ harness }) => writesIssues(harness)),
-    launchSettings?.defaultAgent ?? null,
     asked,
   )
 }

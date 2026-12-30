@@ -808,4 +808,29 @@ export const MIGRATIONS: readonly string[] = [
   DROP TABLE agents;
   ALTER TABLE agents_25 RENAME TO agents;
   `,
+  // 26: the agents in the user's order, and the harnesses Hoot makes no agent
+  // for by itself any more.
+  `
+  -- Where the agent is in the list, which is ordered by it. A new session
+  -- starts with the first that can be used.
+  ALTER TABLE agents ADD COLUMN list_position INTEGER NOT NULL DEFAULT 0;
+  -- Those there are, as the menus listed them: by their harnesses, those of a
+  -- harness in the order they were made.
+  UPDATE agents SET list_position = listed.position
+  FROM (
+    SELECT id, row_number() OVER (
+      ORDER BY CASE harness
+        WHEN 'claude' THEN 0 WHEN 'codex' THEN 1 WHEN 'opencode' THEN 2
+        WHEN 'antigravity' THEN 3 WHEN 'pi' THEN 4 ELSE 5
+      END, created_at, rowid
+    ) - 1 AS position
+    FROM agents
+  ) AS listed
+  WHERE listed.id = agents.id;
+
+  -- The harnesses found installed, each given an agent then unless it had one.
+  CREATE TABLE seen_harnesses (
+    id TEXT PRIMARY KEY
+  ) STRICT;
+  `,
 ]

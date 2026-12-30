@@ -28,6 +28,10 @@ function service(): ProviderService {
   })
 }
 
+/** The harnesses of the agents, in their order. */
+const order = (providers: ProviderService) =>
+  providers.getState().agents.map(({ harness }) => harness)
+
 const deepseek = {
   name: 'DeepSeek',
   presetId: 'deepseek',
@@ -40,7 +44,7 @@ const deepseek = {
 }
 
 describe('ProviderService', () => {
-  it('makes agents by hand on the user’s providers they can run, and none on a harness’s own models', () => {
+  it('makes agents on the user’s providers they can run, and on a harness’s own models, after all others', () => {
     const providers = service()
     expect(providers.getState()).toEqual({ providers: [], agents: [] })
     const added = providers.addProvider({
@@ -49,87 +53,142 @@ describe('ProviderService', () => {
     })
     if (!added.ok) throw new Error(added.message)
     expect(providers.getState().agents).toEqual([])
-    for (const harness of ['claude', 'codex', 'opencode'] as const) {
+    for (const harness of ['opencode', 'claude', 'codex'] as const) {
       expect(
         providers.addAgent({ harness, providerId: added.provider.id, model: 'deepseek-pro' }),
       ).toMatchObject({ ok: true, agent: { harness, model: 'deepseek-pro', enabled: true } })
     }
-    for (const harness of ['claude', 'codex', 'opencode', 'antigravity'] as const) {
-      expect(
-        providers.addAgent({ harness, providerId: OWN_PROVIDER_IDS[harness], model: null }),
-      ).toMatchObject({ ok: false })
-    }
     expect(
-      service()
-        .getState()
-        .agents.map((agent) => agent.harness),
-    ).toEqual(['claude', 'codex', 'opencode'])
+      providers.addAgent({
+        harness: 'antigravity',
+        providerId: OWN_PROVIDER_IDS.antigravity,
+        model: null,
+      }),
+    ).toMatchObject({ ok: true, agent: { harness: 'antigravity', enabled: true } })
+    expect(order(service())).toEqual(['opencode', 'claude', 'codex', 'antigravity'])
   })
 
-  it('makes the agent of each installed harness’s own models once, turned off, and keeps it', () => {
+  it('makes an agent of each harness as it is found installed, which can be deleted', () => {
     const providers = service()
     const changes: number[] = []
     providers.on('changed', (state) => changes.push(state.agents.length))
-    providers.ensureOwnAgents(['claude', 'opencode'])
+    providers.ensureAgents(['claude', 'opencode'], ['codex'])
     expect(providers.getState().agents).toMatchObject([
-      { harness: 'claude', providerId: OWN_PROVIDER_IDS.claude, name: null, enabled: false },
-      { harness: 'opencode', providerId: OWN_PROVIDER_IDS.opencode, name: null, enabled: false },
+      { harness: 'claude', providerId: OWN_PROVIDER_IDS.claude, name: null, enabled: true },
+      { harness: 'opencode', providerId: OWN_PROVIDER_IDS.opencode, name: null, enabled: true },
     ])
+    providers.ensureAgents(['claude', 'opencode'], ['codex'])
     expect(changes).toEqual([2])
-    // Once made, it is not made again, turned on or not, nor as Hoot opens again.
-    const claude = providers.getState().agents[0]
-    if (claude === undefined) throw new Error('No agent of Claude Code’s own models.')
-    providers.updateAgent(claude.id, { enabled: true, model: 'opus' })
-    providers.ensureOwnAgents(['claude', 'opencode'])
+    // Deleted, it is not made again, nor as Hoot opens again.
+    providers.removeAgent(providers.getState().agents[0]!.id)
     const reopened = service()
-    reopened.ensureOwnAgents(['claude', 'codex', 'opencode', 'antigravity'])
-    expect(reopened.getState().agents.map((agent) => [agent.providerId, agent.enabled])).toEqual([
-      [OWN_PROVIDER_IDS.claude, true],
-      [OWN_PROVIDER_IDS.opencode, false],
-      [OWN_PROVIDER_IDS.codex, false],
-      [OWN_PROVIDER_IDS.antigravity, false],
-    ])
-    expect(changes).toEqual([2, 2])
-    // Nor can it be deleted, as its harness is uninstalled too.
-    reopened.ensureOwnAgents([])
-    reopened.removeAgent(claude.id)
-    expect(service().agent(claude.id)).toMatchObject({ model: 'opus' })
+    reopened.ensureAgents(['claude', 'codex', 'opencode'], [])
+    expect(order(reopened)).toEqual(['opencode', 'codex'])
+    // Not found and not known to be gone, as without the login shell's PATH.
+    reopened.ensureAgents(['codex'], [])
+    reopened.ensureAgents(['claude', 'codex', 'opencode'], [])
+    expect(order(reopened)).toEqual(['opencode', 'codex'])
+    // Installed anew after it was gone, a harness gets one, unless it still has one.
+    reopened.ensureAgents([], ['claude', 'codex', 'opencode'])
+    service().ensureAgents(['claude', 'codex', 'opencode'], [])
+    expect(order(service())).toEqual(['opencode', 'codex', 'claude'])
   })
 
-  it('makes no agent of a harness’s own models where one was made by hand before', () => {
+  it('makes no agent of a harness that has one, turned on or not', () => {
     const insert = db.prepare(
       `INSERT INTO agents (id, harness, provider_id, name, enabled, model, effort, extra_args,
-       model_map, created_at) VALUES (?, 'claude', ?, NULL, 1, ?, NULL, '[]', '{}', ?)`,
+       model_map, created_at) VALUES (?, 'claude', ?, NULL, ?, NULL, NULL, '[]', '{}', 1)`,
     )
-    insert.run('opus', OWN_PROVIDER_IDS.claude, 'opus', 1)
-    insert.run('sonnet', OWN_PROVIDER_IDS.claude, 'sonnet', 2)
+    insert.run('off', OWN_PROVIDER_IDS.claude, 0)
     const providers = service()
-    providers.ensureOwnAgents(['claude'])
-    expect(providers.getState().agents.map((agent) => agent.id)).toEqual(['opus', 'sonnet'])
-    // Either can be deleted, until one is left.
-    providers.removeAgent('opus')
-    providers.removeAgent('sonnet')
-    expect(service().getState().agents).toMatchObject([{ id: 'sonnet', enabled: true }])
+    providers.ensureAgents(['claude'], [])
+    expect(providers.getState().agents).toMatchObject([{ id: 'off', enabled: false }])
+    // Nor once it is deleted.
+    providers.removeAgent('off')
+    service().ensureAgents(['claude'], [])
+    expect(service().getState().agents).toEqual([])
   })
 
-  it('keeps an agent on its harness’s own models there, and every other agent off them', () => {
+  it('moves an agent to another harness and provider that go together', () => {
     const providers = service()
-    providers.ensureOwnAgents(['claude'])
-    const own = providers.getState().agents[0]
+    providers.ensureAgents(['claude'], [])
+    const { id } = providers.getState().agents[0]!
     const added = providers.addProvider(deepseek)
-    if (!added.ok || own === undefined) throw new Error('No provider or agent to change.')
-    const made = providers.addAgent({
-      harness: 'claude',
-      providerId: added.provider.id,
+    if (!added.ok) throw new Error(added.message)
+    const providerId = added.provider.id
+    providers.updateAgent(id, { providerId, model: 'deepseek-pro' })
+    expect(service().agent(id)).toMatchObject({ harness: 'claude', providerId })
+    providers.updateAgent(id, { harness: 'opencode', model: 'deepseek-flash[1m]' })
+    expect(service().agent(id)).toMatchObject({
+      harness: 'opencode',
+      providerId,
+      model: 'deepseek-flash[1m]',
+    })
+    // DeepSeek here has no address Codex can use, and Claude Code no use for OpenCode's models.
+    providers.updateAgent(id, { harness: 'codex', name: 'Mine' })
+    providers.updateAgent(id, { harness: 'claude', providerId: OWN_PROVIDER_IDS.opencode })
+    expect(service().agent(id)).toMatchObject({ harness: 'opencode', name: null })
+    providers.updateAgent(id, { harness: 'codex', providerId: OWN_PROVIDER_IDS.codex, model: null })
+    expect(service().agent(id)).toMatchObject({
+      harness: 'codex',
+      providerId: OWN_PROVIDER_IDS.codex,
       model: null,
     })
-    if (!made.ok) throw new Error(made.message)
-    providers.updateAgent(own.id, { providerId: added.provider.id, model: 'deepseek-pro' })
-    providers.updateAgent(made.agent.id, { providerId: OWN_PROVIDER_IDS.claude })
-    expect(service().getState().agents).toMatchObject([
-      { id: own.id, providerId: OWN_PROVIDER_IDS.claude, model: null },
-      { id: made.agent.id, providerId: added.provider.id },
-    ])
+  })
+
+  it('names and turns off an agent whose provider is gone', () => {
+    db.exec(
+      `INSERT INTO agents (id, harness, provider_id, created_at) VALUES ('lost', 'claude', 'gone', 1)`,
+    )
+    const providers = service()
+    providers.updateAgent('lost', { name: 'Mine', enabled: false })
+    expect(service().agent('lost')).toMatchObject({ name: 'Mine', enabled: false })
+  })
+
+  it('keeps the agents in the user’s order', () => {
+    const providers = service()
+    providers.ensureAgents(['claude', 'codex', 'opencode'], [])
+    const [claude, codex, opencode] = providers.getState().agents.map(({ id }) => id)
+    const changes: string[][] = []
+    providers.on('changed', () => changes.push(order(providers)))
+    providers.orderAgents([opencode!, claude!, codex!])
+    expect(order(service())).toEqual(['opencode', 'claude', 'codex'])
+    // As it is already.
+    providers.orderAgents([opencode!, claude!, codex!])
+    expect(changes).toHaveLength(1)
+    // One made while the user was dragging, and one deleted then.
+    providers.orderAgents([codex!, 'gone', codex!, opencode!])
+    expect(order(service())).toEqual(['codex', 'opencode', 'claude'])
+    // The next one made comes last, also after one was deleted.
+    providers.removeAgent(opencode!)
+    providers.ensureAgents(['pi'], [])
+    expect(order(service())).toEqual(['codex', 'claude', 'pi'])
+  })
+
+  it('takes over what an earlier Hoot had in place of an order', () => {
+    const insert = db.prepare(
+      `INSERT INTO agents (id, harness, provider_id, enabled, created_at) VALUES (?, ?, 'p', ?, ?)`,
+    )
+    insert.run('codex', 'codex', 1, 1)
+    insert.run('claude-off', 'claude', 0, 2)
+    insert.run('claude-late', 'claude', 1, 4)
+    insert.run('claude', 'claude', 1, 3)
+    insert.run('pi', 'pi', 1, 5)
+    const harnessOrder = ['pi', 'codex', 'claude', 'opencode', 'antigravity', 'deepseek'] as const
+    const taken = (defaultAgent: string | null) => {
+      service().takeEarlierOrder({ defaultAgent, harnessOrder })
+      return service()
+        .getState()
+        .agents.map(({ id }) => id)
+    }
+    expect(taken('claude-late')).toEqual(['claude-late', 'pi', 'codex', 'claude-off', 'claude'])
+    // New sessions did not start with one turned off or gone, but with the first by harness.
+    const byHarness = ['claude', 'pi', 'codex', 'claude-off', 'claude-late']
+    expect(taken('claude-off')).toEqual(byHarness)
+    expect(taken('gone')).toEqual(byHarness)
+    expect(taken(null)).toEqual(byHarness)
+    db.exec('DELETE FROM agents')
+    expect(taken('claude')).toEqual([])
   })
 
   it('keeps a provider an agent runs on', () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolsState } from './ipc'
-import { defaultLaunchSettings, withDefaultAgent, withHarnessOrder } from './launch-settings'
 import {
   agentsChecking,
   chatAgent,
@@ -48,15 +47,21 @@ function agent(id: string, harness: Agent['harness'], change: Partial<Agent> = {
   }
 }
 
-/** An agent of each harness on its own models, made in the order Codex, Claude Code, OpenCode. */
+/** An agent of each harness on its own models, which the user put in the order Claude Code, Codex, OpenCode. */
 const providers: ProvidersState = {
   providers: [],
   agents: [
-    agent('codex', 'codex', { createdAt: 1 }),
     agent('claude', 'claude', { createdAt: 2 }),
+    agent('codex', 'codex', { createdAt: 1 }),
     agent('opencode', 'opencode', { createdAt: 3 }),
   ],
 }
+
+/** The same, in another order. */
+const inOrder = (...ids: string[]): ProvidersState => ({
+  ...providers,
+  agents: ids.map((id) => providers.agents.find((entry) => entry.id === id)!),
+})
 
 /** The id of the agent a new chat uses. */
 function chatAgentId(...args: Parameters<typeof chatAgent>): string | null {
@@ -72,7 +77,7 @@ describe('chats', () => {
     expect(chatName({ toolId: 'opencode', title: '', customName: null })).toBe('OpenCode')
   })
 
-  it('knows which agents a chat can use: of installed harnesses, turned on, by harness', () => {
+  it('knows which agents a chat can use: of installed harnesses, turned on, in the user’s order', () => {
     const ids = (state: ToolsState, of = providers) =>
       usableChatAgents(state, of).map((entry) => entry.id)
     expect(ids(tools(['claude', 'codex', 'opencode']))).toEqual(['claude', 'codex', 'opencode'])
@@ -91,51 +96,32 @@ describe('chats', () => {
     ])
     expect(ids({ detecting: true, tools: [], error: null })).toEqual([])
     expect(usableChatAgents(tools(['claude']), null)).toEqual([])
-    // Follows the user's harness order when launch settings provide one.
-    const reordered = withHarnessOrder(defaultLaunchSettings(), ['opencode', 'codex', 'claude'])
     expect(
-      usableChatAgents(tools(['claude', 'codex', 'opencode']), providers, reordered).map(
-        (entry) => entry.id,
-      ),
+      ids(tools(['claude', 'codex', 'opencode']), inOrder('opencode', 'codex', 'claude')),
     ).toEqual(['opencode', 'codex', 'claude'])
   })
 
-  it('uses the default agent, else the first one that can be used', () => {
-    const settings = defaultLaunchSettings()
-    expect(chatAgentId(tools(['claude', 'codex']), providers, settings)).toBe('claude')
-    // Reordering harnesses does not change the fallback default agent.
-    expect(
-      chatAgentId(
-        tools(['claude', 'codex']),
-        providers,
-        withHarnessOrder(settings, ['codex', 'claude']),
-      ),
-    ).toBe('claude')
-    expect(
-      chatAgentId(tools(['claude', 'codex']), providers, withDefaultAgent(settings, 'codex')),
-    ).toBe('codex')
-    expect(
-      chatAgentId(tools(['claude', 'codex']), providers, withDefaultAgent(settings, 'opencode')),
-    ).toBe('claude')
-    expect(chatAgentId(tools([]), providers, settings)).toBeNull()
-    // A menu's agent that cannot be used falls back to what can.
-    expect(chatAgentId(tools(['codex']), providers, settings, 'opencode')).toBe('codex')
-    expect(chatAgentId(tools(['codex', 'opencode']), providers, settings, 'opencode')).toBe(
-      'opencode',
+  it('uses the first agent that can be used, unless one that can is asked for', () => {
+    expect(chatAgentId(tools(['claude', 'codex']), providers)).toBe('claude')
+    expect(chatAgentId(tools(['claude', 'codex']), inOrder('opencode', 'codex', 'claude'))).toBe(
+      'codex',
     )
+    expect(chatAgentId(tools([]), providers)).toBeNull()
+    expect(chatAgentId(tools(['codex', 'opencode']), providers, 'opencode')).toBe('opencode')
+    // One asked for that cannot be used falls back to what can.
+    expect(chatAgentId(tools(['codex']), providers, 'opencode')).toBe('codex')
   })
 
   it('names a task by an agent that can, whatever a chat would use', () => {
-    const settings = withDefaultAgent(defaultLaunchSettings(), 'deepseek')
     const withDeepSeek = {
       ...providers,
-      agents: [...providers.agents, agent('deepseek', 'deepseek', { createdAt: 0 })],
+      agents: [agent('deepseek', 'deepseek'), ...providers.agents],
     }
     const both = tools(['codex', 'deepseek'])
-    expect(chatAgentId(both, withDeepSeek, settings)).toBe('deepseek')
-    expect(namingAgent(both, withDeepSeek, settings)?.id).toBe('codex')
-    expect(namingAgent(both, withDeepSeek, settings, 'deepseek')?.id).toBe('codex')
-    expect(namingAgent(tools(['deepseek']), withDeepSeek, settings)).toBeNull()
+    expect(chatAgentId(both, withDeepSeek)).toBe('deepseek')
+    expect(namingAgent(both, withDeepSeek)?.id).toBe('codex')
+    expect(namingAgent(both, withDeepSeek, 'deepseek')?.id).toBe('codex')
+    expect(namingAgent(tools(['deepseek']), withDeepSeek)).toBeNull()
   })
 
   it('checks for the agents until the window has them', () => {

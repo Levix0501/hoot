@@ -1,334 +1,313 @@
 import {
   closestCenter,
   DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
   useSensor,
   useSensors,
-  type DraggableAttributes,
-  type DragEndEvent,
-  type Modifier,
-  type UniqueIdentifier,
+  type Active,
+  type Over,
 } from '@dnd-kit/core'
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { DragDropVerticalIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { cn } from 'cn'
+import {
+  AlertCircleIcon,
+  ArrowRight01Icon,
+  DragDropVerticalIcon,
+  PlusSignIcon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { belowMinimumVersion, type AgentState } from '../../../shared/agents'
-import { canDeleteAgent } from '../../../shared/providers'
-import { getCodingTool, reorderHarnesses, type CodingToolId } from '../../../shared/tools'
+import { chatAgent } from '../../../shared/chats'
+import { agentName, type Agent } from '../../../shared/providers'
+import { toolStatus } from '../../../shared/tool-status'
+import { getCodingTool } from '../../../shared/tools'
+import { amongLines } from '../../lib/among-lines'
 import { dragAccessibility } from '../../lib/drag-accessibility'
+import { DragSensor, KeySensor } from '../../lib/drag-sensor'
 import { useHarnesses } from '../../lib/harnesses'
 import { useMessages } from '../../lib/messages'
+import { useAgentStart } from '../../lib/model-sources'
+import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
+import { openForm } from '../../store/form-store'
 import { Icon } from '../icon'
 import { ToolIcon } from '../tool-icon'
-import {
-  DefaultAgentPicker,
-  DormantAgentItem,
-  DraggedHarnessAgents,
-  HarnessAgents,
-} from './agent-items'
+import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
-import { SettingsPageFrame } from './settings-frame'
+import { PickAgain } from './model-field'
+import { SettingsCard, SettingsColumn, SettingsSwitch } from './settings-column'
 
-/** The name of a harness dragged, or dragged over. */
-const harnessName = ({ id }: { id: UniqueIdentifier }) => getCodingTool(id as CodingToolId).label
-
-/** Keeps a dragged harness moving vertically along the list. */
-const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 0 })
-
-/** Drag activator props attached to a harness row's leading handle and header area. */
-interface HarnessDragHandle {
-  ref: (node: HTMLElement | null) => void
-  attributes: DraggableAttributes
-  listeners: ReturnType<typeof useSortable>['listeners']
-  /** Whether the harness can currently be dragged to reorder. */
-  draggable: boolean
-}
-
-/**
- * An installed harness, over its agents (see `HarnessAgents`), which it is
- * dragged with where there is another to change places with; and below it, that
- * Hoot needs a newer version, where it does.
- */
-function HarnessHeading({
-  harness,
-  showHandle,
-  drag,
-}: {
-  harness: AgentState
-  /** Whether to show a drag handle at its start. */
-  showHandle: boolean
-  /** What drags it; `null` on the copy that is being dragged. */
-  drag: HarnessDragHandle | null
-}) {
+/** Where an agent starts: the provider, the model of it and the effort level; or what keeps it from that. */
+function AgentStart({ agent }: { agent: Agent }) {
   const t = useMessages()
-  const { id } = harness
-  const { label, minimumVersion } = getCodingTool(id)
-  const version = harness.installation?.version ?? null
-  const draggable = drag?.draggable ?? false
+  const { provider, model, effort, note } = useAgentStart(agent)
+  const { minimumVersion } = getCodingTool(agent.harness)
+  const outdated = useAppStore(
+    ({ tools }) => toolStatus(tools, getCodingTool(agent.harness)) === 'outdated',
+  )
+  if (outdated)
+    return <span className="truncate">{t.settings.agents.needsVersion(minimumVersion)}</span>
+  if (provider === undefined || note === 'provider') return <PickAgain />
   return (
-    <div className={cn('flex flex-col gap-2.5 py-3 pr-4', showHandle ? 'pl-3' : 'pl-4')}>
-      <div
-        ref={draggable ? drag?.ref : undefined}
-        {...(draggable ? drag?.attributes : undefined)}
-        {...(draggable ? drag?.listeners : undefined)}
-        aria-label={draggable ? t.settings.agents.reorder(label) : undefined}
-        className={cn(
-          'group/drag -my-3 flex min-h-13 min-w-0 items-center outline-none focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50',
-          draggable && 'cursor-grab touch-none select-none',
-        )}
-        data-testid={showHandle && drag !== null ? `agent-drag-${id}` : undefined}
-      >
-        {showHandle && (
-          <Icon
-            icon={DragDropVerticalIcon}
-            aria-hidden
-            className={cn(
-              'mr-1 size-4 shrink-0 text-muted-foreground',
-              drag !== null && 'text-muted-foreground/45 transition-colors',
-              draggable && 'group-hover/drag:text-muted-foreground',
-            )}
-          />
-        )}
-        <ToolIcon toolId={id} className="mr-3 size-5 shrink-0" />
-        <span className="truncate text-sm font-medium">{label}</span>
-      </div>
-      {version !== null && belowMinimumVersion(id, version) && (
-        <p
-          className={cn(
-            'text-xs text-muted-foreground',
-            showHandle ? '@sm/page:pl-13' : '@sm/page:pl-8',
+    <>
+      {/* The model gives way first. */}
+      <span className="max-w-1/2 shrink-0 truncate" data-user-text="">
+        {provider.name}
+      </span>
+      {note === 'signed-out' ? (
+        <>
+          <Dot />
+          <span className="truncate">{t.settings.agent.notSignedIn}</span>
+        </>
+      ) : (
+        <>
+          {model !== null && (
+            <>
+              <Dot />
+              <span
+                className={cn(
+                  'flex min-w-0 items-center gap-1',
+                  note === 'model' && 'text-destructive',
+                )}
+              >
+                {note === 'model' && <Icon icon={AlertCircleIcon} className="size-3.5 shrink-0" />}
+                <span className="truncate font-mono text-[0.92em]">{model}</span>
+              </span>
+            </>
           )}
-          data-testid={`agent-note-${id}`}
-        >
-          {t.settings.agents.needsVersion(minimumVersion)}
-        </p>
+          {effort !== null && (
+            <>
+              <Dot />
+              <span className="shrink-0 font-mono text-[0.92em]">{effort}</span>
+            </>
+          )}
+        </>
       )}
-    </div>
+    </>
   )
 }
 
+const Dot = () => <span className="shrink-0 opacity-50">·</span>
+
 /**
- * One installed harness and its agents, draggable by the harness's heading
- * to change the order of harnesses.
+ * An agent's row: its name over where it starts. A press opens it, its switch
+ * takes it out of the lists of agents and puts it back, and its handle moves it
+ * among the others, by the pointer or by keys.
  */
-function SortableHarnessGroup({
-  harness,
-  showHandle,
-  draggable,
+function AgentRow({
+  agent,
+  name,
+  installed,
+  isDefault,
+  isNew,
 }: {
-  harness: AgentState
-  showHandle: boolean
-  draggable: boolean
+  agent: Agent
+  name: string
+  /** Whether its harness is. */
+  installed: boolean
+  /** Whether new sessions start with it. */
+  isDefault: boolean
+  /** Whether it was just made: it comes into sight. */
+  isNew: boolean
 }) {
   const t = useMessages()
+  const changeAgent = useAppStore((state) => state.changeAgent)
   const {
     attributes,
     listeners,
+    node,
     setNodeRef,
     setActivatorNodeRef,
     transform,
     transition,
     isDragging,
-  } = useSortable({
-    id: harness.id,
-    disabled: !draggable,
-    attributes: { roleDescription: t.common.dragging.role },
-  })
-
+  } = useSortable({ id: agent.id, attributes: { roleDescription: t.common.dragging.role } })
+  useEffect(() => {
+    if (isNew) node.current?.scrollIntoView({ block: 'nearest' })
+  }, [isNew, node])
+  const usable = installed && agent.enabled
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn('bg-background', isDragging && 'opacity-0')}
-      data-testid={`agent-group-${harness.id}`}
+      className={cn(
+        'group/row relative flex min-h-15 items-center gap-3 bg-card pr-3 pl-1.5 hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]',
+        isDragging && 'z-1 shadow-md',
+      )}
+      data-testid={`agent-${agent.id}`}
     >
-      <HarnessHeading
-        harness={harness}
-        showHandle={showHandle}
-        drag={{ ref: setActivatorNodeRef, attributes, listeners, draggable }}
-      />
-      <HarnessAgents harness={harness.id} state={harness} indented={showHandle} />
-    </div>
-  )
-}
-
-/** The floating copy of a harness and its agents shown while the harness is dragged. */
-function DraggedHarness({ harness }: { harness: AgentState }) {
-  return (
-    <div
-      className="@container/page pointer-events-none cursor-grabbing overflow-hidden rounded-xl border bg-background shadow-md ring-1 ring-foreground/5"
-      data-testid="agent-group-dragged"
-    >
-      <HarnessHeading harness={harness} showHandle drag={null} />
-      <DraggedHarnessAgents harness={harness.id} state={harness} />
-    </div>
-  )
-}
-
-/**
- * The agents the user made for a harness that is not installed, which wait for
- * it, and which can be deleted; nothing where there are none.
- */
-function WaitingAgents({ harness }: { harness: CodingToolId }) {
-  const t = useMessages()
-  const all = useAppStore((state) => state.providers?.agents) ?? []
-  const agents = all.filter((agent) => agent.harness === harness && canDeleteAgent(agent, all))
-  if (agents.length === 0) return null
-  return (
-    <div className="flex flex-col pb-1" data-testid={`agent-group-${harness}`}>
-      <div className="flex min-h-13 items-center gap-3 px-4 text-muted-foreground">
-        <ToolIcon toolId={harness} className="size-5 shrink-0 opacity-50" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
-          {getCodingTool(harness).label}
+      <span
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={t.settings.agents.reorder(name)}
+        className="z-1 -mr-1.5 flex h-9 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/45 outline-none group-hover/row:text-muted-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        data-testid={`agent-handle-${agent.id}`}
+      >
+        <Icon icon={DragDropVerticalIcon} className="size-4" />
+      </span>
+      <ToolIcon toolId={agent.harness} className={cn('size-5 shrink-0', !usable && 'opacity-50')} />
+      <button
+        type="button"
+        onClick={() => openForm({ kind: 'agent', id: agent.id })}
+        // All of the row is it, but for its handle and its switch.
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 py-2.5 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+        data-testid={`agent-open-${agent.id}`}
+      >
+        <span className="flex max-w-full items-center gap-2">
+          <span
+            className={cn('truncate text-sm font-medium', !usable && 'text-muted-foreground')}
+            data-user-text=""
+          >
+            {name}
+          </span>
+          {isDefault && (
+            <Badge variant="secondary" data-testid="agent-default">
+              {t.settings.agents.default}
+            </Badge>
+          )}
         </span>
-        <span className="shrink-0 text-xs">{t.settings.harnesses.notInstalled}</span>
-      </div>
-      {agents.map((agent) => (
-        <DormantAgentItem key={agent.id} agent={agent} />
-      ))}
+        <span
+          className={cn(
+            'flex w-full min-w-0 items-center gap-1.5 text-xs text-muted-foreground',
+            !usable && 'opacity-60',
+          )}
+        >
+          <AgentStart agent={agent} />
+        </span>
+      </button>
+      {installed ? (
+        <Switch
+          checked={agent.enabled}
+          onCheckedChange={(enabled) => changeAgent(agent.id, { enabled })}
+          aria-label={t.settings.agent.use}
+          className="z-1"
+          data-testid={`agent-switch-${agent.id}`}
+        />
+      ) : (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {t.settings.agent.notInstalled}
+        </span>
+      )}
+      <Icon icon={ArrowRight01Icon} className="size-4 shrink-0 text-muted-foreground" />
     </div>
   )
 }
 
+/** The agents, in the order every list of them has, which dragging a row changes. */
+function AgentList({ agents, made }: { agents: Agent[]; made: string | null }) {
+  const t = useMessages()
+  const { installed } = useHarnesses()
+  const moveAgent = useAppStore((state) => state.moveAgent)
+  const providers = useAppStore((state) => state.providers)
+  const defaultId = useAppStore((state) => chatAgent(state.tools, state.providers)?.id)
+  const nameOf = (agent: Agent) => (providers === null ? '' : agentName(agent, providers))
+  const nameById = ({ id }: Active | Over) => {
+    const agent = agents.find((candidate) => candidate.id === id)
+    return agent === undefined ? undefined : nameOf(agent)
+  }
+  // A press that moves the pointer less than 6px is a click.
+  const sensors = useSensors(
+    useSensor(DragSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeySensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[amongLines]}
+      accessibility={dragAccessibility(t, nameById)}
+      onDragEnd={({ active, over }) => {
+        if (over !== null) moveAgent(String(active.id), String(over.id))
+      }}
+    >
+      <SortableContext items={agents} strategy={verticalListSortingStrategy}>
+        <SettingsCard testId="agents-list">
+          {agents.map((agent) => (
+            <AgentRow
+              key={agent.id}
+              agent={agent}
+              name={nameOf(agent)}
+              installed={installed.some(({ id }) => id === agent.harness)}
+              isDefault={agent.id === defaultId}
+              isNew={agent.id === made}
+            />
+          ))}
+        </SettingsCard>
+      </SortableContext>
+    </DndContext>
+  )
+}
+
 /**
- * The settings' Agents page: the default agent and the YOLO mode switch, and
- * the installed harnesses, each with its agents and the command each new
- * session of theirs runs, or while none is, a way to where one is installed.
+ * The settings' Agents page: the agents, of which the first one that can be
+ * used is the default, or while no harness is installed, a way to where one is;
+ * and the YOLO mode switch.
  */
 export function AgentsPage() {
   const t = useMessages()
-  const agents = useAppStore((state) => state.agents)
+  const agents = useAppStore((state) => state.providers?.agents) ?? []
   const launchSettings = useAppStore((state) => state.launchSettings)
   const enterAgentsPage = useAppStore((state) => state.enterAgentsPage)
   const selectSection = useAppStore((state) => state.selectSettingsSection)
   const setYoloMode = useAppStore((state) => state.setYoloMode)
-  const setHarnessOrder = useAppStore((state) => state.setHarnessOrder)
-  const { installed, notInstalled } = useHarnesses()
-  const [dragged, setDragged] = useState<CodingToolId | null>(null)
-  // A press that moves the pointer less than 6px is a click.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
+  const { installed } = useHarnesses()
+  /** The agent made last, by its id. */
+  const [made, setMade] = useState<string | null>(null)
   useEffect(() => {
     enterAgentsPage()
   }, [enterAgentsPage])
-
-  const installedIds = installed.map((harness) => harness.id)
-  const showHandles = installed.length > 1
-  const canReorder = showHandles && agents !== null && launchSettings !== null
-  const draggedHarness = installed.find((harness) => harness.id === dragged)
-
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setDragged(null)
-    if (over === null || active.id === over.id) return
-    const from = installedIds.indexOf(active.id as CodingToolId)
-    const to = installedIds.indexOf(over.id as CodingToolId)
-    if (from === -1 || to === -1) return
-    setHarnessOrder(
-      reorderHarnesses(launchSettings?.harnessOrder ?? [], arrayMove(installedIds, from, to)),
-    )
-  }
-  const yoloMode = launchSettings?.yoloMode ?? true
-
   return (
-    <SettingsPageFrame title={t.settings.nav.agents} testId="agents-page">
-      <div className="flex flex-col divide-y rounded-xl border">
-        <div className="flex items-center gap-4 px-4 py-3">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm font-medium" id="default-agent-label">
-              {t.settings.agents.defaultAgent}
-            </span>
-            <span className="text-xs text-muted-foreground">{t.settings.agents.defaultNote}</span>
-          </span>
-          <DefaultAgentPicker />
-        </div>
-        <label className="flex items-center gap-4 px-4 py-3 not-has-data-disabled:cursor-pointer">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm font-medium" id="yolo-mode-label">
-              {t.settings.agents.yolo}
-            </span>
-            <span className="text-xs text-muted-foreground">{t.settings.agents.yoloNote}</span>
-          </span>
-          <Switch
-            checked={yoloMode}
-            onCheckedChange={setYoloMode}
-            disabled={launchSettings === null}
-            aria-labelledby="yolo-mode-label"
-            data-testid="yolo-mode"
-          />
-        </label>
-      </div>
-
-      <div
-        className="flex flex-col divide-y overflow-hidden rounded-xl border"
-        data-testid="agents-list"
-      >
-        {installed.length === 0 ? (
+    <SettingsColumn
+      title={t.settings.nav.agents}
+      testId="agents-page"
+      action={
+        installed.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openForm({ kind: 'agent', id: null, onMade: setMade })}
+            data-testid="new-agent"
+          >
+            <Icon icon={PlusSignIcon} />
+            {t.settings.agents.new}
+          </Button>
+        )
+      }
+    >
+      {installed.length === 0 && (
+        <SettingsCard>
           <button
             type="button"
             onClick={() => selectSection('harnesses')}
-            className="flex h-13 items-center gap-3 px-4 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
+            className="flex h-13 cursor-pointer items-center gap-3 px-4 text-left text-sm font-medium outline-none hover:bg-muted/40 focus-visible:bg-muted/40"
             data-testid="install-harness"
           >
-            <Icon icon={PlusSignIcon} className="size-4" />
-            {t.settings.agents.installHarness}
+            <span className="min-w-0 flex-1 truncate">{t.settings.agents.installHarness}</span>
+            <Icon icon={ArrowRight01Icon} className="size-4 shrink-0 text-muted-foreground" />
           </button>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            modifiers={[restrictToVerticalAxis]}
-            onDragStart={({ active }) => setDragged(active.id as CodingToolId)}
-            onDragEnd={onDragEnd}
-            onDragCancel={() => setDragged(null)}
-            accessibility={dragAccessibility(t, harnessName)}
-          >
-            <SortableContext items={installedIds} strategy={verticalListSortingStrategy}>
-              <div className="flex flex-col divide-y">
-                {installed.map((harness) => (
-                  <SortableHarnessGroup
-                    key={harness.id}
-                    harness={harness}
-                    showHandle={showHandles}
-                    draggable={canReorder}
-                  />
-                ))}
-              </div>
-            </SortableContext>
-            {createPortal(
-              <>
-                {/*
-                  While a harness is dragged, the pointer shows a grab
-                  wherever it is, and no part of the window drags the window.
-                */}
-                {dragged !== null && (
-                  <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
-                )}
-                <DragOverlay zIndex={999}>
-                  {draggedHarness && <DraggedHarness harness={draggedHarness} />}
-                </DragOverlay>
-              </>,
-              document.body,
-            )}
-          </DndContext>
-        )}
-        {notInstalled.map((harness) => (
-          <WaitingAgents key={harness.id} harness={harness.id} />
-        ))}
-      </div>
-    </SettingsPageFrame>
+        </SettingsCard>
+      )}
+      {agents.length > 0 && <AgentList agents={agents} made={made} />}
+      <SettingsCard>
+        <SettingsSwitch
+          checked={launchSettings?.yoloMode ?? true}
+          onCheckedChange={setYoloMode}
+          disabled={launchSettings === null}
+          testId="yolo-mode"
+        >
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span>{t.settings.agents.yolo}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {t.settings.agents.yoloNote}
+            </span>
+          </span>
+        </SettingsSwitch>
+      </SettingsCard>
+    </SettingsColumn>
   )
 }

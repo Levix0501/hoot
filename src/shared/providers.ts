@@ -1,5 +1,5 @@
 import { messages, type Messages } from './i18n/messages'
-import { CODING_TOOL_IDS, getCodingTool, normalizeHarnessOrder, type CodingToolId } from './tools'
+import { CODING_TOOL_IDS, getCodingTool, type CodingToolId } from './tools'
 
 /**
  * The ways an agent talks to a model provider: Anthropic's Messages API,
@@ -1696,14 +1696,15 @@ export function harnessesOf(provider: Provider): CodingToolId[] {
 }
 
 /**
- * An agent of Hoot's: a coding tool, its harness, run on a provider's model.
- * The new session menus list those turned on.
+ * An agent of Hoot's: a coding tool, its harness, and what a new session of it
+ * starts with: a provider's model, an effort level and arguments. The new
+ * session menus list those turned on.
  */
 export interface Agent {
   id: string
   harness: CodingToolId
   providerId: string
-  /** The name the user gave it; `null` for the one made from its provider. */
+  /** The name the user gave it; `null` for its harness's (see `agentName`). */
   name: string | null
   /** Whether the new session menus list it. */
   enabled: boolean
@@ -1718,7 +1719,7 @@ export interface Agent {
    * Code's roles run on; empty for every role's default.
    */
   modelMap: ModelMap
-  /** Milliseconds since the Unix epoch, when it was made, which orders the agents. */
+  /** Milliseconds since the Unix epoch, when it was made. */
   createdAt: number
 }
 
@@ -1735,9 +1736,10 @@ export interface NewAgent {
 
 /**
  * What changes about an agent; what is left out stays as it is. Its sessions
- * keep the provider they began on.
+ * keep the harness and the provider they began on.
  */
 export interface AgentChange {
+  harness?: CodingToolId
   providerId?: string
   name?: string | null
   enabled?: boolean
@@ -1752,6 +1754,7 @@ export interface AgentChange {
 export function withAgentChange(agent: Agent, change: AgentChange): Agent {
   return {
     ...agent,
+    ...(change.harness === undefined ? {} : { harness: change.harness }),
     ...(change.providerId === undefined ? {} : { providerId: change.providerId }),
     ...(change.name === undefined ? {} : { name: change.name?.trim() || null }),
     ...(change.enabled === undefined ? {} : { enabled: change.enabled }),
@@ -1779,15 +1782,15 @@ export type ProviderChange = Partial<NewProvider>
 
 /**
  * The providers and agents, as the window shows them. Hoot reads no agent's
- * own configuration for them, and makes one agent alone by itself: that of
- * each harness's own models, as the harness is found installed (see
- * `ProviderService.ensureOwnAgents`). Every other agent is made by hand, and
+ * own configuration for them, and makes one agent alone by itself: one of each
+ * harness, as the harness is found installed (see
+ * `ProviderService.ensureAgents`). Every other agent is made by hand, and
  * each session is given its provider by itself.
  */
 export interface ProvidersState {
   /** The user's providers, in the order they were made; the agents' own are not among them. */
   providers: Provider[]
-  /** In the order they were made. */
+  /** In the user's order, which every list of agents has: a new session starts with the first that can be used. */
   agents: Agent[]
 }
 
@@ -1802,93 +1805,67 @@ export function findProvider(providers: readonly Provider[], id: string): Provid
   return harness === null ? providers.find((provider) => provider.id === id) : ownProvider(harness)
 }
 
-/**
- * Whether an agent can be deleted: any but the last that runs on its
- * harness's own models, which Hoot makes itself and keeps; there is one
- * such agent, unless more were made by hand before Hoot made them.
- */
-export function canDeleteAgent(
-  agent: Pick<Agent, 'id' | 'providerId'>,
-  agents: readonly Pick<Agent, 'id' | 'providerId'>[],
-): boolean {
-  return (
-    ownHarnessOf(agent.providerId) === null ||
-    agents.some((other) => other.id !== agent.id && other.providerId === agent.providerId)
-  )
+/** The name the user gave an agent; `''` for none. */
+function givenName(agent: Pick<Agent, 'name'>): string {
+  return agent.name?.trim() ?? ''
+}
+
+/** Whether an agent was made before another; two made at once go by their ids. */
+function madeBefore(agent: Agent, other: Agent): boolean {
+  return agent.createdAt === other.createdAt
+    ? agent.id < other.id
+    : agent.createdAt < other.createdAt
 }
 
 /**
- * The name an agent shows: the one the user gave it; else its provider's, as
- * Claude subscription for Claude Code's own, with the model it runs when
- * another agent of the harness runs the same provider: its own, or the
- * provider's first, which an agent made without one runs.
+ * The name an agent shows: the one the user gave it; else its harness's, which
+ * an agent made before it has where that one was given none either: then its
+ * provider's follows, as in Claude Code · DeepSeek.
  */
 export function agentName(
   agent: Agent,
   state: Pick<ProvidersState, 'providers' | 'agents'>,
 ): string {
-  if (agent.name !== null && agent.name.trim() !== '') return agent.name.trim()
-  const provider = findProvider(state.providers, agent.providerId)
-  if (provider === undefined) return getCodingTool(agent.harness).label
-  const shared = state.agents.some(
+  const given = givenName(agent)
+  if (given !== '') return given
+  const { label } = getCodingTool(agent.harness)
+  const taken = state.agents.some(
     (other) =>
-      other.id !== agent.id &&
-      other.harness === agent.harness &&
-      other.providerId === agent.providerId &&
-      (other.name === null || other.name.trim() === ''),
+      other.harness === agent.harness && givenName(other) === '' && madeBefore(other, agent),
   )
-  const model = agent.model ?? provider.models[0] ?? null
-  return shared && model !== null ? `${provider.name} · ${model}` : provider.name
+  const provider = taken ? findProvider(state.providers, agent.providerId) : undefined
+  return provider === undefined ? label : `${label} · ${provider.name}`
 }
 
 /**
- * The agents a new session can start with: those turned on whose harness is
- * installed and whose provider is there and runs on it, grouped by harness in
- * `order` (defaulting to `CODING_TOOL_IDS`), each harness's in the order they
- * were made.
+ * The agents a new session can start with, in the user's order: those turned
+ * on whose harness is installed and whose provider is there and runs on it.
  */
 export function usableAgents(
   state: Pick<ProvidersState, 'providers' | 'agents'>,
   installed: (harness: CodingToolId) => boolean,
-  order: readonly CodingToolId[] = CODING_TOOL_IDS,
 ): Agent[] {
-  return normalizeHarnessOrder(order).flatMap((harness) =>
-    installed(harness)
-      ? state.agents.filter((agent) => {
-          if (agent.harness !== harness || !agent.enabled) return false
-          const provider = findProvider(state.providers, agent.providerId)
-          return provider !== undefined && canRun(provider, harness)
-        })
-      : [],
-  )
+  return state.agents.filter((agent) => {
+    if (!agent.enabled || !installed(agent.harness)) return false
+    const provider = findProvider(state.providers, agent.providerId)
+    return provider !== undefined && canRun(provider, agent.harness)
+  })
 }
 
 /**
  * The agent a new session starts with: the one asked for while it is usable,
- * else the default agent while it is, else the first usable one; `null` when
- * none is.
+ * else the first usable one, which is the default agent; `null` when none is.
  */
-export function sessionAgent(
-  usable: readonly Agent[],
-  defaultAgent: string | null,
-  asked: string | null = null,
-): Agent | null {
-  return (
-    usable.find((agent) => agent.id === asked) ??
-    usable.find((agent) => agent.id === defaultAgent) ??
-    usable[0] ??
-    null
-  )
+export function sessionAgent(usable: readonly Agent[], asked: string | null = null): Agent | null {
+  return usable.find((agent) => agent.id === asked) ?? usable[0] ?? null
 }
 
 /**
- * The agent work on an issue starts with, which Claude Code alone is sent:
- * the default agent while it is a usable Claude Code agent, else the first
- * usable Claude Code agent; `null` when there is none.
+ * The agent work on an issue starts with, which Claude Code alone is sent: the
+ * first usable Claude Code agent; `null` when there is none.
  */
-export function issueAgent(usable: readonly Agent[], defaultAgent: string | null): Agent | null {
-  const claude = usable.filter((agent) => agent.harness === 'claude')
-  return claude.find((agent) => agent.id === defaultAgent) ?? claude[0] ?? null
+export function issueAgent(usable: readonly Agent[]): Agent | null {
+  return usable.find((agent) => agent.harness === 'claude') ?? null
 }
 
 /** A name no provider has yet: `base`, else `base` with 2, 3, … after it. */

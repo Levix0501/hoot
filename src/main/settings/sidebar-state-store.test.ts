@@ -46,12 +46,10 @@ describe('SidebarStateStore', () => {
     const sidebar = new SidebarStateStore(directory)
     launch.setYoloMode(false)
     sidebar.setOpen(false)
-    launch.setDefaultAgent('agent-1')
-    expect(saved()).toMatchObject({
-      launchSettings: { yoloMode: false, defaultAgentId: 'agent-1' },
-      sidebarCollapsed: true,
-    })
-    expect(new LaunchSettingsStore(directory).all().defaultAgent).toBe('agent-1')
+    launch.setYoloMode(true)
+    expect(saved()).toEqual({ launchSettings: { yoloMode: true }, sidebarCollapsed: true })
+    launch.setYoloMode(false)
+    expect(new LaunchSettingsStore(directory).all().yoloMode).toBe(false)
     expect(new SidebarStateStore(directory).open).toBe(false)
   })
 

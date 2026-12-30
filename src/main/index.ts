@@ -42,7 +42,6 @@ import {
   providerFormat,
   providerOfOpenCodeId,
   providerOfReport,
-  sessionAgent,
 } from '../shared/providers'
 import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
@@ -1138,15 +1137,12 @@ const agentsToAsk: AgentsToAsk = {
     const found = await tools.settledState()
     const state = providerService?.getState()
     if (state === undefined) return []
-    const usable = usableChatAgents(found, state, launchSettings.all()).filter(({ harness }) =>
-      writesIssues(harness),
-    )
-    const first = sessionAgent(usable, launchSettings.all().defaultAgent)
-    return usable.map((agent) => ({
+    const usable = usableChatAgents(found, state).filter(({ harness }) => writesIssues(harness))
+    return usable.map((agent, index) => ({
       id: agent.id,
       name: agentName(agent, state),
       harness: getCodingTool(agent.harness).label,
-      isDefault: agent === first,
+      isDefault: index === 0,
     }))
   },
   ask: async (agentId, text, signal, onText) => {
@@ -1412,18 +1408,25 @@ function startWithDatabase(database: DatabaseSync): void {
     }),
   })
   chatManager = chats
-  // What an earlier Hoot kept for its coding tools, before agents, goes.
-  launchSettings.dropLegacy()
-  // Each harness a detection finds installed gets the agent of its own
-  // models, which Hoot makes turned off; the user makes every other agent.
-  const makeOwnAgents = (state: ToolsState) => {
+  // The agents have an order of their own since version 26 of the database.
+  const earlierOrder = launchSettings.earlierOrder()
+  if (earlierOrder !== null) {
+    providers.takeEarlierOrder(earlierOrder)
+    launchSettings.dropEarlierOrder()
+  }
+  // Each harness a detection finds installed gets an agent of its name; the
+  // user makes every other agent.
+  const makeAgents = (state: ToolsState) => {
     if (state.detecting) return
-    providers.ensureOwnAgents(
-      CODING_TOOL_IDS.filter((id) => state.tools.some((tool) => tool.id === id && tool.available)),
+    const found = (id: CodingToolId) => state.tools.some((tool) => tool.id === id && tool.available)
+    providers.ensureAgents(
+      CODING_TOOL_IDS.filter(found),
+      // Without the login shell's PATH, one not found may be there all the same.
+      state.error === null ? CODING_TOOL_IDS.filter((id) => !found(id)) : [],
     )
   }
-  tools.on('changed', makeOwnAgents)
-  makeOwnAgents(tools.getState())
+  tools.on('changed', makeAgents)
+  makeAgents(tools.getState())
   // OpenCode's own configuration loses the providers an earlier Hoot wrote
   // into it, once OpenCode is found installed.
   const tidyOpenCode = (state: ToolsState) => {
@@ -1441,10 +1444,6 @@ function startWithDatabase(database: DatabaseSync): void {
   modelsDev.on('changed', writeOpenCodeConfig)
   // So do they take the user's skills, and the chat's server its agents' prompts.
   builtins.on('changed', writeOpenCodeConfig)
-  // A deleted default agent leaves none: the first usable agent stands in.
-  providers.on('removed', (id) => {
-    if (launchSettings.all().defaultAgent === id) launchSettings.setDefaultAgent(null)
-  })
   const folderMaker = new NewProjects({
     gitContext: projectGit,
     home: os.homedir(),
@@ -1589,7 +1588,11 @@ function startWithDatabase(database: DatabaseSync): void {
         typeof report.model === 'string'
       ) {
         const agent = chat.agentId === null ? undefined : providers.agent(chat.agentId)
-        const runs = chat.model ?? agent?.model ?? null
+        const agentModel =
+          agent?.harness === chat.toolId && agent.providerId === chat.providerId
+            ? agent.model
+            : null
+        const runs = chat.model ?? agentModel
         if (runs === null || bareModel(runs) !== report.model) {
           chats.setProvider(chat.id, chat.providerId, report.model)
         }
@@ -1900,10 +1903,7 @@ function startWithDatabase(database: DatabaseSync): void {
       startBlockers(
         tools.getState(),
         issue,
-        issueAgent(
-          usableChatAgents(tools.getState(), providers.getState()),
-          launchSettings.all().defaultAgent,
-        ) !== null,
+        issueAgent(usableChatAgents(tools.getState(), providers.getState())) !== null,
       ),
     startSession: (issueId, prompt) => sessionStarts.request(issueId, prompt),
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),

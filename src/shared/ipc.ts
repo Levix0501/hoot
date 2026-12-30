@@ -343,9 +343,7 @@ export const IpcChannel = {
   uninstallAgent: 'agents:uninstall',
   retryAgentOperation: 'agents:retry',
   getLaunchSettings: 'launch-settings:get',
-  setDefaultAgent: 'launch-settings:set-default-agent',
   setYoloMode: 'launch-settings:set-yolo-mode',
-  setHarnessOrder: 'launch-settings:set-harness-order',
   launchSettingsChanged: 'launch-settings:changed',
   getProviders: 'providers:get',
   providersChanged: 'providers:changed',
@@ -356,6 +354,7 @@ export const IpcChannel = {
   removeProvider: 'providers:remove',
   makeAgent: 'agents:make',
   changeAgent: 'agents:change',
+  orderAgents: 'agents:order',
   deleteAgent: 'agents:delete',
   listSessions: 'session:list',
   getSessionSnapshot: 'session:get-snapshot',
@@ -688,8 +687,8 @@ export interface HootApi {
    */
   detectAgents(): void
   /**
-   * The panel of an agent on its own models opened: reads the models its
-   * harness offers again where it offers none, as for one signed in since.
+   * The form of an agent shows a harness: reads the models it offers on its
+   * own account again where it offers none, as for one signed in since.
    */
   readAgentModels(id: CodingToolId): void
   onAgentsChanged(listener: (state: AgentsState) => void): () => void
@@ -715,14 +714,10 @@ export interface HootApi {
   uninstallAgent(id: CodingToolId, path: string): void
   /** Runs an agent's operation that failed again. */
   retryAgentOperation(id: CodingToolId): void
-  /** The default agent, the YOLO mode switch, and the order of the harnesses. */
+  /** The YOLO mode switch. */
   getLaunchSettings(): Promise<LaunchSettings>
-  /** Makes an agent the default agent, by its id, or none. */
-  setDefaultAgent(id: string | null): void
   /** Turns YOLO mode on or off for the sessions that start from now on. */
   setYoloMode(on: boolean): void
-  /** Sets the order of the harnesses, for the settings and the new session menus. */
-  setHarnessOrder(order: CodingToolId[]): void
   onLaunchSettingsChanged(listener: (settings: LaunchSettings) => void): () => void
   /** The user's providers, the agents, and each installed agent's global. */
   getProviders(): Promise<ProvidersState>
@@ -738,6 +733,8 @@ export interface HootApi {
   makeAgent(agent: NewAgent): Promise<AgentResult>
   /** Changes an agent, for the sessions that start from now on. */
   changeAgent(id: string, change: AgentChange): void
+  /** Puts the agents in the order of `ids`, which every list of them has. */
+  orderAgents(ids: string[]): void
   deleteAgent(id: string): void
   /** The sessions that have started, oldest first. */
   listSessions(): Promise<SessionInfo[]>

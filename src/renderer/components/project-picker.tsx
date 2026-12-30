@@ -5,7 +5,6 @@ import {
   useSensor,
   useSensors,
   type Active,
-  type Modifier,
   type Over,
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -21,6 +20,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
+import { amongLines } from '../lib/among-lines'
 import { dragAccessibility } from '../lib/drag-accessibility'
 import { DragSensor } from '../lib/drag-sensor'
 import { useMessages } from '../lib/messages'
@@ -151,20 +151,6 @@ function SortableProjectLine(props: ProjectLineProps) {
 /** The name of a project's line that is dragged, or passed. */
 const projectName = ({ id }: Active | Over) =>
   useAppStore.getState().projects.find((project) => project.root === String(id))?.name
-
-/** Up and down only, among the lines it is one of and in sight. */
-const amongLines: Modifier = ({
-  transform,
-  draggingNodeRect: line,
-  containerNodeRect: lines,
-  scrollableAncestorRects: [list],
-}) => {
-  if (line === null || lines === null || list === undefined) return { ...transform, x: 0 }
-  const top = Math.max(lines.top, list.top)
-  const bottom = Math.min(lines.bottom, list.bottom)
-  const y = Math.max(top - line.top, Math.min(bottom - line.bottom, transform.y))
-  return { ...transform, x: 0, y }
-}
 
 /**
  * This computer's projects' lines, by their `roots`, each of which drags to

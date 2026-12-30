@@ -6,7 +6,7 @@ import {
   WorkflowCircle05Icon,
 } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { chatAgent, usableChatAgents, type SavedSessionInfo } from '../../shared/chats'
+import { usableChatAgents, type SavedSessionInfo } from '../../shared/chats'
 import { agentTitleText } from '../../shared/agent-models'
 import type { Project } from '../../shared/ipc'
 import { agentName } from '../../shared/providers'
@@ -185,7 +185,6 @@ function useAgentChoices(projectRoot: string): AgentChoice[] {
   const computerId = parseRemotePath(projectRoot)?.computerId ?? null
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
-  const launchSettings = useAppStore((state) => state.launchSettings)
   const titleOf = useAgentTitle()
   const remoteAgents = useRemoteStore((state) =>
     computerId === null
@@ -207,8 +206,7 @@ function useAgentChoices(projectRoot: string): AgentChoice[] {
       }))
     }
     if (providers === null) return []
-    const marked = chatAgent(tools, providers, launchSettings)
-    return usableChatAgents(tools, providers, launchSettings).map((agent) => {
+    return usableChatAgents(tools, providers).map((agent, index) => {
       const title = titleOf(agent)
       return {
         id: agent.id,
@@ -216,13 +214,13 @@ function useAgentChoices(projectRoot: string): AgentChoice[] {
         model: title.model,
         effort: title.effort,
         harness: agent.harness,
-        isDefault: marked?.id === agent.id,
+        isDefault: index === 0,
         icon: (className: string) => (
           <AgentIcon toolId={agent.harness} providerId={agent.providerId} className={className} />
         ),
       }
     })
-  }, [computerId, remoteAgents, tools, providers, launchSettings, titleOf])
+  }, [computerId, remoteAgents, tools, providers, titleOf])
 }
 
 /** The agent the dialog picks at first: the Default one, else the first. */
@@ -779,7 +777,7 @@ function NewWorktreeForm({
         >
           <Icon icon={SlidersHorizontalIcon} className="size-3.5" />
           <span className="min-w-0 truncate">
-            {advancedOpen || summary === null ? t.worktrees.new.advanced : summary}
+            {advancedOpen || summary === null ? t.common.advanced : summary}
           </span>
         </Button>
       </div>

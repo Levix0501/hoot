@@ -450,7 +450,8 @@ export function ProviderFields({
   preset: ProviderPreset | null
   draft: FormDraft
   onChange: (draft: FormDraft) => void
-  onSubmit: () => void
+  /** What Enter does in the last field, where the fields are in no form. */
+  onSubmit?: () => void
   autoFocus?: boolean
 }) {
   const t = useMessages()
@@ -501,7 +502,7 @@ export function ProviderFields({
             className="font-mono text-xs md:text-xs"
             autoFocus={autoFocus}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) onSubmit()
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) onSubmit?.()
             }}
             data-testid="provider-project"
           />

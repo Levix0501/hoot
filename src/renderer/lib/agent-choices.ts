@@ -22,10 +22,9 @@ export type AgentChoices = readonly AgentChoice[] | null
 export function useAgentChoices(): AgentChoices {
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
-  const launchSettings = useAppStore((state) => state.launchSettings)
   const titleOf = useAgentTitle()
   if (agentsChecking(tools, providers) || providers === null) return null
-  return usableChatAgents(tools, providers, launchSettings).map((agent) => {
+  return usableChatAgents(tools, providers).map((agent) => {
     const provider = findProvider(providers.providers, agent.providerId)
     return {
       id: agent.id,
@@ -47,9 +46,7 @@ export function usePickedAgent(
   find: typeof chatAgent = chatAgent,
 ): AgentChoice | null | undefined {
   const agents = useAgentChoices()
-  const id = useAppStore(
-    ({ tools, providers, launchSettings }) => find(tools, providers, launchSettings, picked)?.id,
-  )
+  const id = useAppStore(({ tools, providers }) => find(tools, providers, picked)?.id)
   return agents === null ? undefined : (agents.find((agent) => agent.id === id) ?? null)
 }
 

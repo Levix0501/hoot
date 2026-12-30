@@ -1,9 +1,11 @@
 import type { AgentState } from '../../shared/agents'
 import { effortsOf, impliedModel, modelChoices, type AgentDraft } from '../../shared/agent-models'
 import {
+  canRun,
   CLAUDE_ROLES,
   leavesRolesToClaude,
   modelMapOn,
+  OWN_PROVIDER_IDS,
   type Agent,
   type AgentChange,
   type ClaudeRole,
@@ -176,9 +178,48 @@ export function draftWithModel(
   return { ...draft, model, effort, modelMap }
 }
 
+/**
+ * An agent on a harness, moved there from another one or new (`from` `null`):
+ * on the provider it was on where the harness can run it, with the model and
+ * the effort level it had there where they are offered; else on the harness's
+ * own account, or while the harness is signed in to none, on the first of the
+ * user's providers it can run. Its arguments and its roles' models, which
+ * another harness does not take, stay behind.
+ */
+export function draftOnHarness(
+  harness: CodingToolId,
+  from: AgentDraft | null,
+  providers: readonly Provider[],
+  state: AgentState | undefined,
+  catalogs: ModelCatalogs,
+): AgentDraft {
+  const blank: AgentDraft = {
+    harness,
+    providerId: OWN_PROVIDER_IDS[harness],
+    name: from?.name ?? null,
+    enabled: from?.enabled ?? true,
+    model: null,
+    effort: null,
+    extraArgs: [],
+    modelMap: {},
+  }
+  const runs = providers.filter((provider) => canRun(provider, harness))
+  const kept = runs.find((provider) => provider.id === from?.providerId)
+  if (from === null || kept === undefined) {
+    const first = state?.launchOptions?.signedOut === true ? runs[0] : undefined
+    return first === undefined ? blank : { ...blank, providerId: first.id }
+  }
+  const moved = { ...blank, model: from.model }
+  const { model } = draftOnProvider(moved, kept, state, catalogs, undefined)
+  const efforts = effortsOf(harness, model, kept, state, catalogs)
+  const effort = from.effort !== null && efforts.includes(from.effort) ? from.effort : null
+  return { ...blank, providerId: kept.id, model, effort }
+}
+
 /** What changed from one draft of an agent to another, for its saved agent to take. */
 export function draftChange(before: AgentDraft, after: AgentDraft): AgentChange {
   const change: AgentChange = {}
+  if (after.harness !== before.harness) change.harness = after.harness
   if (after.providerId !== before.providerId) change.providerId = after.providerId
   if (after.name !== before.name) change.name = after.name
   if (after.enabled !== before.enabled) change.enabled = after.enabled

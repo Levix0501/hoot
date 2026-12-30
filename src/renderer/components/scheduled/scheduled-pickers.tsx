@@ -88,7 +88,6 @@ function useTaskAgents(computer: RemoteComputer | null): {
 } {
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
-  const launchSettings = useAppStore((state) => state.launchSettings)
   const titleOf = useAgentTitle()
   return useMemo(() => {
     if (computer !== null) {
@@ -100,8 +99,8 @@ function useTaskAgents(computer: RemoteComputer | null): {
         },
       }
     }
-    const usable = usableChatAgents(tools, providers, launchSettings)
-    const standard = chatAgent(tools, providers, launchSettings)
+    const usable = usableChatAgents(tools, providers)
+    const standard = chatAgent(tools, providers)
     const shown = (agent: Agent): TaskAgent => ({
       id: agent.id,
       name: providers === null ? '' : agentName(agent, providers),
@@ -117,7 +116,7 @@ function useTaskAgents(computer: RemoteComputer | null): {
         return { ...resolved, agent: resolved.agent && shown(resolved.agent) }
       },
     }
-  }, [computer, tools, providers, launchSettings, titleOf])
+  }, [computer, tools, providers, titleOf])
 }
 
 /** The icon and the title of the agent a task runs with, and with `marked`, that it is the default one. */

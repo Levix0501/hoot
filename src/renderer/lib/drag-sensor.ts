@@ -1,4 +1,9 @@
-import { PointerSensor, type PointerSensorProps } from '@dnd-kit/core'
+import {
+  KeyboardSensor,
+  PointerSensor,
+  type KeyboardSensorProps,
+  type PointerSensorProps,
+} from '@dnd-kit/core'
 
 /**
  * dnd-kit's pointer sensor, with Escape cancelling a drag wherever the
@@ -47,5 +52,40 @@ export class DragSensor extends PointerSensor {
       onEnd: () => end(props.onEnd),
       onCancel: () => end(props.onCancel),
     })
+  }
+}
+
+/**
+ * dnd-kit's keyboard sensor, which gets the keys before anything else does
+ * while something is dragged. dnd-kit's own listens for them on the document,
+ * which the arrow keys do not reach from a dialog, and where Escape closes it.
+ */
+export class KeySensor extends KeyboardSensor {
+  constructor(props: KeyboardSensorProps) {
+    const handle = document.activeElement
+    super({
+      ...props,
+      onEnd: () => {
+        stop()
+        props.onEnd()
+      },
+      onCancel: () => {
+        stop()
+        props.onCancel()
+      },
+    })
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (document.activeElement === handle) {
+        event.stopPropagation()
+        this['handleKeyDown'](event)
+      } else {
+        // The keys are for what has the focus now, such as a terminal once the dialog is closed.
+        this['detach']()
+        stop()
+        props.onCancel()
+      }
+    }
+    const stop = () => window.removeEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
   }
 }

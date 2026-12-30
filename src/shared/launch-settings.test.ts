@@ -1,20 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import {
-  defaultAgentLaunchSettings,
-  defaultLaunchSettings,
-  withDefaultAgent,
-  withHarnessOrder,
-  withYoloMode,
-} from './launch-settings'
-import { CODING_TOOL_IDS } from './tools'
+import { defaultAgentLaunchSettings, defaultLaunchSettings, withYoloMode } from './launch-settings'
 
 describe('launch settings', () => {
-  it('start with no default agent, YOLO mode on, and the default harness order', () => {
-    expect(defaultLaunchSettings()).toEqual({
-      defaultAgent: null,
-      yoloMode: true,
-      harnessOrder: [...CODING_TOOL_IDS],
-    })
+  it('start with YOLO mode on, and an agent with nothing set', () => {
+    expect(defaultLaunchSettings()).toEqual({ yoloMode: true })
     expect(defaultAgentLaunchSettings()).toEqual({
       enabled: true,
       model: null,
@@ -23,17 +12,8 @@ describe('launch settings', () => {
     })
   })
 
-  it('changes only what a change gives', () => {
-    const settings = defaultLaunchSettings()
-    expect(withYoloMode(settings, false)?.yoloMode).toBe(false)
+  it('turns YOLO mode on and off, once the settings are known', () => {
+    expect(withYoloMode(defaultLaunchSettings(), false)).toEqual({ yoloMode: false })
     expect(withYoloMode(null, false)).toBeNull()
-    expect(withDefaultAgent(settings, 'agent-1')).toEqual({ ...settings, defaultAgent: 'agent-1' })
-    expect(withDefaultAgent(settings, null)).toEqual(settings)
-    expect(withDefaultAgent(null, 'agent-1')).toBeNull()
-    expect(withHarnessOrder(settings, ['codex', 'claude'])).toEqual({
-      ...settings,
-      harnessOrder: ['codex', 'claude', 'opencode', 'antigravity', 'pi', 'deepseek'],
-    })
-    expect(withHarnessOrder(null, ['codex'])).toBeNull()
   })
 })

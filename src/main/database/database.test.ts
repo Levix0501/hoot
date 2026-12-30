@@ -310,6 +310,9 @@ const REPORT_COLUMNS = {
 /** The column the upgrade to the archive adds to a chat, as it is for one not archived. */
 const ARCHIVE_COLUMNS = { archived_at: null }
 
+/** What version 26 adds to the first agent. */
+const ORDER_COLUMNS = { list_position: 0 }
+
 describe('the upgrade to labels', () => {
   it('drops the records of the workflows and keeps everything else, no issue with a label', () => {
     let db = openDatabase(file, MIGRATIONS.slice(0, 4))
@@ -483,7 +486,9 @@ describe('the upgrade to labels', () => {
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
     expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
-    expect(db.prepare('SELECT * FROM agents').all()).toEqual(agents)
+    expect(db.prepare('SELECT * FROM agents').all()).toEqual(
+      agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
+    )
     db.exec(`
       INSERT INTO chats (id, tool_id, folder, created_at, opened_at)
         VALUES ('agy', 'antigravity', '/home/.hoot/chats/antigravity-1', 8, 8);
@@ -532,7 +537,9 @@ describe('the upgrade to labels', () => {
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
     expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
-    expect(db.prepare('SELECT * FROM agents').all()).toEqual(agents)
+    expect(db.prepare('SELECT * FROM agents').all()).toEqual(
+      agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
+    )
     db.exec(`
       INSERT INTO chats (id, tool_id, folder, created_at, opened_at)
         VALUES ('pi', 'pi', '/home/.hoot/chats/pi-1', 8, 8);
@@ -581,7 +588,9 @@ describe('the upgrade to labels', () => {
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
     expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
-    expect(db.prepare('SELECT * FROM agents').all()).toEqual(agents)
+    expect(db.prepare('SELECT * FROM agents').all()).toEqual(
+      agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
+    )
     db.exec(`
       INSERT INTO chats (id, tool_id, folder, created_at, opened_at)
         VALUES ('deepseek', 'deepseek', '/home/.hoot/chats/deepseek-1', 8, 8);
@@ -883,6 +892,42 @@ describe('the upgrade to scheduled tasks', () => {
     db.exec('DELETE FROM scheduled_tasks WHERE id = 1')
     expect(db.prepare('SELECT * FROM scheduled_runs').all()).toEqual([])
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    db.close()
+  })
+})
+
+describe('the upgrade to the order of agents', () => {
+  it('keeps the agents as they were, in the order the menus listed them', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 25))
+    const insert = db.prepare(
+      `INSERT INTO agents (id, harness, provider_id, name, enabled, model, effort, extra_args,
+       created_at, model_map) VALUES (?, ?, 'p', ?, ?, 'm', 'high', '["--verbose"]', ?, '{}')`,
+    )
+    insert.run('pi', 'pi', null, 0, 1)
+    insert.run('late', 'claude', 'Late', 1, 5)
+    insert.run('early', 'claude', null, 1, 2)
+    insert.run('codex', 'codex', null, 1, 1)
+    // Made at once, as those of the installed harnesses were.
+    insert.run('early-too', 'claude', null, 0, 2)
+    insert.run('deepseek', 'deepseek', null, 1, 0)
+    const agents = db.prepare('SELECT * FROM agents ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    const order = db.prepare('SELECT id FROM agents ORDER BY list_position').all()
+    expect(order.map(({ id }) => id)).toEqual([
+      'early',
+      'early-too',
+      'late',
+      'codex',
+      'pi',
+      'deepseek',
+    ])
+    expect(db.prepare('SELECT * FROM agents ORDER BY id').all()).toEqual(
+      agents.map((row) => ({ ...row, list_position: expect.any(Number) })),
+    )
+    // Each harness found installed is one Hoot has not seen yet.
+    expect(db.prepare('SELECT * FROM seen_harnesses').all()).toEqual([])
     db.close()
   })
 })

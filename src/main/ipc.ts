@@ -612,6 +612,7 @@ const newAgent = z.strictObject({
   modelMap: modelMap.optional(),
 })
 const agentChange = z.strictObject({
+  harness: toolId.optional(),
   providerId: z.string().min(1).max(100).optional(),
   name: z.string().max(1_000).nullable().optional(),
   enabled: z.boolean().optional(),
@@ -1037,17 +1038,9 @@ export function registerIpc(deps: IpcDependencies): void {
   })
 
   handle(IpcChannel.getLaunchSettings, () => deps.launchSettings.all())
-  on(IpcChannel.setDefaultAgent, (id) => {
-    const parsed = agentId.nullable().safeParse(id)
-    if (parsed.success) deps.launchSettings.setDefaultAgent(parsed.data)
-  })
   on(IpcChannel.setYoloMode, (value) => {
     const parsed = z.boolean().safeParse(value)
     if (parsed.success) deps.launchSettings.setYoloMode(parsed.data)
-  })
-  on(IpcChannel.setHarnessOrder, (order) => {
-    const parsed = z.array(toolId).safeParse(order)
-    if (parsed.success) deps.launchSettings.setHarnessOrder(parsed.data)
   })
   deps.launchSettings.on('changed', (settings) => send(IpcChannel.launchSettingsChanged, settings))
 
@@ -1079,6 +1072,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.tuple([agentId, agentChange]).safeParse(args)
     if (parsed.success) deps.providers.updateAgent(...parsed.data)
   })
+  on(IpcChannel.orderAgents, (value) => {
+    const parsed = z.array(agentId).safeParse(value)
+    if (parsed.success) deps.providers.orderAgents(parsed.data)
+  })
   on(IpcChannel.deleteAgent, (value) => {
     const parsed = agentId.safeParse(value)
     if (parsed.success) deps.providers.removeAgent(parsed.data)
@@ -1098,19 +1095,23 @@ export function registerIpc(deps: IpcDependencies): void {
   }
 
   /**
-   * What the agent of a saved session starts with: the provider it runs on,
-   * which it keeps, or with that gone, its agent's own
-   * configuration; its model, else its agent's; and its agent's effort
-   * level and extra arguments, while that agent is there.
+   * What the agent of a saved session of a harness starts with: the provider
+   * it runs on, which it keeps, or with that gone, the harness's own
+   * configuration; its model, else its agent's; and its agent's effort level
+   * and extra arguments, while that agent is there and runs that harness.
    */
   const preparedAgent = (
+    harness: CodingToolId,
     prepared: Pick<PreparedChatSession, 'agentId' | 'model' | 'providerId'>,
   ): AgentLaunch => {
-    const agent = prepared.agentId === null ? undefined : deps.providers.agent(prepared.agentId)
+    const made = prepared.agentId === null ? undefined : deps.providers.agent(prepared.agentId)
+    const agent = made?.harness === harness ? made : undefined
+    // On another provider since, its model is none of the session's.
+    const ownModel = agent?.providerId === prepared.providerId ? agent.model : undefined
     const provider =
       prepared.providerId === null ? null : (deps.providers.provider(prepared.providerId) ?? null)
     const catalogs = deps.models.catalogs()
-    const model = prepared.model ?? agent?.model ?? null
+    const model = prepared.model ?? ownModel ?? null
     return {
       settings: {
         enabled: true,
@@ -1127,7 +1128,7 @@ export function registerIpc(deps: IpcDependencies): void {
       // By its agent's model, which a pick with `/model` leaves as it is.
       leavesRoles:
         provider !== null &&
-        leavesRolesToClaude(provider, agent === undefined ? model : agent.model, catalogs),
+        leavesRolesToClaude(provider, ownModel === undefined ? model : ownModel, catalogs),
     }
   }
 
@@ -1138,7 +1139,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const { toolId: harness, savedSessionId, providerId } = session
     if (!writesIssues(harness)) return null
     const saved = savedSessionId === null ? undefined : deps.chats.get(savedSessionId)
-    const launch = preparedAgent(saved ?? { agentId: null, model: null, providerId })
+    const launch = preparedAgent(harness, saved ?? { agentId: null, model: null, providerId })
     const { model, effort } = launch.settings
     return {
       run: {
@@ -1575,7 +1576,7 @@ export function registerIpc(deps: IpcDependencies): void {
           request,
           null,
           prepared.launch,
-          preparedAgent(prepared),
+          preparedAgent(saved.toolId, prepared),
         )
         // Opening it again does not move its row: saved sessions stay in the
         // order they were made.
@@ -2998,12 +2999,7 @@ export function registerIpc(deps: IpcDependencies): void {
         return { outcome: 'skipped', sessionId: null, message: null }
       }
     }
-    const picked = chatAgent(
-      deps.tools.getState(),
-      deps.providers.getState(),
-      deps.launchSettings.all(),
-      task.agentId,
-    )
+    const picked = chatAgent(deps.tools.getState(), deps.providers.getState(), task.agentId)
     if (picked === null) return failedRun(messages().common.setUpAgentFirst)
     const agent = chatAgentOf(picked.id)
     if (agent === null || (task.agentId !== null && picked.id !== task.agentId)) {
@@ -3290,11 +3286,9 @@ export function registerIpc(deps: IpcDependencies): void {
     const tools = deps.tools.getState()
     const providers = deps.providers.getState()
     if (agentsChecking(tools, providers)) return null
-    const launchSettings = deps.launchSettings.all()
-    const marked = chatAgent(tools, providers, launchSettings)
     const catalogs = deps.models.catalogs()
     const states = new Map(deps.agents.getState().agents.map((state) => [state.id, state]))
-    return usableChatAgents(tools, providers, launchSettings).map((agent) => {
+    return usableChatAgents(tools, providers).map((agent, index) => {
       const provider = findProvider(providers.providers, agent.providerId)
       const title = agentTitleParts(agent, provider, states.get(agent.harness), catalogs)
       return {
@@ -3305,7 +3299,7 @@ export function registerIpc(deps: IpcDependencies): void {
         effort: title.effort,
         // As the menus badge the harness's icon.
         mark: provider === undefined || provider.own !== null ? null : providerMark(provider),
-        isDefault: marked?.id === agent.id,
+        isDefault: index === 0,
       }
     })
   }

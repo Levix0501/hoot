@@ -216,7 +216,7 @@ export interface AgentState {
   launchOptions: AgentLaunchOptions | null
   /**
    * Whether its launch options are being read: by a detection, or again as
-   * the panel of an agent on its own models opens while they offer none.
+   * the form of an agent shows it while they offer no model.
    */
   readingLaunchOptions: boolean
 }

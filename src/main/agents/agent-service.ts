@@ -578,7 +578,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
 
   /**
    * Reads an installed agent's launch options again where they offer no
-   * model, as the panel of an agent on its own models opens: one signed in
+   * model, as the form of an agent shows its harness: one signed in
    * since they were read, as Antigravity CLI must be to list any, or that
    * can reach its server since, offers its models then. It reads from what
    * the last detection found, and not while they are being read already.

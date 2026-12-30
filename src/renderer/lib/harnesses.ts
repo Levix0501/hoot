@@ -1,7 +1,7 @@
 import type { AgentState } from '../../shared/agents'
 import type { ToolsState } from '../../shared/ipc'
 import { toolStatus } from '../../shared/tool-status'
-import { getCodingTool, normalizeHarnessOrder, type CodingToolId } from '../../shared/tools'
+import { CODING_TOOL_IDS, getCodingTool, type CodingToolId } from '../../shared/tools'
 import { useAppStore } from '../store/app-store'
 
 /** A harness before Hoot has looked for it. */
@@ -35,12 +35,11 @@ export function harnessInstalled(harness: AgentState, tools: ToolsState): boolea
   return toolStatus(tools, getCodingTool(harness.id)) !== 'not-installed'
 }
 
-/** The harnesses in the user's order, those installed apart from the others. */
+/** The harnesses, those installed apart from the others. */
 export function useHarnesses(): { installed: AgentState[]; notInstalled: AgentState[] } {
   const agents = useAppStore((state) => state.agents)
   const tools = useAppStore((state) => state.tools)
-  const order = useAppStore((state) => state.launchSettings?.harnessOrder)
-  const harnesses = normalizeHarnessOrder(order).map(
+  const harnesses = CODING_TOOL_IDS.map(
     (id) => agents?.agents.find((agent) => agent.id === id) ?? unknownHarness(id),
   )
   return {

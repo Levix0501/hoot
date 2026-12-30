@@ -239,13 +239,10 @@ const scheduledTasks = {
 const scheduler = { start: vi.fn<(run: (task: ScheduledTask) => Promise<void>) => void>() }
 const keepAwake = { on: true, turn: vi.fn<(on: boolean) => void>() }
 
-const launchSettingsState = { defaultAgent: 'claude', yoloMode: true, agents: {} }
+const launchSettingsState = { yoloMode: true }
 const launchSettings = Object.assign(new EventEmitter(), {
   all: vi.fn<() => unknown>(() => launchSettingsState),
-  setDefaultAgent: vi.fn<(id: string) => void>(),
   setYoloMode: vi.fn<(on: boolean) => void>(),
-  setHarnessOrder: vi.fn<(order: string[]) => void>(),
-  change: vi.fn<(id: string, change: unknown) => void>(),
 })
 
 const sessionStarts = { answer: vi.fn<(requestId: string, answer: unknown) => void>() }
@@ -792,6 +789,7 @@ const providers = Object.assign(emitter(), {
   removeProvider: vi.fn<(id: string) => unknown>(() => ({ ok: true })),
   addAgent: vi.fn<(input: unknown) => unknown>(() => ({ ok: true })),
   updateAgent: vi.fn<(id: string, change: unknown) => void>(),
+  orderAgents: vi.fn<(ids: string[]) => void>(),
   removeAgent: vi.fn<(id: string) => void>(),
 })
 /** What a chat or saved session of Claude Code's own agent is made with. */
@@ -1958,6 +1956,35 @@ describe('the messages of saved sessions', () => {
     }
   })
 
+  it('takes what its agent starts with as far as that fits the harness and the provider it keeps', async () => {
+    const agent = { ...ownAgent('claude'), model: 'opus', effort: 'max' }
+    /** What the session starts with once its agent has changed. */
+    const startedAs = async (change: Partial<Agent>) => {
+      providers.agent.mockImplementation(() => ({ ...agent, ...change }))
+      await startLocal()
+      return (sessionManager.start.mock.lastCall as unknown[] | undefined)?.[3]
+    }
+    const provider = ownProvider('claude')
+    try {
+      expect(await startedAs({})).toMatchObject({
+        settings: { model: 'opus', effort: 'max', extraArgs: ['--verbose'] },
+        provider,
+      })
+      expect(await startedAs({ providerId: 'p-kimi', model: 'kimi-k3' })).toMatchObject({
+        settings: { model: null, effort: 'max', extraArgs: ['--verbose'] },
+        provider,
+      })
+      expect(
+        await startedAs({ harness: 'codex', providerId: OWN_PROVIDER_IDS.codex, model: 'gpt-5' }),
+      ).toMatchObject({
+        settings: { model: null, effort: null, extraArgs: [] },
+        provider,
+      })
+    } finally {
+      providers.agent.mockImplementation((id) => madeAgents.find((a) => a.id === id))
+    }
+  })
+
   it('gives the saved sessions, makes one in a worktree, and passes on every change of them', async () => {
     expect(await invoke(IpcChannel.listSavedSessions)).toEqual([saved, local])
     expect(
@@ -2939,17 +2966,9 @@ describe('the messages of the Harnesses page', () => {
     expect(await electron.handlers.get(IpcChannel.getLaunchSettings)?.(trusted)).toBe(
       launchSettingsState,
     )
-    send(IpcChannel.setDefaultAgent, 'agent-1')
-    send(IpcChannel.setDefaultAgent, 4)
-    send(IpcChannel.setDefaultAgent, null)
-    expect(launchSettings.setDefaultAgent.mock.calls).toEqual([['agent-1'], [null]])
     send(IpcChannel.setYoloMode, false)
     send(IpcChannel.setYoloMode, 'yes')
     expect(launchSettings.setYoloMode.mock.calls).toEqual([[false]])
-    send(IpcChannel.setHarnessOrder, ['codex', 'claude'])
-    send(IpcChannel.setHarnessOrder, ['codex', 'shell'])
-    send(IpcChannel.setHarnessOrder, 'codex')
-    expect(launchSettings.setHarnessOrder.mock.calls).toEqual([[['codex', 'claude']]])
 
     launchSettings.emit('changed', launchSettingsState)
     expect(webContents.send).toHaveBeenCalledWith(
@@ -3020,10 +3039,17 @@ describe('the messages of the Harnesses page', () => {
     send(IpcChannel.changeAgent, 'agent-1', { extraArgs: [3] })
     send(IpcChannel.changeAgent, 'agent-1', { modelMap: { opus: 'kimi-k3.1-pro' } })
     send(IpcChannel.changeAgent, 'agent-1', { modelMap: { opus: 3 } })
+    send(IpcChannel.changeAgent, 'agent-1', { harness: 'pi', providerId: 'p-kimi' })
+    send(IpcChannel.changeAgent, 'agent-1', { harness: 'shell' })
     expect(providers.updateAgent.mock.calls).toEqual([
       ['agent-1', { enabled: false, extraArgs: ['--verbose'] }],
       ['agent-1', { modelMap: { opus: 'kimi-k3.1-pro' } }],
+      ['agent-1', { harness: 'pi', providerId: 'p-kimi' }],
     ])
+    send(IpcChannel.orderAgents, ['agent-2', 'agent-1'])
+    send(IpcChannel.orderAgents, ['agent-2', 1])
+    send(IpcChannel.orderAgents, 'agent-2')
+    expect(providers.orderAgents.mock.calls).toEqual([[['agent-2', 'agent-1']]])
     send(IpcChannel.deleteAgent, 'agent-1')
     expect(providers.removeAgent).toHaveBeenCalledWith('agent-1')
 

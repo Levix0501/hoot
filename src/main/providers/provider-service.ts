@@ -2,12 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { messages } from '../../shared/i18n/messages'
 import {
-  canDeleteAgent,
   canRun,
   cleanModelMap,
   findProvider,
   OWN_PROVIDER_IDS,
-  ownHarnessOf,
   withAgentChange,
   type Agent,
   type AgentChange,
@@ -19,7 +17,7 @@ import {
   type ProvidersState,
   type WireFormat,
 } from '../../shared/providers'
-import type { CodingToolId } from '../../shared/tools'
+import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
 import type { ProviderStore } from './provider-store'
 
 export interface ProviderServiceOptions {
@@ -27,6 +25,14 @@ export interface ProviderServiceOptions {
   /** The time to record, in milliseconds since the Unix epoch. */
   now?(): number
   newId?(): string
+}
+
+/** What an earlier Hoot had in place of an order of the agents. */
+export interface EarlierAgentOrder {
+  /** The agent new sessions started with, by its id; `null` for none picked. */
+  defaultAgent: string | null
+  /** Every harness once. */
+  harnessOrder: readonly CodingToolId[]
 }
 
 /** What a change to the providers or agents came to: what it made, or why it made nothing. */
@@ -55,16 +61,12 @@ function cleanCloud(cloud: ProviderCloud | null): ProviderCloud | null {
 }
 
 /**
- * The user's providers and the agents made of them, which the user makes by
- * hand, and for each installed harness the one agent of its own models,
- * which Hoot makes and keeps: Hoot reads no agent's own configuration for
- * them and writes none, each session being given its provider by itself.
+ * The user's providers and agents, which the user makes by hand, but for the
+ * first agent of each harness, which Hoot makes as it finds the harness
+ * installed. Hoot reads no agent's own configuration for them and writes none,
+ * each session being given its provider by itself.
  */
-export class ProviderService extends EventEmitter<{
-  changed: [ProvidersState]
-  /** An agent was deleted. */
-  removed: [agentId: string]
-}> {
+export class ProviderService extends EventEmitter<{ changed: [ProvidersState] }> {
   private readonly store: ProviderStore
   private readonly now: () => number
   private readonly newId: () => string
@@ -139,7 +141,7 @@ export class ProviderService extends EventEmitter<{
     return { ok: true }
   }
 
-  /** Makes an agent on a provider of the user's; Hoot makes those of the harnesses' own models. */
+  /** Makes an agent, after all the others. */
   addAgent(input: NewAgent): ProviderResult<{ agent: Agent }> {
     const t = messages()
     const provider = this.provider(input.providerId)
@@ -147,65 +149,90 @@ export class ProviderService extends EventEmitter<{
     if (!canRun(provider, input.harness)) {
       return { ok: false, message: t.settings.providers.cannotRunAgent }
     }
-    if (provider.own !== null) {
-      return { ok: false, message: t.settings.providers.onlyHoot(provider.name) }
-    }
-    const agent = this.insertAgent(input, true)
+    const agent = this.insertAgent(input)
     this.emitChanged()
     return { ok: true, agent: { ...agent } }
   }
 
   /**
-   * Changes an agent. One on its harness's own models stays on them, and no
-   * other moves onto them.
+   * Changes an agent, unless its harness could not run its provider then. One
+   * whose provider is gone or cannot run it is still named and turned on or
+   * off.
    */
   updateAgent(id: string, change: AgentChange): void {
     const current = this.agent(id)
     if (current === undefined) return
     const next = withAgentChange(current, change)
-    const provider = this.provider(next.providerId)
-    if (provider === undefined || !canRun(provider, next.harness)) return
-    const moved = next.providerId !== current.providerId
-    if (moved && (ownHarnessOf(current.providerId) !== null || provider.own !== null)) return
+    if (next.harness !== current.harness || next.providerId !== current.providerId) {
+      const provider = this.provider(next.providerId)
+      if (provider === undefined || !canRun(provider, next.harness)) return
+    }
     if (JSON.stringify(next) === JSON.stringify(current)) return
     this.agents = this.agents.map((agent) => (agent.id === id ? next : agent))
     this.store.updateAgent(next)
     this.emitChanged()
   }
 
-  /** Deletes an agent, unless it is the last on its harness's own models (see `canDeleteAgent`). */
-  removeAgent(id: string): void {
-    const agent = this.agent(id)
-    if (agent === undefined || !canDeleteAgent(agent, this.agents)) return
-    this.agents = this.agents.filter((other) => other.id !== id)
-    this.store.deleteAgent(id)
-    this.emit('removed', id)
+  /** Puts the agents in the order of `ids`; one it does not name goes after those it does. */
+  orderAgents(ids: readonly string[]): void {
+    const named = [...new Set(ids)].flatMap((id) => this.agent(id) ?? [])
+    const next = [...named, ...this.agents.filter((agent) => !named.includes(agent))]
+    if (next.every((agent, index) => agent === this.agents[index])) return
+    this.agents = next
+    this.store.orderAgents(next.map((agent) => agent.id))
     this.emitChanged()
   }
 
   /**
-   * Makes the agent of each installed harness's own models that no agent
-   * runs on yet: turned off, under their name (see `agentName`). Kept once
-   * made, as the harness is uninstalled too.
+   * Orders the agents as an earlier Hoot had them, which kept no order of
+   * theirs: the agent new sessions started with first, then the others by the
+   * order of their harnesses, those of a harness as they were made. Without a
+   * default agent, new sessions started with the first by `CODING_TOOL_IDS`.
    */
-  ensureOwnAgents(installed: readonly CodingToolId[]): void {
-    const missing = installed.filter(
-      (harness) => !this.agents.some((agent) => agent.providerId === OWN_PROVIDER_IDS[harness]),
-    )
+  takeEarlierOrder({ defaultAgent, harnessOrder }: EarlierAgentOrder): void {
+    const byAge = this.agents.toSorted((one, other) => one.createdAt - other.createdAt)
+    const grouped = (order: readonly CodingToolId[]) =>
+      order.flatMap((harness) => byAge.filter((agent) => agent.harness === harness))
+    const on = grouped(CODING_TOOL_IDS).filter((agent) => agent.enabled)
+    const first = on.find((agent) => agent.id === defaultAgent) ?? on[0]
+    this.orderAgents([...(first ? [first] : []), ...grouped(harnessOrder)].map(({ id }) => id))
+  }
+
+  removeAgent(id: string): void {
+    if (this.agent(id) === undefined) return
+    this.agents = this.agents.filter((agent) => agent.id !== id)
+    this.store.deleteAgent(id)
+    this.emitChanged()
+  }
+
+  /**
+   * Makes an agent of each harness found installed for the first time, unless
+   * it has one: on its own models, under its name. Deleted, it is not made
+   * again, until the harness is installed anew after it was found gone.
+   */
+  ensureAgents(installed: readonly CodingToolId[], gone: readonly CodingToolId[]): void {
+    const seen = this.store.seenHarnesses()
+    for (const harness of gone) if (seen.has(harness)) this.store.forgetHarness(harness)
+    const missing: CodingToolId[] = []
+    for (const harness of installed) {
+      if (seen.has(harness)) continue
+      this.store.seeHarness(harness)
+      if (!this.agents.some((agent) => agent.harness === harness)) missing.push(harness)
+    }
     if (missing.length === 0) return
     for (const harness of missing) {
-      this.insertAgent({ harness, providerId: OWN_PROVIDER_IDS[harness], model: null }, false)
+      this.insertAgent({ harness, providerId: OWN_PROVIDER_IDS[harness], model: null })
     }
     this.emitChanged()
   }
 
-  private insertAgent(input: NewAgent, enabled: boolean): Agent {
+  private insertAgent(input: NewAgent): Agent {
     const agent: Agent = {
       id: this.newId(),
       harness: input.harness,
       providerId: input.providerId,
       name: input.name?.trim() || null,
-      enabled,
+      enabled: true,
       model: input.model?.trim() || null,
       effort: input.effort?.trim() || null,
       extraArgs: input.extraArgs ?? [],

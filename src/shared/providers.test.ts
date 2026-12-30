@@ -4,7 +4,6 @@ import {
   addedModels,
   agentModels,
   agentName,
-  canDeleteAgent,
   canRun,
   deepSeekModelOf,
   deepSeekOwnModel,
@@ -21,6 +20,7 @@ import {
   firstClaudeModel,
   firstCodexModel,
   isCustomProvider,
+  issueAgent,
   leavesRolesToClaude,
   makerCatalog,
   maskKey,
@@ -160,69 +160,69 @@ describe('providers', () => {
     expect(providerMark({ presetId: null, own: null })).toBe('custom')
   })
 
-  it('names an agent after its provider, its harness’s own models included, or as the user named it', () => {
-    const own = agent('own', { providerId: OWN_PROVIDER_IDS.claude })
-    const pro = agent('pro', { model: 'deepseek-pro' })
-    const two = { providers: [deepseek], agents: [own, pro] }
-    expect(agentName(own, two)).toBe('Claude subscription')
-    expect(
-      agentName(agent('gpt', { harness: 'codex', providerId: OWN_PROVIDER_IDS.codex }), two),
-    ).toBe('ChatGPT subscription')
-    expect(
-      agentName(agent('oc', { harness: 'opencode', providerId: OWN_PROVIDER_IDS.opencode }), two),
-    ).toBe('OpenCode free models')
+  it('names an agent as the user did, else after its harness', () => {
+    const state = { providers: [deepseek], agents: [] }
+    expect(agentName(agent('a', { name: '  Fast  ' }), state)).toBe('Fast')
+    expect(agentName(agent('a', { name: '  ' }), state)).toBe('Claude Code')
     expect(
       agentName(
-        agent('agy', { harness: 'antigravity', providerId: OWN_PROVIDER_IDS.antigravity }),
-        two,
+        agent('a', { harness: 'antigravity', providerId: OWN_PROVIDER_IDS.antigravity }),
+        state,
       ),
-    ).toBe('Google AI')
-    expect(agentName(agent('gone', { providerId: 'p-gone' }), two)).toBe('Claude Code')
-    expect(agentName(pro, two)).toBe('DeepSeek')
-    const flash = agent('flash')
-    const both = { providers: [deepseek], agents: [own, pro, flash] }
-    expect(agentName(pro, both)).toBe('DeepSeek · deepseek-pro')
-    // One made without a model runs its provider's first.
-    expect(agentName(flash, both)).toBe('DeepSeek · deepseek-flash[1m]')
-    expect(agentName({ ...flash, name: '  Fast  ' }, both)).toBe('Fast')
-    // Another harness's agent on the same provider is no sibling.
-    const opencode = agent('oc', { harness: 'opencode' })
-    expect(agentName(pro, { providers: [deepseek], agents: [own, pro, opencode] })).toBe('DeepSeek')
+    ).toBe('Antigravity CLI')
   })
 
-  it('offers the agents turned on, of installed harnesses, on providers they can run, by harness', () => {
+  it('tells the later agents of a harness from its first by what they run on', () => {
+    const own = agent('own', { providerId: OWN_PROVIDER_IDS.claude, createdAt: 1 })
+    const pro = agent('pro', { model: 'deepseek-pro', createdAt: 2 })
+    const opencode = agent('oc', { harness: 'opencode', createdAt: 3 })
+    // Wherever the user puts them.
+    const state = { providers: [deepseek], agents: [opencode, pro, own] }
+    expect(agentName(own, state)).toBe('Claude Code')
+    expect(agentName(pro, state)).toBe('Claude Code · DeepSeek')
+    expect(agentName(opencode, state)).toBe('OpenCode')
+    // One with a name of its own leaves the harness's to the next.
+    const named = { ...state, agents: [pro, { ...own, name: 'Mine' }] }
+    expect(agentName(pro, named)).toBe('Claude Code')
+    // One about to be made comes after all others.
+    const made = agent('', { providerId: OWN_PROVIDER_IDS.claude, createdAt: Infinity })
+    expect(agentName(made, state)).toBe('Claude Code · Claude subscription')
+    expect(agentName(made, { providers: [], agents: [] })).toBe('Claude Code')
+    // Of two made at once, the names go by their ids.
+    const twin = agent('twin', { createdAt: 1 })
+    expect(agentName(own, { ...state, agents: [twin, own] })).toBe('Claude Code')
+    expect(agentName(twin, { ...state, agents: [twin, own] })).toBe('Claude Code · DeepSeek')
+    expect(agentName({ ...pro, providerId: 'p-gone' }, state)).toBe('Claude Code')
+  })
+
+  it('offers the agents turned on, of installed harnesses, on providers they can run, in the user’s order', () => {
     const agents = [
-      agent('codex', { harness: 'codex', providerId: OWN_PROVIDER_IDS.codex, createdAt: 1 }),
-      agent('kimi', { providerId: 'p-kimi', createdAt: 2 }),
-      agent('off', { enabled: false, createdAt: 3 }),
-      agent('gone', { providerId: 'p-gone', createdAt: 4 }),
-      agent('own', { providerId: OWN_PROVIDER_IDS.claude, createdAt: 5 }),
-      agent('oc', { harness: 'opencode', providerId: OWN_PROVIDER_IDS.opencode, createdAt: 6 }),
+      agent('codex', { harness: 'codex', providerId: OWN_PROVIDER_IDS.codex }),
+      agent('kimi', { providerId: 'p-kimi' }),
+      agent('off', { enabled: false }),
+      agent('gone', { providerId: 'p-gone' }),
+      agent('oc', { harness: 'opencode', providerId: OWN_PROVIDER_IDS.opencode }),
+      agent('own', { providerId: OWN_PROVIDER_IDS.claude }),
     ]
-    const usable = usableAgents({ providers: [deepseek, kimi], agents }, (h) => h !== 'opencode')
-    expect(usable.map((entry) => entry.id)).toEqual(['kimi', 'own', 'codex'])
-    expect(
-      usableAgents({ providers: [deepseek, kimi], agents }, () => true, [
-        'opencode',
-        'codex',
-        'claude',
-      ]).map((entry) => entry.id),
-    ).toEqual(['oc', 'codex', 'kimi', 'own'])
+    const state = { providers: [deepseek, kimi], agents }
+    const usable = usableAgents(state, (harness) => harness !== 'opencode')
+    expect(usable.map(({ id }) => id)).toEqual(['codex', 'kimi', 'own'])
+    expect(usableAgents(state, () => true).map(({ id }) => id)).toEqual([
+      'codex',
+      'kimi',
+      'oc',
+      'own',
+    ])
+    expect(sessionAgent(usable)?.id).toBe('codex')
     expect(sessionAgent(usable, 'own')?.id).toBe('own')
-    expect(sessionAgent(usable, 'own', 'codex')?.id).toBe('codex')
-    expect(sessionAgent(usable, 'off')?.id).toBe('kimi')
+    expect(sessionAgent(usable, 'off')?.id).toBe('codex')
     expect(sessionAgent([], 'own')).toBeNull()
+    // Work on an issue is Claude Code's.
+    expect(issueAgent(usable)?.id).toBe('kimi')
+    expect(issueAgent(usable.slice(0, 1))).toBeNull()
   })
 
-  it('deletes any agent but the last on its harness’s own models', () => {
-    const own = agent('own', { providerId: OWN_PROVIDER_IDS.claude })
-    const pro = agent('pro')
-    expect(canDeleteAgent(pro, [own, pro])).toBe(true)
-    expect(canDeleteAgent(own, [own, pro])).toBe(false)
-    // Of two made by hand before Hoot made them, either, until one is left.
-    const sonnet = agent('sonnet', { providerId: OWN_PROVIDER_IDS.claude, model: 'sonnet' })
-    expect(canDeleteAgent(own, [own, pro, sonnet])).toBe(true)
-    expect(canDeleteAgent(sonnet, [own, pro, sonnet])).toBe(true)
+  it('knows a harness’s own account by its id', () => {
     expect(ownHarnessOf(OWN_PROVIDER_IDS.antigravity)).toBe('antigravity')
     expect(ownHarnessOf(deepseek.id)).toBeNull()
   })
@@ -278,6 +278,15 @@ describe('Claude Code on a provider of the user’s', () => {
     const changed = withAgentChange(agent('a'), { modelMap: { subagent: ' kimi-k3 ' } })
     expect(changed.modelMap).toEqual({ subagent: 'kimi-k3' })
     expect(withAgentChange(changed, { name: 'Mine' }).modelMap).toEqual({ subagent: 'kimi-k3' })
+  })
+
+  it('changes of an agent what a change tells, its harness among it', () => {
+    const before = agent('a', { name: 'Mine', effort: 'high' })
+    expect(withAgentChange(before, {})).toEqual(before)
+    expect(
+      withAgentChange(before, { harness: 'opencode', providerId: 'p-kimi', effort: null }),
+    ).toEqual({ ...before, harness: 'opencode', providerId: 'p-kimi', effort: null })
+    expect(withAgentChange(before, { name: ' ' }).name).toBeNull()
   })
 
   it('finds what models.dev tells of a model of a provider, by the catalog of its plan', () => {

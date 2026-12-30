@@ -128,9 +128,9 @@ function keep({ namer, assignee, drafts }: KeptDrafts): void {
  * set one up.
  */
 function agentFor(picked: string | null, failure: string, find = chatAgent): Agent | null {
-  const { tools, providers, launchSettings } = useAppStore.getState()
+  const { tools, providers } = useAppStore.getState()
   if (agentsChecking(tools, providers)) return null
-  const agent = find(tools, providers, launchSettings, picked)
+  const agent = find(tools, providers, picked)
   if (agent === null) setUpAgent(failure)
   return agent
 }

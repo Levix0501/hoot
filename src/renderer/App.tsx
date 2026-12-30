@@ -21,6 +21,7 @@ import {
   RenameSavedSessionDialog,
   RenameSessionDialog,
 } from './components/rename-dialogs'
+import { FormDialog } from './components/settings/form-dialog'
 import { SettingsDialog } from './components/settings/settings-view'
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarProvider } from './components/ui/sidebar'
@@ -156,6 +157,7 @@ export function App() {
         <FloatingBackdrop />
       </SidebarProvider>
       <SettingsDialog />
+      <FormDialog />
       <RenameSessionDialog />
       <RenameSavedSessionDialog />
       <RenameFileDialog />

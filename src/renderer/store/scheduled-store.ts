@@ -135,9 +135,9 @@ function runAgent(task: ScheduledTask): string | null {
     sayCouldNotRun(task.name, picked === null ? noAgentOn(computer.name) : agentUnavailable)
     return null
   }
-  const { tools, providers, launchSettings, showAgentSetup } = useAppStore.getState()
+  const { tools, providers, showAgentSetup } = useAppStore.getState()
   if (agentsChecking(tools, providers)) return null
-  const agent = chatAgent(tools, providers, launchSettings, picked)
+  const agent = chatAgent(tools, providers, picked)
   if (agent === null) {
     sayCouldNotRun(task.name, messages().common.setUpAgentFirst)
     showAgentSetup()

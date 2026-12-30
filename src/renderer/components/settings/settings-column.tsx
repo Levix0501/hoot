@@ -12,10 +12,13 @@ import { SettingsNavToggle } from './settings-frame'
  */
 export function SettingsColumn({
   title,
+  action,
   testId,
   children,
 }: {
   title: string
+  /** What the page makes, at the end of its title's line. */
+  action?: ReactNode
   testId: string
   children: ReactNode
 }) {
@@ -26,7 +29,10 @@ export function SettingsColumn({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pl-12 scrollbar-pr-12 fade-y-5 @max-2xl/settings:pl-6 @max-2xl/settings:scrollbar-pr-6">
         <div className="@container/page mx-auto w-full max-w-148 py-5 @max-2xl/settings:pt-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>
+            {action}
+          </div>
           <div className="mt-6 flex flex-col gap-10">{children}</div>
         </div>
       </div>
@@ -68,9 +74,12 @@ export function SettingsSection({
 }
 
 /** Settings that belong together, in a box with a line between each two. */
-export function SettingsCard({ children }: { children: ReactNode }) {
+export function SettingsCard({ testId, children }: { testId?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+    <div
+      className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card"
+      data-testid={testId}
+    >
       {children}
     </div>
   )

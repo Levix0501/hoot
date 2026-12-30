@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelFolder, ReadFileResult } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
+import { OWN_PROVIDER_IDS, type Agent } from '../../shared/providers'
 import { getCodingTool } from '../../shared/tools'
 
 const { api } = vi.hoisted(() => {
@@ -45,6 +46,7 @@ const { api } = vi.hoisted(() => {
       closeSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
       getFontSettings: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
       onFontSettingsChanged: vi.fn<() => void>(),
+      orderAgents: vi.fn<(ids: string[]) => void>(),
     },
   }
 })
@@ -588,5 +590,42 @@ describe('settings dialog', () => {
 
     app().runShortcut({ kind: 'new-tab' })
     expect(layoutIn(app(), projectA.root)).toBeNull()
+  })
+})
+
+/** An agent of Claude Code's own account. */
+const madeAgent = (id: string): Agent => ({
+  id,
+  harness: 'claude',
+  providerId: OWN_PROVIDER_IDS.claude,
+  name: null,
+  enabled: true,
+  model: null,
+  effort: null,
+  extraArgs: [],
+  modelMap: {},
+  createdAt: 1,
+})
+const agentOrder = () => useAppStore.getState().providers?.agents.map(({ id }) => id)
+
+describe('the order of the agents', () => {
+  it('changes at once as one is moved to the place of another, and is kept', () => {
+    const { moveAgent } = useAppStore.getState()
+    const agents = ['a', 'b', 'c', 'd'].map(madeAgent)
+    useAppStore.setState({ providers: { providers: [], agents } })
+    api.orderAgents.mockClear()
+    moveAgent('a', 'c')
+    expect(agentOrder()).toEqual(['b', 'c', 'a', 'd'])
+    moveAgent('d', 'b')
+    expect(agentOrder()).toEqual(['d', 'b', 'c', 'a'])
+    expect(api.orderAgents.mock.calls).toEqual([[['b', 'c', 'a', 'd']], [['d', 'b', 'c', 'a']]])
+    // Put back where it was, or moved while another was deleted.
+    moveAgent('c', 'c')
+    moveAgent('gone', 'c')
+    moveAgent('c', 'gone')
+    expect(api.orderAgents).toHaveBeenCalledTimes(2)
+    useAppStore.setState({ providers: null })
+    moveAgent('a', 'c')
+    expect(api.orderAgents).toHaveBeenCalledTimes(2)
   })
 })

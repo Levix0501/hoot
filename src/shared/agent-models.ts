@@ -19,7 +19,7 @@ import {
 } from './providers'
 import type { CodingToolId } from './tools'
 
-/** An agent as the agent panel holds it: one saved, or one being made. */
+/** An agent as its form holds it: one saved, or one being made. */
 export type AgentDraft = Pick<
   Agent,
   'harness' | 'providerId' | 'name' | 'enabled' | 'model' | 'effort' | 'extraArgs' | 'modelMap'

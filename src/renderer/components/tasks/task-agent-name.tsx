@@ -17,19 +17,19 @@ export function TaskAgentName({ item, brief = false }: { item: WorkItem; brief?:
   )
   const titleOf = useAgentTitle()
   if (agent === null) return null
-  const set = listed === undefined ? null : titleOf(listed)
+  // In the queue, it starts as it is set now; its session keeps the harness and the provider it began on.
+  const toolId = (queued && listed?.harness) ?? agent.toolId
+  const providerId = (queued && listed?.providerId) ?? agent.providerId
+  const set =
+    listed?.harness === toolId && listed.providerId === providerId ? titleOf(listed) : null
   const model = agent.model ?? set?.model ?? null
   return (
     <>
-      <AgentIcon
-        toolId={agent.toolId}
-        providerId={agent.providerId}
-        className="size-3.5 shrink-0"
-      />
+      <AgentIcon toolId={toolId} providerId={providerId} className="size-3.5 shrink-0" />
       <AgentTitleInline
         model={model}
         effort={!brief && set !== null && set.model === model ? set.effort : null}
-        fallback={queued?.agent.name ?? getTool(agent.toolId).label}
+        fallback={queued?.agent.name ?? getTool(toolId).label}
       />
     </>
   )

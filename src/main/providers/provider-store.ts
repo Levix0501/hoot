@@ -9,6 +9,7 @@ import {
   type WireFormat,
 } from '../../shared/providers'
 import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
+import { transaction } from '../database/database'
 
 interface ProviderRow {
   id: string
@@ -127,13 +128,13 @@ function agentFromRow(row: AgentRow): Agent | null {
 }
 
 /**
- * The user's providers and the agents made of them, kept in the database, each
- * in the order they were made.
+ * The user's providers, in the order they were made, and the agents, in the
+ * user's, kept in the database; and the harnesses Hoot has found installed.
  */
 export class ProviderStore {
   private readonly statements
 
-  constructor(db: DatabaseSync) {
+  constructor(private readonly db: DatabaseSync) {
     this.statements = {
       providers: db.prepare(
         `SELECT id, name, preset_id, plan_id, api_key, key_header, urls, models, cloud
@@ -150,17 +151,23 @@ export class ProviderStore {
       deleteProvider: db.prepare('DELETE FROM providers WHERE id = ?'),
       agents: db.prepare(
         `SELECT id, harness, provider_id, name, enabled, model, effort, extra_args, model_map,
-         created_at FROM agents ORDER BY created_at, rowid`,
+         created_at FROM agents ORDER BY list_position, created_at, rowid`,
       ),
+      // After all the others.
       insertAgent: db.prepare(
         `INSERT INTO agents (id, harness, provider_id, name, enabled, model, effort, extra_args,
-         model_map, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         model_map, created_at, list_position)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(max(list_position), -1) + 1 FROM agents`,
       ),
       updateAgent: db.prepare(
-        `UPDATE agents SET provider_id = ?, name = ?, enabled = ?, model = ?, effort = ?,
-         extra_args = ?, model_map = ? WHERE id = ?`,
+        `UPDATE agents SET harness = ?, provider_id = ?, name = ?, enabled = ?, model = ?,
+         effort = ?, extra_args = ?, model_map = ? WHERE id = ?`,
       ),
+      placeAgent: db.prepare('UPDATE agents SET list_position = ? WHERE id = ?'),
       deleteAgent: db.prepare('DELETE FROM agents WHERE id = ?'),
+      seenHarnesses: db.prepare('SELECT id FROM seen_harnesses'),
+      seeHarness: db.prepare('INSERT OR IGNORE INTO seen_harnesses (id) VALUES (?)'),
+      forgetHarness: db.prepare('DELETE FROM seen_harnesses WHERE id = ?'),
     }
   }
 
@@ -225,6 +232,7 @@ export class ProviderStore {
 
   updateAgent(agent: Agent): void {
     this.statements.updateAgent.run(
+      agent.harness,
       agent.providerId,
       agent.name,
       agent.enabled ? 1 : 0,
@@ -236,7 +244,27 @@ export class ProviderStore {
     )
   }
 
+  /** Puts the agents in the order of `ids`, which names each of them. */
+  orderAgents(ids: readonly string[]): void {
+    transaction(this.db, () => {
+      ids.forEach((id, position) => this.statements.placeAgent.run(position, id))
+    })
+  }
+
   deleteAgent(id: string): void {
     this.statements.deleteAgent.run(id)
+  }
+
+  /** The harnesses noted as found installed (see `seeHarness`). */
+  seenHarnesses(): Set<string> {
+    return new Set(this.statements.seenHarnesses.all().map((row) => String(row.id)))
+  }
+
+  seeHarness(harness: CodingToolId): void {
+    this.statements.seeHarness.run(harness)
+  }
+
+  forgetHarness(harness: CodingToolId): void {
+    this.statements.forgetHarness.run(harness)
   }
 }

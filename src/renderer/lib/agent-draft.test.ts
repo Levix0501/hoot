@@ -6,6 +6,7 @@ import {
   agentTitleParts,
   defaultEffortOf,
   draftChange,
+  draftOnHarness,
   draftOnProvider,
   draftWithModel,
   effortsOf,
@@ -261,6 +262,76 @@ describe('an agent on another provider', () => {
   })
 })
 
+describe('an agent on another harness', () => {
+  const providers = [bailian, deepseek]
+
+  it('stays on its provider where that runs the harness too, and leaves behind what the harness does not take', () => {
+    const claude = draft({
+      name: 'Mine',
+      enabled: false,
+      effort: 'max',
+      extraArgs: ['--verbose'],
+      modelMap: { haiku: 'qwen3.8-max' },
+    })
+    expect(draftOnHarness('opencode', claude, providers, undefined, catalogs)).toEqual({
+      harness: 'opencode',
+      providerId: bailian.id,
+      name: 'Mine',
+      enabled: false,
+      model: 'deepseek-v4.1-flash-1017',
+      effort: 'max',
+      extraArgs: [],
+      modelMap: {},
+    })
+  })
+
+  it('takes what the provider offers there where it does not offer its model or level', () => {
+    const from = draft({ providerId: deepseek.id, model: 'gone', effort: 'xhigh' })
+    expect(draftOnHarness('codex', from, providers, undefined, catalogs)).toMatchObject({
+      providerId: deepseek.id,
+      model: 'deepseek-v4-pro',
+      effort: null,
+    })
+  })
+
+  it('goes to the harness’s own account where its provider cannot run it', () => {
+    const own = draft({ providerId: subscription.id, model: 'opus', effort: 'max' })
+    expect(draftOnHarness('codex', own, providers, undefined, catalogs)).toMatchObject({
+      harness: 'codex',
+      providerId: ownProvider('codex').id,
+      model: null,
+      effort: null,
+    })
+    // As one that is new does.
+    expect(draftOnHarness('claude', null, providers, stateWith({}), catalogs)).toEqual({
+      harness: 'claude',
+      providerId: subscription.id,
+      name: null,
+      enabled: true,
+      model: null,
+      effort: null,
+      extraArgs: [],
+      modelMap: {},
+    })
+  })
+
+  it('goes to the first provider that can run a harness signed in to no account', () => {
+    const signedOut = stateWith({ signedOut: true, models: [] })
+    const claudeOnly = { ...bailian, id: 'p-claude', urls: { anthropic: 'https://x.example' } }
+    const codexOnly = { ...bailian, id: 'p-codex', urls: { responses: 'https://x.example' } }
+    expect(draftOnHarness('pi', null, [bailian], signedOut, catalogs).providerId).toBe(bailian.id)
+    expect(
+      draftOnHarness('codex', null, [claudeOnly, codexOnly], signedOut, catalogs).providerId,
+    ).toBe(codexOnly.id)
+    // Without one, there is the account to sign in to.
+    expect(draftOnHarness('pi', null, [], signedOut, catalogs).providerId).toBe(
+      ownProvider('pi').id,
+    )
+    const antigravity = draftOnHarness('antigravity', null, [bailian], signedOut, catalogs)
+    expect(antigravity.providerId).toBe(ownProvider('antigravity').id)
+  })
+})
+
 describe('the effort level of an agent', () => {
   it('offers what models.dev lists for its model', () => {
     expect(effortsOf('claude', 'deepseek-v4-flash-0731', bailian, undefined, catalogs)).toEqual([
@@ -350,6 +421,7 @@ describe('a change to an agent', () => {
       effort: 'max',
       extraArgs: [],
     })
+    expect(draftChange(before, { ...before, harness: 'opencode' })).toEqual({ harness: 'opencode' })
   })
 
   it('takes a name typed as none where it is blank or the one it gets anyway', () => {

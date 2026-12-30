@@ -3,20 +3,18 @@ import { cn } from 'cn'
 import { useState, type ReactNode } from 'react'
 import { presetHarnesses, PROVIDER_PRESETS, type ProviderPreset } from '../../../shared/providers'
 import { toolStatus } from '../../../shared/tool-status'
-import { getTool, normalizeHarnessOrder, type CodingToolId } from '../../../shared/tools'
+import { CODING_TOOL_IDS, getTool, type CodingToolId } from '../../../shared/tools'
 import { useMessages } from '../../lib/messages'
 import { customMatches, presetMatches } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
 import { Icon } from '../icon'
 import { ProviderMarkIcon } from '../provider-icon'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group'
-import { SheetTitle } from '../ui/sheet'
 
-/** The harnesses installed, as the last detection found them, in the user's order. */
+/** The harnesses installed, as the last detection found them. */
 export function useInstalled(): CodingToolId[] {
   const tools = useAppStore((state) => state.tools)
-  const order = useAppStore((state) => state.launchSettings?.harnessOrder)
-  return normalizeHarnessOrder(order).filter((id) => toolStatus(tools, getTool(id)) === 'available')
+  return CODING_TOOL_IDS.filter((id) => toolStatus(tools, getTool(id)) === 'available')
 }
 
 interface Section {
@@ -28,7 +26,7 @@ interface Section {
  * The presets offered for a search, makers of models first, then gateways,
  * each by name; for an agent's picker, only those its harness can run.
  */
-function sectionsOf(query: string, harness: CodingToolId | null): Section[] {
+export function sectionsOf(query: string, harness: CodingToolId | null): Section[] {
   const presets = PROVIDER_PRESETS.filter(
     (preset) =>
       presetMatches(preset, query) &&
@@ -47,7 +45,7 @@ function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 /** A preset to pick, or one of the user's own; dimmed while no installed agent can run it. */
-function PresetTile({
+export function PresetTile({
   preset,
   onPick,
   bordered = false,
@@ -143,68 +141,6 @@ export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) 
           <PresetTile preset={null} bordered onPick={() => onPick(null)} />
         </div>
       )}
-    </div>
-  )
-}
-
-/**
- * The presets a harness can run, in the panel that adds a provider for one
- * of its agents: a search atop them, then their tiles, one of the user's own
- * last; one picked, or the first found with Enter, opens its form.
- */
-export function PresetPicker({
-  harness,
-  onPick,
-}: {
-  harness: CodingToolId
-  onPick: (preset: ProviderPreset | null) => void
-}) {
-  const t = useMessages()
-  const [query, setQuery] = useState('')
-  const sections = sectionsOf(query, harness)
-  const first = sections[0]?.presets[0]
-  return (
-    <div className="flex h-full flex-col" data-testid="add-provider-picker">
-      <SheetTitle className="sr-only">{t.settings.providers.addProvider}</SheetTitle>
-      <div className="flex h-13 shrink-0 items-center gap-2.5 border-b px-5">
-        <Icon icon={SearchIcon} className="size-4 shrink-0 text-muted-foreground" />
-        <input
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-            if (first !== undefined) onPick(first)
-            else if (customMatches(query)) onPick(null)
-          }}
-          placeholder={t.settings.providers.searchPlaceholder}
-          aria-label={t.settings.providers.search}
-          className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          data-testid="add-provider-search"
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pl-3 scrollbar-pr-3 fade-y-4/popover before:-mb-2 after:-mt-2">
-        {sections.map((section) => (
-          <div key={section.id} className="pb-1">
-            <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>
-            <div className="grid grid-cols-2 gap-0.5">
-              {section.presets.map((preset) => (
-                <PresetTile key={preset.id} preset={preset} onPick={() => onPick(preset)} />
-              ))}
-            </div>
-          </div>
-        ))}
-        {customMatches(query) && (
-          <div className="mt-1 grid grid-cols-2 gap-0.5 border-t pt-1.5">
-            <PresetTile preset={null} onPick={() => onPick(null)} />
-          </div>
-        )}
-        {sections.length === 0 && !customMatches(query) && (
-          <div className="py-10 text-center text-sm text-muted-foreground">
-            {t.settings.providers.none}
-          </div>
-        )}
-      </div>
     </div>
   )
 }

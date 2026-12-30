@@ -8,6 +8,9 @@ const inPopup = (target: EventTarget | null): boolean =>
  */
 let focusedBefore: HTMLElement | null = null
 
+/** What in each menu and dialog had the keyboard focus last. */
+const focusedIn = new WeakMap<Element, HTMLElement>()
+
 document.addEventListener('focusout', (event) => {
   if (inPopup(event.target)) return
   // While the window is without the focus, a dialog that opens takes it with
@@ -17,8 +20,11 @@ document.addEventListener('focusout', (event) => {
   const [left] = event.composedPath()
   focusedBefore = taken && left instanceof HTMLElement ? left : null
 })
-document.addEventListener('focusin', (event) => {
-  if (!inPopup(event.target)) focusedBefore = null
+document.addEventListener('focusin', ({ target }) => {
+  if (!inPopup(target)) focusedBefore = null
+  if (!(target instanceof HTMLElement)) return
+  const overlay = target.closest(OPEN_OVERLAY)
+  if (overlay !== null) focusedIn.set(overlay, target)
 })
 
 /** A menu or dialog that is open, as Base UI marks its popup. */
@@ -38,4 +44,21 @@ export function overlayHasFocus(): boolean {
  */
 export function focusBeforeOverlays(): HTMLElement | false {
   return focusedBefore?.isConnected ? focusedBefore : false
+}
+
+/**
+ * Where a menu or dialog moves the keyboard focus when it closes over one
+ * that stays open, `null` when none does: to what in that one had it last, or
+ * to that one itself once that is gone. Base UI by itself then moves it to
+ * what is behind them both, as it does when a field of the closing one took
+ * it by `autoFocus`.
+ */
+export function focusUnderOverlay(): HTMLElement | false | null {
+  const under = [...document.querySelectorAll<HTMLElement>(OPEN_OVERLAY)].at(-1)
+  if (under === undefined) return null
+  const last = focusedIn.get(under)
+  if (last !== under && last?.isConnected) return last
+  // Given the dialog, Base UI would move the focus to the first control in it.
+  under.focus({ preventScroll: true })
+  return false
 }

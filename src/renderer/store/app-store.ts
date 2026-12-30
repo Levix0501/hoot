@@ -100,7 +100,7 @@ import {
 } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
-import { focusBeforeOverlays, OPEN_OVERLAY, overlayHasFocus } from '../lib/overlay-focus'
+import { focusBeforeOverlays, focusUnderOverlay, overlayHasFocus } from '../lib/overlay-focus'
 import { listedProject, projectShown, type SidebarProject } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
@@ -2454,8 +2454,8 @@ export function focusAfterOverlay(): HTMLElement | boolean {
   // Base UI calls this once the closing one has played its exit animation,
   // by when the other one has taken the focus.
   if (overlayHasFocus()) return false
-  // By itself, Base UI gives it back to what had it as the closing one opened.
-  if (document.querySelector(OPEN_OVERLAY) !== null) return true
+  const under = focusUnderOverlay()
+  if (under !== null) return under
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') {
     focusEditor(folderKey(currentPage.folder), currentPage.path)

@@ -102,6 +102,14 @@ it('shows what is said and done, one under the other, above the line the user wr
       text: '',
       uses: [{ id: 'p', name: 'exit_plan_mode', input: { plan: '# Small steps\n\n1. One' } }],
     },
+    {
+      id: 'q/call',
+      role: 'assistant',
+      text: '',
+      uses: [
+        { id: 'q', name: 'ask_user_question', input: { questions: [{ question: 'Which?' }] } },
+      ],
+    },
   ])
   // What is written meanwhile stays where it is.
   await type('And')
@@ -111,6 +119,7 @@ it('shows what is said and done, one under the other, above the line the user wr
     '• Bash npm test',
     'No such file',
     '• Plan Small steps',
+    '• Question Which?',
   ]
   expect(await lines()).toEqual([...shown, 'Working…', '> And'])
   conversation.waiting = ['Later']

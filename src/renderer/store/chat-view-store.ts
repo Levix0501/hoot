@@ -9,6 +9,7 @@ import {
   unsaidNotices,
   withChatViewEvent,
   type ChatViewAnswer,
+  type ChatViewAsk,
   type ChatViewContent,
   type ChatViewEvent,
   type ChatViewNotice,
@@ -22,7 +23,7 @@ import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { api } from '../lib/api'
 import { shownFile, type ChatPicture } from '../lib/chat-pictures'
-import { CHAT_READERS, firstAsks } from '../lib/chat-readers'
+import { askedId, CHAT_READERS, keptQuestions } from '../lib/chat-readers'
 import { bytesOf, readPicture } from '../lib/picture-actions'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
@@ -53,10 +54,12 @@ export interface ChatView {
   rows: number
   /** The messages sent that are not in the conversation yet, the first first. */
   sending: readonly SendingMessage[]
-  /** What the agent warned of in the conversation, and where it was done, which it does not keep: the rows have it, also once they are told anew. */
+  /** What the agent warned of in the conversation, what else it asked there, and where it was done, which it does not keep: the rows have it, also once they are told anew. */
   added: readonly AddedRow[]
   /** What it warned of since the user's last message, in its terminal alone, before the conversation came. */
   said: readonly ChatViewNotice[]
+  /** What the user answered in the chat last, by the id of what was asked: to each question, in its words, and nothing for no. */
+  answered: { ask: number; answers: Readonly<Record<string, string>> } | null
 }
 
 /** What is kept of the chats while Hoot is closed, as their sessions go on. */
@@ -87,6 +90,7 @@ const NEW_VIEW: ChatView = {
   sending: [],
   added: [],
   said: [],
+  answered: null,
 }
 
 /** The ids in what was kept of a list of them. */
@@ -304,6 +308,26 @@ function rowsOver(rows: readonly ChatViewRow[]): number {
   return rows.findLastIndex(isOwn) + 1
 }
 
+/**
+ * The row with the questions the user has just answered in the chat, or not,
+ * which an agent that now `asks` the rest has done with; `null` where it
+ * keeps them itself, or nothing is to stay of them.
+ */
+function answeredRow(
+  { tool, content, answered }: ChatView,
+  asks: readonly ChatViewAsk[],
+): ChatViewRow | null {
+  const ask = content.asks.find(({ id }) => id === answered?.ask)
+  if (tool === null || ask === undefined || asks.some(({ id }) => id === ask.id)) return null
+  const { items, askCard } = CHAT_READERS[tool]
+  const card = askCard!(ask)
+  if (card.kind !== 'questions' || card.passes) return null
+  const { questions } = card
+  if (keptQuestions(items(content.rows ?? [], true), questions) !== null) return null
+  const answers = questions.map(({ question }) => answered!.answers[question] ?? '')
+  return { id: askedId(ask), role: 'assistant', text: '', asked: { questions, answers } }
+}
+
 function rowsEvent(rows: ChatViewRow[]): ChatViewEvent {
   return { type: 'rows', rows, reset: false, earlier: false }
 }
@@ -350,9 +374,10 @@ export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
     const after = view.content.rows?.at(-1)?.id ?? null
     return { ...next, added: [...view.added, { row: event.row, after }] }
   }
-  const end = endRow(view.content, next.content)
-  // The agent does not keep it, no more than what it warns of.
-  if (end !== null) return withEvent(next, { type: 'warned', row: end })
+  // The agent does not keep these, no more than what it warns of.
+  const row =
+    event.type === 'asks' ? answeredRow(view, event.asks) : endRow(view.content, next.content)
+  if (row !== null) return withEvent(next, { type: 'warned', row })
   return event.type === 'rows' && event.reset ? withSaid(withAdded(next, view), view.said) : next
 }
 
@@ -385,9 +410,10 @@ export function withNotices(view: ChatView, { began, now, said }: TerminalNotice
 /** What follows the terminal of each session the window has. */
 const watches = new Map<string, NoticeWatch>()
 
-/** Whether an agent asks about its plan. */
+/** Whether an agent asks about its plan, now or after something else. */
 function asksPlan({ tool, content: { asks } }: ChatView): boolean {
-  return tool !== null && firstAsks(tool, asks).plan !== null
+  const askCard = tool === null ? null : CHAT_READERS[tool].askCard
+  return askCard !== null && asks.some((ask) => askCard(ask).kind === 'plan')
 }
 
 /** Takes in what the main process tells of a session's chat. */
@@ -607,10 +633,12 @@ export function sendChatMessage(sessionId: string, place = sessionId, approved =
   const id = (lastMessage += 1)
   setChatDraft(place, '')
   changeView(sessionId, (view) => {
-    // What is to change in its plan, the agent goes on with at once.
-    const isBusy = view.content.status !== 'idle' && (approved || !asksPlan(view))
-    const waits = isBusy || view.sending.length > 0
-    return { ...view, sending: [...view.sending, { id, text, waits }] }
+    const { status, asks } = view.content
+    // What is said in place of an answer, as what to change in its plan, the agent goes on with at once.
+    const isAnswer = !approved && asks[0]?.agent === null
+    const waits = (status !== 'idle' && !isAnswer) || view.sending.length > 0
+    const answered = isAnswer ? { ask: asks[0]!.id, answers: {} } : view.answered
+    return { ...view, answered, sending: [...view.sending, { id, text, waits }] }
   })
   const arrived = () =>
     changeView(sessionId, (view) => ({
@@ -634,6 +662,10 @@ export function sendChatMessage(sessionId: string, place = sessionId, approved =
 
 /** Stops the turn a session's agent is in; the messages it gives back unread go back where they were written. */
 export async function stopChatTurn(sessionId: string): Promise<void> {
+  changeView(sessionId, (view) => {
+    const [ask] = view.content.asks
+    return ask === undefined ? view : { ...view, answered: { ask: ask.id, answers: {} } }
+  })
   const unread = await api.stopChatView(sessionId)
   if (unread === '') return
   const draft = useChatViews.getState().drafts[sessionId] ?? ''
@@ -643,6 +675,9 @@ export async function stopChatTurn(sessionId: string): Promise<void> {
 /** Answers what a session's agent asks, by its id. */
 export function answerChat(sessionId: string, askId: number, answer: ChatViewAnswer): void {
   api.answerChatView(sessionId, askId, answer)
+  const answers = (answer.allow ? answer.answers : undefined) ?? {}
+  changeView(sessionId, (view) => ({ ...view, answered: { ask: askId, answers } }))
+  chatField(sessionId)?.focus({ preventScroll: true })
 }
 
 /** Has the plan a session's agent asks about say this, as the user edited it. */
@@ -688,8 +723,13 @@ export function forgetChat(sessionId: string): void {
 
 /**
  * What takes the keyboard in a session's chat, while a pane shows it: where a
- * message is written, or what the agent asks.
+ * message is written, or what says that the agent waits in its terminal.
  */
 export function chatField(sessionId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-chat-view="${sessionId}"] [data-chat-field]`)
+}
+
+/** The card of what a session's agent asks in its chat, but for a plan, while a pane shows it, which can have the keyboard too. */
+export function chatAsk(sessionId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-chat-view="${sessionId}"] [data-chat-asks]`)
 }

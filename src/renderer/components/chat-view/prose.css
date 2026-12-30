@@ -289,7 +289,7 @@
   --fade: color-mix(in srgb, var(--foreground) 4%, var(--background));
   overflow: auto;
   border-radius: 0.5rem;
-  background-color: var(--muted);
+  background-color: var(--fade);
   padding-inline: 0.875rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;

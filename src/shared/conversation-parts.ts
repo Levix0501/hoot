@@ -4,6 +4,8 @@
  * what an agent keeps, whose shape is its own, and putting its rows together.
  */
 import type {
+  AnsweredQuestions,
+  AskedQuestion,
   ChatViewItem,
   ChatViewRow,
   ChatViewToolResult,
@@ -205,10 +207,39 @@ export function commandParts(
   ]
 }
 
-/** Questions with the user's answers, as what there is to see of the call that asked them; nothing for a single one without an answer, which the call is about. */
-export function answerParts(answers: { question: string; answer: string }[]): ToolPart[] {
-  const isSaid = answers.length <= 1 && answers.every(({ answer }) => answer === '')
-  return isSaid ? [] : [{ kind: 'answers', answers }]
+/** What an answer to a question comes to: some of what it offers, and what the user wrote themselves; empty for nothing. */
+export interface PickedAnswer {
+  labels: readonly string[]
+  own: string
+}
+
+/** An answer as the agents take it: what the user picked in the order it is offered, and after it what they wrote. */
+export function answerText(
+  { options }: Pick<AskedQuestion, 'options'>,
+  { labels, own }: PickedAnswer,
+): string {
+  const picked = options.map(({ label }) => label).filter((label) => labels.includes(label))
+  return [...picked, own.trim()].filter(Boolean).join(', ')
+}
+
+/** What such an answer was made of. */
+export function pickedIn(
+  { options, several }: Pick<AskedQuestion, 'options' | 'several'>,
+  answer: string,
+): PickedAnswer {
+  const labels: string[] = []
+  let own = answer
+  for (const { label } of options) {
+    if (own !== label && !(several && own.startsWith(`${label}, `))) continue
+    labels.push(label)
+    own = own.slice(label.length + 2)
+  }
+  return { labels, own }
+}
+
+/** Questions the user gave no answer to. */
+export function unanswered(questions: readonly AskedQuestion[]): AnsweredQuestions {
+  return { questions, answers: questions.map(() => '') }
 }
 
 /** The most of what a page says that is told of one a search found. */
@@ -377,8 +408,6 @@ export interface PlanCall {
   approved: boolean
   /** What the agent went on to do without asking, where that is known. */
   mode?: PlanMode
-  /** What the user wants changed in it, in their words; empty for nothing. */
-  words: string
 }
 
 /** How an agent's rows are read. */
@@ -389,13 +418,17 @@ export interface RowReader {
   calls(use: ChatViewToolUse, result: ChatViewToolResult | null): ToolCall[]
   /** The plan a tool use has for the user to approve, which shows by itself; `null` for any other. */
   plan?(use: ChatViewToolUse, result: ChatViewToolResult | null): PlanCall | null
+  /** The questions a tool use asks the user, which show by themselves too; `null` for any other. */
+  questions?(use: ChatViewToolUse, result: ChatViewToolResult | null): AnsweredQuestions | null
+  /** What the user said in place of an answer to what a tool use asks them, in their words; empty for nothing. */
+  words?(use: ChatViewToolUse, result: ChatViewToolResult): string
 }
 
 /**
  * The conversation of `rows`: what the user and the agent wrote, and in
  * between the tool calls it made one after the other, each with what came of
  * it. One told again shows where it was first, as it was told last. What the
- * user said to a plan is a message of theirs.
+ * user said in place of an answer is a message of theirs.
  */
 export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatViewItem[] {
   const uses = new Map<string, ChatViewToolUse>()
@@ -455,26 +488,27 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
         items.push({ kind: 'compacted', id, summary: text })
         break
     }
+    if (row.asked !== undefined) items.push({ kind: 'questions', id, ...row.asked })
     for (const { id: useId } of made) {
       const use = uses.get(useId)
       if (use === undefined) continue
       uses.delete(useId)
       const result = results.get(useId) ?? null
       const plan = reader.plan?.(use, result) ?? null
-      if (plan !== null) {
-        const { words, ...said } = plan
-        items.push({ kind: 'plan', id: useId, ...said })
-        if (words !== '') items.push({ kind: 'message', id: `${useId}/words`, text: words })
-        continue
+      const asked = plan === null ? (reader.questions?.(use, result) ?? null) : null
+      const calls = plan === null && asked === null ? reader.calls(use, result) : []
+      if (plan !== null) items.push({ kind: 'plan', id: useId, ...plan })
+      if (asked !== null) items.push({ kind: 'questions', id: useId, ...asked })
+      if (calls.length > 0) {
+        // One that shows as several, as a script with the calls it made, was all of them at once.
+        const { began = use.began, ended = use.ended } = result ?? use
+        Object.assign(calls[0]!, timesOf(began, ended))
+        const last = items.at(-1)
+        if (last?.kind === 'calls') last.calls.push(...calls)
+        else items.push({ kind: 'calls', id: useId, calls })
       }
-      const calls = reader.calls(use, result)
-      if (calls.length === 0) continue
-      // One that shows as several, as a script with the calls it made, was all of them at once.
-      const { began = use.began, ended = use.ended } = result ?? use
-      Object.assign(calls[0]!, timesOf(began, ended))
-      const last = items.at(-1)
-      if (last?.kind === 'calls') last.calls.push(...calls)
-      else items.push({ kind: 'calls', id: useId, calls })
+      const words = result === null ? '' : (reader.words?.(use, result) ?? '')
+      if (words !== '') items.push({ kind: 'message', id: `${useId}/words`, text: words })
     }
   }
   return items

@@ -1,6 +1,7 @@
 import type { Terminal } from '@xterm/xterm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
+  ChatViewAnswer,
   ChatViewEvent,
   ChatViewNotice,
   ChatViewRow,
@@ -46,6 +47,7 @@ const api = {
     async () => box.sends,
   ),
   stopChatView: async () => box.unread,
+  answerChatView: vi.fn<(sessionId: string, askId: number, answer: ChatViewAnswer) => void>(),
   editChatViewPlan: vi.fn<(sessionId: string, askId: number, plan: string) => void>(),
 }
 const toast = { error: vi.fn<(title: string, options: object) => void>() }
@@ -68,6 +70,7 @@ vi.stubGlobal('document', { querySelector: () => null, execCommand })
 
 const {
   addChatFiles,
+  answerChat,
   awaitsChat,
   editPlan,
   forgetChat,
@@ -688,6 +691,73 @@ describe('a plan the user is asked about', () => {
     await asked('Smaller')
     forgetChat(ID)
     expect(useChatViews.getState().drafts).toEqual({})
+  })
+})
+
+/** The agent of the session is done with all it asked. */
+const isAnswered = () => tell(ID, [{ type: 'asks', asks: [] }])
+/** What the user answered, as the conversation has it. */
+const given = () => view().content.rows!.flatMap(({ asked }) => asked?.answers ?? [])
+
+describe('questions the user answers', () => {
+  const question = { id: 'q', header: 'Color', question: 'Which?', options: [{ label: 'Red' }] }
+  const ANSWERS = { 'Which?': 'Red' }
+
+  /** The session, whose agent, that of `tool`, asks one in its first turn. */
+  async function asked(tool: ChatViewTool, asks: object = question): Promise<void> {
+    await settled()
+    tell(ID, [{ type: 'available', tool }])
+    const input = { questions: [asks] }
+    const ask = { id: 1, tool: 'questions', input, agent: null, suggestions: [] }
+    tell(ID, [anew(row('Go')), { type: 'asks', asks: [ask] }])
+  }
+
+  it('stay with their answers in the conversation of an agent that keeps none', async () => {
+    await asked('codex')
+    answerChat(ID, 1, { allow: true, answers: ANSWERS })
+    expect(api.answerChatView).toHaveBeenCalledExactlyOnceWith(ID, 1, {
+      allow: true,
+      answers: ANSWERS,
+    })
+    expect(given()).toEqual([])
+    isAnswered()
+    expect(given()).toEqual(['Red'])
+    // Also as that is told anew.
+    tell(ID, [anew(row('Go'), row('Red it is.', 'assistant'))])
+    expect(texts()).toEqual(['Go', '', 'Red it is.'])
+  })
+
+  it('stay without an answer where the user puts them away, or writes something else', async () => {
+    await asked('codex')
+    answerChat(ID, 1, { allow: false })
+    isAnswered()
+    expect(given()).toEqual([''])
+    await asked('codex')
+    setChatDraft(ID, 'Neither')
+    sendChatMessage(ID)
+    isAnswered()
+    expect(given()).toEqual([''])
+    await settled()
+  })
+
+  it('leave nothing more where the agent keeps them, or they are no part of what is said', async () => {
+    await asked('claude')
+    const use = { id: 'c', name: 'AskUserQuestion', input: { questions: [question] } }
+    tell(ID, [rows({ ...row('', 'assistant'), uses: [use] })])
+    answerChat(ID, 1, { allow: true, answers: ANSWERS })
+    isAnswered()
+    expect(given()).toEqual([])
+    // As which model the session is to have.
+    await asked('deepseek', { ...question, current: 'Red' })
+    answerChat(ID, 1, { allow: true, answers: ANSWERS })
+    isAnswered()
+    expect(given()).toEqual([])
+  })
+
+  it('leave nothing where they were answered in the terminal', async () => {
+    await asked('codex')
+    isAnswered()
+    expect(given()).toEqual([])
   })
 })
 

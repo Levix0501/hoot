@@ -325,7 +325,6 @@ export const ru: Messages = {
       agent: (count) => `Запустил ${count} ${many(count, 'субагента', 'субагентов', 'субагентов')}`,
       search: (count) => `Искал ${count} ${many(count, 'раз', 'раза', 'раз')}`,
       fetch: (count) => `Открыл ${count} ${many(count, 'страницу', 'страницы', 'страниц')}`,
-      ask: (count) => `Задал ${count} ${many(count, 'вопрос', 'вопроса', 'вопросов')}`,
       other: (count) =>
         `Использовал ${count} ${many(count, 'инструмент', 'инструмента', 'инструментов')}`,
     },
@@ -436,6 +435,9 @@ export const ru: Messages = {
     deny: 'Отклонить',
     ownAnswer: 'Другое…',
     submit: 'Ответить',
+    nextQuestion: 'Далее',
+    recommended: 'Рекомендуется',
+    unanswered: 'Без ответа',
     approvePlan: 'Одобрить',
     approveAndSend: 'Одобрить и отправить',
     keepPlanning: 'Продолжить планирование',

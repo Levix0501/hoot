@@ -10,12 +10,7 @@ import type {
   ChatViewSendResult,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
-import {
-  claudeAskCard,
-  claudeDecision,
-  claudePlanFeedback,
-  claudePlanFile,
-} from '../../shared/claude-conversation'
+import { claudeDecision, claudeWords, claudePlanFile } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
 import { ClaudeTranscript } from './claude-transcript'
@@ -379,7 +374,7 @@ export class ChatViews implements SessionChats {
             answer === null
               ? null
               : 'words' in answer
-                ? claudePlanFeedback(answer.words)
+                ? claudeWords(answer.words)
                 : claudeDecision(pending.ask, answer)
           void pending.saved.then(() => resolve(output))
         },
@@ -435,16 +430,17 @@ export class ChatViews implements SessionChats {
 
   /**
    * Types it into the session's input box; Pi and DeepSeek Harness are given
-   * it. What is said while Claude Code asks about its plan is what to change
-   * in that.
+   * it. What is said while Claude Code asks something is in place of an
+   * answer to that, such as what to change in its plan.
    */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
     const tool = this.links.get(sessionId)?.tool
     if (tool === 'pi') return this.sendToPi(sessionId, text)
     if (tool === 'deepseek') return this.give(sessionId, text, [])
-    const plan = this.asks.get(sessionId)?.find(({ ask }) => claudeAskCard(ask).kind === 'plan')
-    if (plan !== undefined && commandOf(text) === null) {
-      plan.settle({ words: text })
+    const asked = this.asks.get(sessionId)?.[0]
+    // What a subagent asks is of no account to the agent the user talks to.
+    if (asked?.ask.agent === null && commandOf(text) === null) {
+      asked.settle({ words: text })
       return 'sent'
     }
     await this.goesOn(sessionId)

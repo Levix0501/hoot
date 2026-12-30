@@ -190,17 +190,6 @@ describe('deedsOf', () => {
     ])
   })
 
-  it('counts what it asked the user, however many questions each call has', () => {
-    const answers = [
-      { question: 'Which?', answer: 'A' },
-      { question: 'Why?', answer: 'B' },
-    ]
-    const one = call('AskUserQuestion', 'Which?')
-    const two = call('AskUserQuestion', 'Which?', { parts: [{ kind: 'answers', answers }] })
-    expect(said(one)).toEqual(['Asked a question'])
-    expect(said(one, ofFile('Read', '/work/a'), two)).toEqual(['Asked 3 questions', 'Read a'])
-  })
-
   it('has nothing where the agent only thought', () => {
     expect(said(thought('Hm.'))).toEqual([])
   })
@@ -255,7 +244,9 @@ describe('doingOf', () => {
   it('says what it waits for', () => {
     const waiting = { status: 'waiting' } as const
     expect(doing({ ...waiting, asks: [ask('AskUserQuestion')] })).toBe('awaitsAnswer')
-    expect(doing({ ...waiting, asks: [ask('AskUserQuestion'), ask('Bash')] })).toBe(
+    // It asks one thing after the other.
+    expect(doing({ ...waiting, asks: [ask('AskUserQuestion'), ask('Bash')] })).toBe('awaitsAnswer')
+    expect(doing({ ...waiting, asks: [ask('Bash'), ask('AskUserQuestion')] })).toBe(
       'awaitsApproval',
     )
     // What it asks is not known here yet, or shows in its terminal alone.

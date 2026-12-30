@@ -1,5 +1,6 @@
 import type {
   AskCard,
+  AskedQuestion,
   ChatViewAsk,
   ChatViewContent,
   ChatViewItem,
@@ -57,28 +58,52 @@ export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
 }
 
 /** Something an agent asks, with what the chat view shows of it. */
-export interface Asked<Card extends AskCard = AskCard> {
+export interface Asked<Card = AskCard> {
   ask: ChatViewAsk
   card: Card
 }
 
-/** What an agent asks, first of all: whether to go by its plan, and anything else. */
-export function firstAsks(
-  tool: ChatViewTool,
-  asks: readonly ChatViewAsk[],
-): {
-  plan: Asked<Extract<AskCard, { kind: 'plan' }>> | null
-  other: Asked<Exclude<AskCard, { kind: 'plan' }>> | null
-} {
+/** What an agent asks first, which is all that the user is asked at a time, as in its terminal; `null` for nothing. */
+export function firstAsk(tool: ChatViewTool, asks: readonly ChatViewAsk[]): Asked | null {
   const { askCard } = CHAT_READERS[tool]
-  let [plan, other]: [Asked | null, Asked | null] = [null, null]
-  for (const ask of asks) {
-    const card = askCard?.(ask)
-    if (card === undefined) continue
-    if (card.kind === 'plan') plan ??= { ask, card }
-    else other ??= { ask, card }
-  }
-  return { plan, other } as ReturnType<typeof firstAsks>
+  const [ask] = asks
+  return askCard === null || ask === undefined ? null : { ask, card: askCard(ask) }
+}
+
+/** What an agent asks, where that is of the kind `kind`. */
+export function askedAs<Kind extends AskCard['kind']>(
+  asked: Asked | null,
+  kind: Kind,
+): Asked<Extract<AskCard, { kind: Kind }>> | null {
+  return asked?.card.kind === kind ? (asked as Asked<Extract<AskCard, { kind: Kind }>>) : null
+}
+
+/** What the ids of the rows begin with that have what an agent asked, where it does not keep that itself. */
+const ASKED = 'asked:'
+
+/** The id of such a row. */
+export function askedId({ id }: ChatViewAsk): string {
+  return ASKED + id
+}
+
+/** What questions ask, by which they are told from others. */
+function wordsOf(questions: readonly AskedQuestion[]): string {
+  return questions.map(({ question }) => question).join('\n')
+}
+
+/** The id of the last item of a conversation with these questions, where the agent keeps them itself; `null` where it does not. */
+export function keptQuestions(
+  items: readonly { id: string; questions?: readonly AskedQuestion[] }[],
+  questions: readonly AskedQuestion[],
+): string | null {
+  const words = wordsOf(questions)
+  const kept = items.findLast(
+    (item) =>
+      item.questions !== undefined &&
+      !item.id.startsWith(ASKED) &&
+      wordsOf(item.questions) === words,
+  )
+  return kept?.id ?? null
 }
 
 /** What an agent is thinking, or was just now, once it tells some of that, as its row will show it. */

@@ -6,6 +6,7 @@
 import {
   isPlanMode,
   type AlwaysAllowed,
+  type AnsweredQuestions,
   type AskCard,
   type AskedQuestion,
   type ChatViewAnswer,
@@ -19,7 +20,6 @@ import {
   type ToolPart,
 } from './chat-view'
 import {
-  answerParts,
   commandParts,
   exitIn,
   type Fields,
@@ -41,6 +41,7 @@ import {
   todoList,
   todoOf,
   toolName,
+  unanswered,
   unsaidParts,
   type ShellLanguage,
 } from './conversation-parts'
@@ -169,18 +170,46 @@ function planOf(
   if (name !== 'ExitPlanMode') return null
   // The user may have edited it before they approved it.
   const text = textOf(fieldsOf(result?.result).plan) || textOf(fieldsOf(input).plan)
-  if (result === null) return { text, approved: false, words: '' }
-  if (!result.isError) {
-    return {
-      text,
-      approved: true,
-      ...(isPlanMode(result.mode) && { mode: result.mode }),
-      words: '',
-    }
+  if (result?.isError === false) {
+    return { text, approved: true, ...(isPlanMode(result.mode) && { mode: result.mode }) }
   }
-  if (!REJECTED.test(result.text)) return null
-  const words = result.text.startsWith(REJECTED_WITH) ? result.text.slice(REJECTED_WITH.length) : ''
-  return { text, approved: false, words }
+  return result === null || REJECTED.test(result.text) ? { text, approved: false } : null
+}
+
+/** What Claude asks the user, as it wrote that; empty while it has yet to. */
+function questionsIn(input: Fields): AskedQuestion[] {
+  return listOf(input.questions).map(({ question, header, options, multiSelect }) => ({
+    question: textOf(question),
+    header: textOf(header),
+    options: listOf(options).map(({ label, description, preview }) => ({
+      label: textOf(label),
+      description: textOf(description),
+      preview: textOf(preview) || null,
+    })),
+    several: multiSelect === true,
+  }))
+}
+
+/** The questions Claude asks; `null` for any other call, and for one that went wrong, which is a call as all are. */
+function questionsOf(
+  { name, input }: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+): AnsweredQuestions | null {
+  const questions = name === 'AskUserQuestion' ? questionsIn(fieldsOf(input)) : []
+  if (questions.length === 0) return null
+  if (result === null) return { questions, answers: null }
+  if (result.isError) return REJECTED.test(result.text) ? unanswered(questions) : null
+  const answers = fieldsOf(fieldsOf(result.result).answers)
+  return { questions, answers: questions.map(({ question }) => textOf(answers[question])) }
+}
+
+/** What Claude Code says itself, where the user would rather talk about the questions than answer them. */
+const ITS_OWN_WORDS = /^The user (?:wants to clarify|has indicated)\b/
+
+/** What the user said of a call they turned down. */
+function wordsOf(_use: ChatViewToolUse, { isError, text }: ChatViewToolResult): string {
+  const words = isError && text.startsWith(REJECTED_WITH) ? text.slice(REJECTED_WITH.length) : ''
+  return ITS_OWN_WORDS.test(words) ? '' : words
 }
 
 /**
@@ -199,10 +228,14 @@ export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatVi
   return itemsOf(rows, {
     message: (id, text) => userItem(id, text, callOf),
     calls: (use, result) => {
+      // Not before it says what it asks.
+      if (use.name === 'AskUserQuestion' && result === null) return []
       const call = toolCall(use, result, busy, answers.get(use.id))
       return [TASK_TOOLS.has(use.name) ? { ...call, ...readTask(use, result) } : call]
     },
     plan: planOf,
+    questions: questionsOf,
+    words: wordsOf,
   })
 }
 
@@ -313,7 +346,6 @@ function changedLines(name: string, input: Fields, result: ChatViewToolResult): 
 
 /** What there is to see of what a tool was given. */
 function givenParts(name: string, input: Fields, result: ChatViewToolResult | null): ToolPart[] {
-  const record = fieldsOf(result?.result)
   const path = textOf(input.file_path)
   switch (name) {
     case 'Edit':
@@ -334,20 +366,12 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
     }
     case 'NotebookEdit':
       return [{ kind: 'code', text: textOf(input.new_source), name: 'cell.py' }]
-    case 'AskUserQuestion': {
-      const answers = fieldsOf(record.answers)
-      return answerParts(
-        listOf(input.questions).map((entry) => ({
-          question: textOf(entry.question),
-          answer: textOf(answers[textOf(entry.question)]),
-        })),
-      )
-    }
     case 'ExitPlanMode':
       return textOf(input.plan) === '' ? [] : [{ kind: 'prose', text: textOf(input.plan) }]
     case 'Agent':
     case 'Task':
       return [{ kind: 'prose', text: textOf(input.prompt) }]
+    case 'AskUserQuestion':
     case 'TodoWrite':
     case 'Read':
     case 'Glob':
@@ -362,14 +386,7 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
 }
 
 /** The tools whose answer says no more than that they did what they were given. */
-const SILENT_TOOLS = new Set([
-  'Edit',
-  'MultiEdit',
-  'Write',
-  'NotebookEdit',
-  'AskUserQuestion',
-  'TodoWrite',
-])
+const SILENT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'TodoWrite'])
 
 /** Where Claude Code keeps a picture an MCP server gave back, which it says after each. */
 const PICTURE_NOTE = /^\[Image: source: .*\]\n?/gm
@@ -473,16 +490,7 @@ function alwaysAllowed(suggestions: readonly unknown[]): AlwaysAllowed | null {
 /** What Claude Code asks, as the chat view shows it. */
 export function claudeAskCard(ask: ChatViewAsk): AskCard {
   if (ask.tool === 'AskUserQuestion') {
-    const questions = listOf(ask.input.questions).map((entry): AskedQuestion => ({
-      question: textOf(entry.question),
-      header: textOf(entry.header),
-      options: listOf(entry.options).map((option) => ({
-        label: textOf(option.label),
-        description: textOf(option.description),
-        preview: textOf(option.preview) || null,
-      })),
-      several: entry.multiSelect === true,
-    }))
+    const questions = questionsIn(ask.input)
     if (questions.length > 0) return { kind: 'questions', questions }
   }
   if (ask.tool === 'ExitPlanMode' && textOf(ask.input.plan) !== '') {
@@ -530,8 +538,8 @@ export function claudeDecision(
   }
 }
 
-/** What the hook gives Claude Code where the user says what they want changed in its plan, as it has that from its terminal: Claude goes on with the plan. */
-export function claudePlanFeedback(words: string): unknown {
+/** What the hook gives Claude Code where the user says something in place of an answer, such as what to change in its plan, as it has that from its terminal: Claude goes on with that. */
+export function claudeWords(words: string): unknown {
   return {
     hookSpecificOutput: {
       hookEventName: 'PermissionRequest',

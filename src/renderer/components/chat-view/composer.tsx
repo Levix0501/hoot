@@ -8,7 +8,6 @@ import {
 import { picturesOf, withPictures } from '../../../shared/chat-view-pictures'
 import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
-import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import {
   chatField,
@@ -32,24 +31,41 @@ export function composes(event: KeyboardEvent): boolean {
   return event.nativeEvent.isComposing || event.keyCode === 229
 }
 
+/** Whether a key is pressed with no other. */
+export function isAlone({ shiftKey, altKey, metaKey, ctrlKey }: KeyboardEvent): boolean {
+  return !shiftKey && !altKey && !metaKey && !ctrlKey
+}
+
+/** Whether an arrow key has nowhere left to go in a field: up from its first line, or down from its last. */
+export function leavesField(event: KeyboardEvent): boolean {
+  const { key, currentTarget: field } = event
+  const isUpOrDown = (key === 'ArrowUp' || key === 'ArrowDown') && isAlone(event)
+  if (!isUpOrDown || !(field instanceof HTMLTextAreaElement)) return false
+  const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(field)
+  const lines = field.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
+  if (lines < 1.5 * parseFloat(lineHeight)) return true
+  return key === 'ArrowUp' ? field.selectionEnd === 0 : field.selectionStart === field.value.length
+}
+
 /**
  * Where a message is written: Enter sends it, also while the agent works,
  * which reads it as soon as it can, and Shift+Enter starts a new line. While
  * a turn runs and nothing is written, the button stops it. Over a message
  * that starts with a slash are the commands it can become, which the arrow
- * keys go through and Enter or Tab takes. With nothing written, ⌘↵ is for
- * what `onConfirm` does.
+ * keys go through and Enter or Tab takes. With nothing written, a key is for
+ * what the agent asks, as the one up from a message is, where `onAskKey`
+ * takes it.
  */
 export function Composer({
   sessionId,
   tool,
   working,
-  onConfirm,
+  onAskKey,
 }: {
   sessionId: string
   tool: ChatViewTool
   working: boolean
-  onConfirm: () => void
+  onAskKey: (event: KeyboardEvent) => boolean
 }) {
   const { chatView } = useMessages()
   const draft = useChatViews((state) => state.drafts[sessionId] ?? '')
@@ -88,14 +104,19 @@ export function Composer({
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (composes(event)) return
-    if (open && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    if (open && isAlone(event)) {
       onMenuKey(event)
       if (event.isDefaultPrevented()) return
+    }
+    // Here, as what is sent is no longer written once the page has the key.
+    if ((empty || (event.key === 'ArrowUp' && leavesField(event))) && onAskKey(event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
     }
     if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (!empty) sendChatMessage(sessionId)
-    else if (isSubmitKey(event) && !event.repeat) onConfirm()
   }
 
   return (

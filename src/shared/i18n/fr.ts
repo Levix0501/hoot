@@ -319,7 +319,6 @@ export const fr: Messages = {
       search: (count) =>
         count === 1 ? 'A effectué une recherche' : `A effectué ${count} recherches`,
       fetch: (count) => (count === 1 ? 'A récupéré une page' : `A récupéré ${count} pages`),
-      ask: (count) => (count === 1 ? 'A posé une question' : `A posé ${count} questions`),
       other: (count) => (count === 1 ? 'A utilisé un outil' : `A utilisé ${count} outils`),
     },
     andMore: (names, count) => parts`${names} et ${count} ${count === 1 ? 'autre' : 'autres'}`,
@@ -429,6 +428,9 @@ export const fr: Messages = {
     deny: 'Refuser',
     ownAnswer: 'Autre…',
     submit: 'Répondre',
+    nextQuestion: 'Suivant',
+    recommended: 'Recommandé',
+    unanswered: 'Sans réponse',
     approvePlan: 'Approuver',
     approveAndSend: 'Approuver et envoyer',
     keepPlanning: 'Continuer à planifier',

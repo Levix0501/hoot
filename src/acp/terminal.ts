@@ -44,8 +44,6 @@ function partText(part: ToolPart): string {
       return part.patch
     case 'input':
       return JSON.stringify(part.input, null, 2)
-    case 'answers':
-      return part.answers.map(({ question, answer }) => `${question} ${answer}`).join('\n')
     case 'todos':
       return part.todos.map(({ text }) => `- ${text}`).join('\n')
     case 'pages':
@@ -235,6 +233,12 @@ export class Terminal {
       case 'assistant': {
         const calls = deepSeekItems([row], true).flatMap((item) => {
           if (item.kind === 'plan') return [{ name: 'Plan', subject: firstLine(item.text) }]
+          if (item.kind === 'questions') {
+            return item.questions.map(({ question }) => ({
+              name: 'Question',
+              subject: firstLine(question),
+            }))
+          }
           return item.kind === 'calls' ? item.calls.flatMap(perFile) : []
         })
         const lines = calls.map(({ name, subject }) => `• ${safe(name)} ${dim(subject)}\n`)

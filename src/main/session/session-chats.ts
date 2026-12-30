@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { ChatViewAnswer, ChatViewCommand, ChatViewSendResult } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
 
@@ -69,6 +70,20 @@ export function allChats(
     editPlan: (sessionId, askId, plan) => of(sessionId).editPlan?.(sessionId, askId, plan),
     commands: (sessionId) => of(sessionId).commands(sessionId),
     picture: (sessionId, call, index) => of(sessionId).picture(sessionId, call, index),
+  }
+}
+
+/** How long a turn takes to end at most once the user said no in it, and how often to look whether it has. */
+const ENDED = { mostMs: 2_000, checkMs: 30 }
+
+/**
+ * Waits for the end of a turn in which the user said no to what the agent
+ * asked, for as long as it `runs`: a message that comes before that ends with
+ * it, so that the agent never reads it.
+ */
+export async function turnEnded(runs: () => boolean): Promise<void> {
+  for (let waited = 0; runs() && waited < ENDED.mostMs; waited += ENDED.checkMs) {
+    await sleep(ENDED.checkMs)
   }
 }
 

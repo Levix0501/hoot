@@ -11,7 +11,6 @@ import {
   deedsOf,
   isThought,
   namedFiles,
-  questionsIn,
   thoughtTitle,
   type Piece,
   type Step,
@@ -68,13 +67,11 @@ function stepWords(
   messages: Messages['chatView'],
   showWhat: (what: readonly Piece[]) => ReactNode,
 ): readonly ReactNode[] {
-  const { doing, did, starts, times, thinks, thought, subagent } = messages
+  const { doing, did, starts, thinks, thought, subagent } = messages
   if (isThought(step)) {
     const label = step.status === 'running' ? thinks : thought
     return [`${label} `, showWhat([{ text: thoughtTitle(step), isCode: false }])]
   }
-  const questions = questionsIn(step)
-  if (questions > 1) return [times.ask(questions)]
   const { verb, what, files, more, isCode } = callWords(step, folder)
   const besides = more === '' ? [] : [' ', showWhat([{ text: more, isCode: false }])]
   if (verb === null) return [what, ...besides]
@@ -94,7 +91,7 @@ function stepText(step: Step, folder: string, words: Messages['chatView']): stri
     .trim()
 }
 
-/** How long steps took, all of them, or take so far where that `goesOn`; nothing where it is not known, or was up to the user, as an answer is. */
+/** How long steps took, all of them, or take so far where that `goesOn`; nothing where it is not known. */
 function Time({
   steps,
   goesOn,
@@ -107,8 +104,7 @@ function Time({
   worksSince: number | null
   className?: string
 }) {
-  const own = steps.filter((step) => isThought(step) || questionsIn(step) === 0)
-  const elapsed = useElapsed(timeOf(own, worksSince), true)
+  const elapsed = useElapsed(timeOf(steps, worksSince), true)
   // The first tenth of a second, or a time that is not known.
   if (elapsed < (goesOn ? 100 : 1)) return null
   return (

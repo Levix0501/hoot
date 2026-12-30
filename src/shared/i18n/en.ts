@@ -315,7 +315,6 @@ export const en = {
       agent: (count: number) => (count === 1 ? 'Started a subagent' : `Started ${count} subagents`),
       search: (count: number) => (count === 1 ? 'Searched once' : `Searched ${count} times`),
       fetch: (count: number) => (count === 1 ? 'Fetched a page' : `Fetched ${count} pages`),
-      ask: (count: number) => (count === 1 ? 'Asked a question' : `Asked ${count} questions`),
       other: (count: number) => (count === 1 ? 'Used a tool' : `Used ${count} tools`),
     },
     /** Files it did something to: some by their names, and how many others. */
@@ -457,6 +456,12 @@ export const en = {
     /** An answer of the user's own, beside those the agent offers. */
     ownAnswer: 'Other…',
     submit: 'Submit',
+    /** Goes on to the next question, or past the last. */
+    nextQuestion: 'Next',
+    /** Beside an answer that the agent would pick. */
+    recommended: 'Recommended',
+    /** In place of the answer to a question that has none. */
+    unanswered: 'Not answered',
     approvePlan: 'Approve',
     approveAndSend: 'Approve and send',
     keepPlanning: 'Keep planning',

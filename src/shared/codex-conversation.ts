@@ -412,9 +412,7 @@ export function codexItems(rows: readonly ChatViewRow[], busy: boolean): ChatVie
     message: (id, text) => (approvals.has(id) ? null : { kind: 'message', id, text }),
     calls: ({ id, name, input }) => callsOf(id, name, fieldsOf(input), busy, ended),
     plan: ({ id, name, input }) =>
-      name === 'plan'
-        ? { text: textOf(fieldsOf(input).plan), approved: approved.has(id), words: '' }
-        : null,
+      name === 'plan' ? { text: textOf(fieldsOf(input).plan), approved: approved.has(id) } : null,
   })
 }
 
@@ -666,6 +664,8 @@ export function codexAskCard({ id, tool, input, suggestions }: ChatViewAsk): Ask
           })),
           several: false,
         })),
+        // Those it asks while it goes on are answered in a message (see `codexAnswers`).
+        ...(input.item !== undefined && { passes: true }),
       }
     case 'commandExecution': {
       const [script, host] = [textOf(input.script), textOf(input.host)]
@@ -722,7 +722,8 @@ export function codexReply(ask: ChatViewAsk, answer: ChatViewAnswer): unknown {
       const answers = listOf(ask.input.questions).map(({ id, question, options }) => {
         const given = answer.answers?.[textOf(question)] ?? ''
         const offered = listOf(options).some(({ label }) => label === given)
-        return [textOf(id), { answers: [offered ? given : `user_note: ${given}`] }]
+        const said = offered ? given : `user_note: ${given}`
+        return [textOf(id), { answers: given === '' ? [] : [said] }]
       })
       return { answers: Object.fromEntries(answers) }
     }

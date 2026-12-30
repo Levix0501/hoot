@@ -108,10 +108,11 @@ export function CardScroll({
   )
 }
 
-/** A small button of a card, by its icon; one that turns something on is `pressed` while that is. */
+/** A small button of a card, by its icon, with the `keys` that do the same, if any do; one that turns something on is `pressed` while that is. */
 export function CardButton({
   icon,
   label,
+  keys,
   pressed,
   className,
   onClick,
@@ -119,6 +120,7 @@ export function CardButton({
 }: {
   icon: IconSvgElement
   label: string
+  keys?: ReactNode
   pressed?: boolean
   className?: string
   onClick: () => void
@@ -152,7 +154,10 @@ export function CardButton({
           )}
         />
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>
+        {label}
+        {keys}
+      </TooltipContent>
     </Tooltip>
   )
 }

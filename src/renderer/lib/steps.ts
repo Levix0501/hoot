@@ -77,14 +77,6 @@ export function currentCall(steps: readonly Step[]): ToolCall | null {
   return lastBy(written, 'began') ?? lastBy(running, 'began') ?? lastBy(calls, 'ended')
 }
 
-/** How many questions a call asks the user, if it does. */
-export function questionsIn({ name, parts }: ToolCall): number {
-  if (name !== 'AskUserQuestion') return 0
-  const asked = parts.find((part) => part.kind === 'answers')
-  // A single one is no more than what the call is about until it is answered.
-  return asked?.answers.length ?? 1
-}
-
 /** What steps have in common that are counted together. */
 type Kind =
   | 'run'
@@ -95,7 +87,6 @@ type Kind =
   | 'delete'
   | 'search'
   | 'fetch'
-  | 'ask'
   | 'todos'
   | 'other'
 
@@ -175,7 +166,7 @@ export function deedsOf(
   const created = new Set<string>()
   for (const call of callsIn(steps).flatMap(perFile)) {
     const words = callWords(call, folder)
-    let kind = questionsIn(call) > 0 ? 'ask' : kindOf(words)
+    let kind = kindOf(words)
     if (kind === 'create') created.add(words.what)
     if (kind === 'edit' && created.has(words.what)) kind = 'create'
     const same = kinds.get(kind)
@@ -186,8 +177,6 @@ export function deedsOf(
     switch (kind) {
       case 'todos':
         return plain(calls.some((one) => one.words.verb === 'todos') ? did.todos : did.readTodos)
-      case 'ask':
-        return plain(times.ask(calls.reduce((sum, one) => sum + questionsIn(one.call), 0)))
       case 'run':
       case 'agent':
       case 'search':
@@ -242,7 +231,7 @@ function doingIn(steps: readonly Step[], folder: string): Doing {
   const kind = kinds.at(-1)
   if (kind === 'search') return 'searching'
   if (kind === undefined) return 'working'
-  if (kind === 'agent' || kind === 'todos' || kind === 'ask' || kind === 'other') return 'calling'
+  if (kind === 'agent' || kind === 'todos' || kind === 'other') return 'calling'
   const is = DOING[kind]
   return {
     is,
@@ -261,8 +250,9 @@ export function doingOf(
   if (status === 'idle') return null
   if (status === 'waiting') {
     // Claude Code says that it waits before what it asks is known here, which it may ask in its terminal alone.
-    const isPermission = asks.length === 0 && waitingFor === 'permission prompt'
-    return isPermission || !asks.every(isQuestion) ? 'awaitsApproval' : 'awaitsAnswer'
+    const [ask] = asks
+    const asksLeave = ask === undefined ? waitingFor === 'permission prompt' : !isQuestion(ask)
+    return asksLeave ? 'awaitsApproval' : 'awaitsAnswer'
   }
   if (compacting) return 'compacting'
   // Outside of a turn it can be at something else too, as a hook of the user's.

@@ -50,24 +50,6 @@ function Input({ input }: { input: Readonly<Record<string, unknown>> }) {
   )
 }
 
-/** What the user answered, each under its question, but for a single one that is `said` above the card. */
-function Answers({
-  answers,
-  said,
-}: Omit<Extract<ToolPart, { kind: 'answers' }>, 'kind'> & { said: string }) {
-  const isSaid = answers.length === 1 && answers[0]!.question.trim() === said
-  return (
-    <dl className="tool-prose flex flex-col gap-2 px-3 whitespace-pre-line" data-user-text="">
-      {answers.map(({ question, answer }) => (
-        <div key={question}>
-          {!isSaid && <dt className="text-muted-foreground">{question}</dt>}
-          <dd>{answer}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 /** A part of a card: what it is called, if it has to be, what can be done with it, and what it shows, if anything. */
 interface Shown {
   label: ReactNode
@@ -152,8 +134,6 @@ function shown(part: ToolPart, call: ToolCall, { card }: Messages['chatView']): 
         ),
       }
     }
-    case 'answers':
-      return { label: null, body: <Answers answers={part.answers} said={call.subject} /> }
     case 'todos':
       return { label: null, body: <Todos todos={part.todos} /> }
     case 'pages':

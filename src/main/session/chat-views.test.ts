@@ -21,7 +21,7 @@ import {
   type ChatViewEvent,
   type ChatViewRow,
 } from '../../shared/chat-view'
-import { claudeDecision, claudePlanFeedback } from '../../shared/claude-conversation'
+import { claudeDecision, claudeWords } from '../../shared/claude-conversation'
 import { writtenInput as writtenInputInHoot } from '../../shared/conversation-parts'
 import { removeTestFolder } from '../test-support'
 import {
@@ -1074,9 +1074,28 @@ describe('what Claude Code asks', () => {
     expect(await views.send(SESSION, '/compact')).toBe('sent')
     expect(hoot.content().asks).toHaveLength(1)
     expect(await views.send(SESSION, 'Smaller steps')).toBe('sent')
-    expect(await decision).toEqual(claudePlanFeedback('Smaller steps'))
+    expect(await decision).toEqual(claudeWords('Smaller steps'))
     expect(hoot.content().asks).toEqual([])
     expect(hoot.typed).toEqual(['/compact'])
+  })
+
+  it('is given what the user writes in place of an answer, but not what a subagent asks', async () => {
+    const { hoot, views } = await startSession()
+    const input = { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] }
+    const questions = views.ask(SESSION, asking('AskUserQuestion', input), never())
+    const next = views.ask(SESSION, asking('Bash', { command: 'ls' }), never())
+    expect(await views.send(SESSION, 'Neither')).toBe('sent')
+    expect(await questions).toEqual(claudeWords('Neither'))
+    expect(hoot.content().asks).toMatchObject([{ tool: 'Bash' }])
+    expect(await views.send(SESSION, 'Look first')).toBe('sent')
+    expect(await next).toEqual(claudeWords('Look first'))
+
+    const command = asking('Bash', { command: 'ls' })
+    command.input.agent_type = 'Explore'
+    void views.ask(SESSION, command, never())
+    expect(await views.send(SESSION, 'Go on')).toBe('sent')
+    expect(hoot.content().asks).toMatchObject([{ agent: 'Explore' }])
+    expect(hoot.typed).toEqual(['Go on'])
   })
 
   it('is about a plan the user can edit, which is in its file at once, and in what they approve', async () => {

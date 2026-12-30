@@ -47,7 +47,13 @@ import { parseProgramStatusReport, type ProgramState } from '../../shared/progra
 import type { CodexServer } from '../../shared/pty-protocol'
 import { pastedRequest } from '../worktrees/worktree-merges'
 import type { CodexConnection, CodexListener, RequestId } from './codex-client'
-import { commandOf, pictureIn, type ChatPicture, type SessionChats } from './session-chats'
+import {
+  commandOf,
+  pictureIn,
+  turnEnded,
+  type ChatPicture,
+  type SessionChats,
+} from './session-chats'
 
 /** How many turns of a conversation are read at a time. */
 const TURNS = 20
@@ -399,7 +405,7 @@ export class CodexChats implements SessionChats {
     const threadId = link.conversation.id
     const target =
       rest === '' ? { type: 'uncommittedChanges' } : { type: 'custom', instructions: rest }
-    await this.putPlanAway(link)
+    await this.putAskAway(link)
     const done =
       name === 'review'
         ? await this.request(link, 'review/start', { threadId, target })
@@ -1181,7 +1187,7 @@ export class CodexChats implements SessionChats {
   ): Promise<ChatViewSendResult> {
     const message: Message = { id: randomUUID(), text, input, state: 'sending' }
     link.messages.push(message)
-    await this.putPlanAway(link)
+    await this.putAskAway(link)
     return (await this.startTurn(link, message)) === 'refused' ? 'refused' : 'sent'
   }
 
@@ -1227,14 +1233,29 @@ export class CodexChats implements SessionChats {
     await sleep(CLOSED_MS)
   }
 
-  /** The user says something else than whether to go by the plan they are asked about, such as what to change in it. */
-  private async putPlanAway(link: Link): Promise<void> {
+  /**
+   * The user says something in place of an answer to what they are asked, such
+   * as what to change in a plan. To anything else that is a no, which ends the
+   * turn. What a subagent asks waits on.
+   */
+  private async putAskAway(link: Link): Promise<void> {
     const { page } = link
-    const by = page?.asks.map((pending) => pending.by).find(({ kind }) => kind === 'plan')
-    if (page == null || by?.kind !== 'plan') return
+    const pending = page?.asks.find(
+      ({ by }) =>
+        by.kind === 'plan' || (by.kind === 'request' && by.conversation === page.conversation.id),
+    )
+    if (page == null || pending === undefined) return
+    const { ask, by } = pending
+    if (by.kind === 'request') {
+      if (ask === null) return
+      this.answer(link.sessionId, ask.id, { allow: false })
+      await turnEnded(() => page.turn !== null)
+      return
+    }
+    if (by.kind !== 'plan') return
     link.asked.set(by.item, null)
     this.change(link, () => {
-      page.asks = page.asks.filter((pending) => pending.by !== by)
+      page.asks = page.asks.filter((other) => other !== pending)
     })
     await this.closePlan(link)
   }

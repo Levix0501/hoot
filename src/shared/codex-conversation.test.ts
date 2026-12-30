@@ -50,6 +50,7 @@ const shown = (...turns: Fields[]) =>
   itemsOf(...turns).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
     if (item.kind === 'notice') return `${item.level}: ${item.text}`
+    if (item.kind === 'questions') return `asked: ${item.answers?.join() ?? ''}`
     return item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended'
       ? item.kind
       : item.text

@@ -112,6 +112,8 @@ export interface ChatViewRow {
   detail?: string
   /** Of where the agent was done: how long it had worked (see `ChatViewContent.worked`). */
   took?: number
+  /** What the agent asked the user where it does not keep that itself, which the window notes too. */
+  asked?: AnsweredQuestions
   uses?: ChatViewToolUse[]
   results?: ChatViewToolResult[]
 }
@@ -460,8 +462,6 @@ export type ToolPart =
   | { kind: 'output'; text: string; failed: boolean; exit?: number }
   /** Markdown, such as a plan, or what a subagent was asked and answered. */
   | { kind: 'prose'; text: string }
-  /** Questions, each with its answer. */
-  | { kind: 'answers'; answers: { question: string; answer: string }[] }
   /** All that the agent means to do, as it was after the call. */
   | { kind: 'todos'; todos: Todo[] }
   /** The pages that a search found. */
@@ -536,6 +536,8 @@ export type ChatViewItem =
       /** What it went on to do without asking, once the user approved it, where that is known. */
       mode?: PlanMode
     }
+  /** What the agent asked the user. */
+  | ({ kind: 'questions'; id: string } & AnsweredQuestions)
   /** What a command of the agent's own, or of the user's, printed. */
   | { kind: 'output'; id: string; text: string }
   /** Something the agent was told, or its tool tells the user. */
@@ -571,6 +573,13 @@ export interface AskedQuestion {
   current?: string
 }
 
+/** Questions of the agent's, with what the user answered. */
+export interface AnsweredQuestions {
+  questions: readonly AskedQuestion[]
+  /** The answer to each, empty where they gave none; `null` before they have. */
+  answers: readonly string[] | null
+}
+
 /** Something the agent asks, as the chat view shows it. */
 export type AskCard =
   | {
@@ -580,7 +589,12 @@ export type AskCard =
       /** What allowing it from now on takes in, where the agent suggests it. */
       always: AlwaysAllowed | null
     }
-  | { kind: 'questions'; questions: AskedQuestion[] }
+  | {
+      kind: 'questions'
+      questions: AskedQuestion[]
+      /** Whether nothing of them is to stay in the conversation: the answers come as a message of the user's, or are of no account to it. */
+      passes?: boolean
+    }
   | {
       kind: 'plan'
       /** The plan the agent is to go by; `null` for one that is in the conversation already. */

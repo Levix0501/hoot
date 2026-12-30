@@ -44,6 +44,7 @@ const shown = (...messages: Fields[]) =>
   itemsOf(...messages).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
     if (item.kind === 'notice') return `${item.level}: ${item.text}`
+    if (item.kind === 'questions') return `asked: ${item.answers?.join() ?? ''}`
     return item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended'
       ? item.kind
       : item.text
@@ -92,14 +93,10 @@ describe('the conversation', () => {
     const thought = { type: 'reasoning', text: 'Hm.', time: { created: 5, completed: 90 } }
     expect(itemsOf(step([thought]))).toMatchObject([{ kind: 'thought', began: 5, ended: 90 }])
     const calls = times.flatMap((time) => callsOf({ ...tool('shell', { command: 'ls' }), time }))
-    // How long a question takes is how long the user does.
-    const questions = [{ question: 'Which?', options: [] }]
-    calls.push(...callsOf({ ...tool('question', { questions }), time: times[2] }))
     expect(calls.map(({ began, ended }) => [began, ended])).toEqual([
       [5, undefined],
       [5, undefined],
       [5, 90],
-      [undefined, undefined],
     ])
   })
 
@@ -481,24 +478,35 @@ describe('a call', () => {
     expect(other).not.toHaveProperty('pictures')
   })
 
-  it('of a question shows what was answered', () => {
-    const questions = [{ question: 'Which color?' }, { question: 'Which sizes?' }]
+  it('that asks something is its questions, with what the user answered to each', () => {
+    const questions = [
+      { question: 'Which color?', header: 'Color', options: [{ label: 'Red' }] },
+      { question: 'Which sizes?', options: [], multiple: true },
+    ]
+    const asked = (more: Fields) => itemsOf(step([tool('question', { questions }, more)]))
     const answers = [['Red'], ['S', 'other']]
-    expect(callsOf(tool('question', { questions }, { metadata: { answers } }))).toMatchObject([
+    expect(asked({ status: 'running' })).toMatchObject([
       {
-        name: 'AskUserQuestion',
-        subject: 'Which color?',
-        parts: [
-          {
-            answers: [
-              { question: 'Which color?', answer: 'Red' },
-              { question: 'Which sizes?', answer: 'S, other' },
-            ],
-          },
+        kind: 'questions',
+        questions: [
+          { question: 'Which color?', header: 'Color', options: [{ label: 'Red' }] },
+          { question: 'Which sizes?', several: true },
         ],
+        answers: null,
       },
     ])
-    expect(callsOf(tool('question', '{"ques', { status: 'streaming' }), true)).toEqual([])
+    expect(asked({ metadata: { answers } })).toMatchObject([
+      { kind: 'questions', answers: ['Red', 'S, other'] },
+    ])
+    const failed = (why: string) => asked({ status: 'error', error: { message: why } })
+    expect(failed('The user dismissed this question')).toMatchObject([
+      { kind: 'questions', answers: ['', ''] },
+    ])
+    // What went wrong is a call as any other.
+    expect(failed('Too many questions')).toMatchObject([
+      { kind: 'calls', calls: [{ status: 'failed', subject: 'Which color?' }] },
+    ])
+    expect(itemsOf(step([tool('question', '{"ques', { status: 'streaming' })]))).toEqual([])
   })
 
   it('of a subagent runs until that has answered, which shows with it', () => {
@@ -683,7 +691,8 @@ describe('what OpenCode asks', () => {
       openCodeAnswers(asked, { 'Which color?': color, 'Which sizes?': sizes })
     expect(answers('Red', 'S')).toEqual({ q0: 'Red', q1: ['S'] })
     expect(answers('My own', 'M, tall, L')).toEqual({ q0: 'My own', q1: ['M, tall', 'L'] })
-    expect(answers('', 'S, some, others')).toEqual({ q0: '', q1: ['S', 'some, others'] })
+    // One without an answer is not among them.
+    expect(answers('', 'S, some, others')).toEqual({ q1: ['S', 'some, others'] })
     // Any other form is the terminal's to answer.
     expect(openCodeQuestions({ ...form, metadata: { kind: 'websearch.provider' } })).toBeNull()
   })

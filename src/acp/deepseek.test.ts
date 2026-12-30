@@ -471,6 +471,28 @@ describe('what the harness asks', () => {
     })
   })
 
+  it('is told no where the user writes something else, which it goes on with', async () => {
+    const started = start()
+    await working(started)
+    harness.tell({ ...approval, given: null })
+    await started.session.send('Use the cache')
+    expect(harness.told).toMatchObject([
+      { do: 'answer', id: 4, answer: 'rejected' },
+      { do: 'steer', text: 'Use the cache' },
+    ])
+
+    // Putting questions away ends its turn.
+    const questions = [{ id: 'q', question: 'Which?', options: [{ label: 'A' }] }]
+    harness.tell({ told: 'asked', id: 1, kind: 'questions', questions })
+    await started.session.send('Neither')
+    expect(harness.asked('session/cancel')).toHaveLength(1)
+    harness.tell({ told: 'withdrawn', id: 1 })
+    harness.tell({ told: 'status', status: 'idle' })
+    await settled()
+    expect(harness.asked('session/prompt').at(-1)).toMatchObject({ prompt: words('Neither') })
+    expect(harness.told).toHaveLength(2)
+  })
+
   it.each([
     [
       'in the terminal',

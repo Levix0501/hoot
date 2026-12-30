@@ -7,6 +7,7 @@ import { formatFewTokens } from '../../lib/info-bar'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
 import type { Doing } from '../../lib/steps'
+import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import { Arriving, useArrival } from './arrivals'
 
@@ -144,6 +145,8 @@ function Now({
   const tokens = beforeThought === null ? 0 : Math.max(0, written - beforeThought.written)
   const says = isQuiet ? (wrote ? 'prepares' : 'awaitsModel') : is === 'calling' ? 'working' : is
   const text = now[says]
+  /** Whether it is the user's turn, for which it waits. */
+  const isTheirs = is === 'awaitsAnswer' || is === 'awaitsApproval'
   const arrives = useArrival(`now:${says}`)
   return (
     <>
@@ -155,8 +158,8 @@ function Now({
       )}
       <Lit
         ref={arrives}
-        lit={is !== 'awaitsAnswer' && is !== 'awaitsApproval'}
-        className="overflow-clip"
+        lit={!isTheirs}
+        className={cn('overflow-clip', isTheirs && TEXT_COLORS.amber)}
       >
         {typeof text === 'string' ? text : text(count)}
       </Lit>

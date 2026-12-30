@@ -200,11 +200,19 @@ export class DeepSeekSession implements Session {
       return true
     }
     const name = /^\/([\w-]+)(?!\S)/.exec(text)?.[1]
-    // What is said while it asks about its plan is what to change in that.
-    const plan = this.conversation.asks.find((ask) => deepSeekAskCard(ask).kind === 'plan')
-    if (plan !== undefined && name === undefined) {
-      this.changePlan(plan, text)
-      return true
+    const [ask] = this.conversation.asks
+    // What is said while it asks something is in place of an answer to that.
+    if (ask !== undefined && name === undefined) {
+      const { kind } = deepSeekAskCard(ask)
+      if (kind === 'plan') {
+        this.changePlan(ask, text)
+        return true
+      }
+      // Putting its questions away ends the turn, after which it goes on with what is held.
+      const ends = kind === 'questions' && this.pending.get(ask.id)?.asked !== null
+      if (ends) this.held.push(text)
+      this.answer(ask, { allow: false })
+      if (ends) return true
     }
     await this.picking
     this.sent(this.id)

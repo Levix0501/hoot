@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import type { ChatViewAsk } from '../../shared/chat-view'
-import { firstAsks, thoughtItems, writtenItems } from './chat-readers'
+import {
+  askedAs,
+  askedId,
+  firstAsk,
+  keptQuestions,
+  thoughtItems,
+  writtenItems,
+} from './chat-readers'
 
 const ask = (id: number, tool: string, input: ChatViewAsk['input']) =>
   ({ id, tool, input, agent: null, suggestions: [] }) satisfies ChatViewAsk
@@ -32,12 +39,35 @@ it('has the calls an agent writes as those that run, of which it has yet to writ
   ])
 })
 
-it('has whether to go by a plan apart from what else an agent asks, each the first there is', () => {
-  const plans = [1, 3].map((id) => ask(id, 'ExitPlanMode', { plan: `# Plan ${id}` }))
-  const others = [2, 4].map((id) => ask(id, 'Bash', { command: 'ls' }))
-  expect(firstAsks('claude', [])).toEqual({ plan: null, other: null })
-  expect(firstAsks('claude', [others[0]!, plans[0]!, others[1]!, plans[1]!])).toEqual({
-    plan: { ask: plans[0], card: expect.objectContaining({ kind: 'plan', plan: '# Plan 1' }) },
-    other: { ask: others[0], card: expect.objectContaining({ kind: 'approval' }) },
+it('has what an agent asks one after the other, the first of it first', () => {
+  const plan = ask(1, 'ExitPlanMode', { plan: '# Plan' })
+  const command = ask(2, 'Bash', { command: 'ls' })
+  expect(firstAsk('claude', [])).toBeNull()
+  expect(firstAsk('claude', [command, plan])).toEqual({
+    ask: command,
+    card: expect.objectContaining({ kind: 'approval' }),
   })
+  const asked = firstAsk('claude', [plan, command])
+  expect(asked).toEqual({
+    ask: plan,
+    card: expect.objectContaining({ kind: 'plan', plan: '# Plan' }),
+  })
+  expect(askedAs(asked, 'plan')).toBe(asked)
+  expect(askedAs(asked, 'questions')).toBeNull()
+})
+
+/** Questions of a single one. */
+const asks = (question: string) => [{ question, header: '', options: [], several: false }]
+
+it('has where an agent keeps the questions it asks itself, which is where it asked them last', () => {
+  const items = [
+    { id: '1', questions: asks('Which?') },
+    { id: '2', questions: asks('Which?') },
+    { id: '3', questions: asks('Why?') },
+    { id: '4' },
+    // Kept in its place.
+    { id: askedId(ask(5, 'questions', {})), questions: asks('How?') },
+  ]
+  expect(keptQuestions(items, asks('Which?'))).toBe('2')
+  expect(keptQuestions(items, asks('How?'))).toBeNull()
 })

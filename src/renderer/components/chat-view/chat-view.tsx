@@ -13,7 +13,7 @@ import {
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
 import { api } from '../../lib/api'
-import { firstAsks } from '../../lib/chat-readers'
+import { firstAsk } from '../../lib/chat-readers'
 import type { FilePlace } from '../../lib/file-previews'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
@@ -23,7 +23,7 @@ import type { UiSession } from '../../store/app-store'
 import {
   addChatFiles,
   addChatPicture,
-  answerChat,
+  chatAsk,
   chatField,
   showChat,
   stopChatTurn,
@@ -32,17 +32,17 @@ import {
 import { findNamedFilesAgain } from '../../store/named-files'
 import { pictureInChat, picturesInChat } from '../../store/pictures-in-chat'
 import { COUNT_COLORS } from '../tasks/work-changes'
+import { ToolIcon } from '../tool-icon'
 import { Button } from '../ui/button'
 import { Arrivals, useArrival } from './arrivals'
-import { AskCard } from './ask-card'
 import { ChatMenu, pictureUnder } from './chat-menu'
 import { ChatSessionProvider, type ChatSession } from './chat-session'
-import { Composer, composes } from './composer'
+import type { AskAnswer } from './choices'
+import { Composer, composes, isAlone } from './composer'
 import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
 import { Notices } from './notice'
 import { PictureViewer } from './picture-viewer'
-import type { PlanAnswer } from './plan-reply'
 import { TableViewer } from './table-viewer'
 
 /** The type of what is dragged with a picture of a chat: the address it shows from. */
@@ -50,6 +50,23 @@ const DRAGGED_PICTURE = 'application/x-hoot-picture'
 
 /** How long the agent waits for something the chat knows nothing of before it says so: what it asks comes a moment after. */
 const UNKNOWN_ASK_MS = 1_000
+
+/** Whether what the keys are at in what the agent asks is in sight; it comes there if not, so that no key answers what the user does not see. */
+function showsAsk(sessionId: string): boolean {
+  const card = chatAsk(sessionId)
+  const view = card?.closest('[data-chat-scroller]')
+  if (card == null || view == null) return true
+  const lit = card.querySelector('[data-lit]') ?? card
+  const isInSight = () => {
+    const { top, bottom } = lit.getBoundingClientRect()
+    const around = view.getBoundingClientRect()
+    return top >= around.top - 1 && bottom <= around.bottom + 1
+  }
+  if (isInSight()) return true
+  card.scrollIntoView({ block: 'end' })
+  if (!isInSight()) lit.scrollIntoView({ block: 'nearest' })
+  return false
+}
 
 /** Has a picture of the chat that begins to be dragged go along as that alone. */
 function dragPicture({ target, dataTransfer }: DragEvent) {
@@ -80,7 +97,10 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
       data-chat-field=""
       data-testid="chat-waits-in-terminal"
     >
-      <span className="min-w-0 flex-1">{chatView.waitsInTerminal(getTool(toolId).label)}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+        <ToolIcon toolId={toolId} className="size-4 shrink-0" />
+        {chatView.waitsInTerminal(getTool(toolId).label)}
+      </span>
       <Button size="sm" onClick={() => showChat(id, false)}>
         {chatView.showTerminal}
       </Button>
@@ -90,26 +110,24 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
 
 /**
  * A session as a chat, over its terminal, in which its agent goes on: the
- * conversation, what the agent warns of now, and under it where a message is
- * written, or what the agent asks, but for whether to go by its plan, which
- * the conversation has. What waits for the user in another way, as a menu of
- * the agent's does, is answered in the terminal. It takes the
- * keyboard as the terminal does, while its pane is the focused one
+ * conversation, with what the agent asks in it, what the agent warns of now,
+ * and under it where a message is written. What waits for the user in another
+ * way, as a menu of the agent's does, is answered in the terminal. It takes
+ * the keyboard as the terminal does, while its pane is the focused one
  * (`focused`); what is typed anywhere in it, dropped on it or pasted goes
- * into the message, and Escape stops the turn.
+ * into the message. While none is written, or the card of what the agent asks
+ * has the keyboard, keys answer that, to which Escape says no, or else it
+ * stops the turn.
  */
 export function ChatView({ session, focused }: { session: UiSession; focused: boolean }) {
   const { chatView } = useMessages()
-  const { id } = session
+  const { id, toolId } = session
   const view = useChatViews((state) => state.views[id])
   const tool = view?.tool ?? null
   const page = useRef<HTMLElement>(null)
   const { now, rows, asks } = view?.content ?? EMPTY_CHAT_VIEW
-  const { plan, other } = useMemo(
-    () => (tool === null ? { plan: null, other: null } : firstAsks(tool, asks)),
-    [tool, asks],
-  )
-  const answersPlan = useRef<PlanAnswer>(null)
+  const asked = useMemo(() => (tool === null ? null : firstAsk(tool, asks)), [tool, asks])
+  const answers = useRef<AskAnswer>(null)
   const notices = useMemo(() => {
     const said = now.length === 0 ? [] : (rows ?? []).filter(({ role }) => role === 'notice')
     return unsaidNotices(now, said)
@@ -118,15 +136,15 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     view?.content.status === 'waiting' && asks.length === 0,
     UNKNOWN_ASK_MS,
   )
-  const field = other !== null ? `ask:${other.ask.id}` : waitsElsewhere ? 'terminal' : 'message'
+  const field = waitsElsewhere ? 'terminal' : 'message'
   const writes = field === 'message'
   const folder = session.worktreePath ?? session.projectRoot
   const [preview] = useState(() => PreviewCard.createHandle<FilePlace>())
   /** The table that is shown large (see `TableViewer`). */
   const [table, showTable] = useState<string | null>(null)
   const chat = useMemo(
-    (): ChatSession => ({ id, folder, writes, preview, showTable }),
-    [id, folder, writes, preview],
+    (): ChatSession => ({ id, tool: toolId, folder, writes, preview, showTable }),
+    [id, toolId, folder, writes, preview],
   )
 
   // What it named before it made that is there once it is done.
@@ -158,22 +176,48 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   if (view === undefined || tool === null) return null
   const { turn } = view.content
 
+  /** Whether a key is for what the agent asks, which has the keyboard, or is typed where no message is written. */
+  const takesKey = (event: KeyboardEvent): boolean => {
+    const { current } = answers
+    if (current === null) return false
+    if (isSubmitKey(event)) {
+      if (!event.repeat && showsAsk(id)) current.answer(true)
+      return true
+    }
+    const does = isAlone(event) ? current.press?.(event) : null
+    if (does == null) return false
+    if (showsAsk(id)) does()
+    return true
+  }
+  const writesMessage = () => (useChatViews.getState().drafts[id] ?? '').trim() !== ''
+  /** The same in the message box; from a message that waits there, the card gets the keyboard first. */
+  const takesFieldKey = (event: KeyboardEvent): boolean => {
+    if (!writesMessage()) return takesKey(event)
+    if (answers.current?.press === undefined) return false
+    showsAsk(id)
+    chatAsk(id)?.focus({ preventScroll: true })
+    return true
+  }
   const onKeyDown = (event: KeyboardEvent) => {
     // What lies over the page, as a picture shown large, takes its own keys.
     if (composes(event) || !event.currentTarget.contains(event.target as Node)) return
     if (event.key === 'Escape') {
       if (event.repeat) return
-      if (answersPlan.current !== null) answersPlan.current.answer(false)
-      else if (turn !== null) stopChatTurn(id)
+      if (answers.current === null) {
+        if (turn !== null) stopChatTurn(id)
+      } else if (showsAsk(id)) answers.current.answer(false)
       return
     }
     // Elsewhere than in the message box, which does so by itself.
-    if (isSubmitKey(event) && !event.isDefaultPrevented()) {
-      const draft = useChatViews.getState().drafts[id] ?? ''
-      if (draft.trim() === '' && !event.repeat) answersPlan.current?.answer(true)
-      return
+    const isOnAsk = event.target === chatAsk(id)
+    const isOnPage = event.target === event.currentTarget || isOnAsk
+    if ((isOnPage || isSubmitKey(event)) && !event.isDefaultPrevented()) {
+      if ((isOnAsk || !writesMessage()) && takesKey(event)) {
+        event.preventDefault()
+        return
+      }
     }
-    if (event.target !== event.currentTarget || event.altKey) return
+    if (!isOnPage || event.altKey) return
     const command = event.metaKey || event.ctrlKey
     if (command ? event.key.toLowerCase() === 'v' : event.key.length === 1) chatField(id)?.focus()
   }
@@ -246,8 +290,9 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           tool={tool}
           view={view}
           folder={folder}
-          plan={plan}
-          answersPlan={answersPlan}
+          asked={asked}
+          waitsElsewhere={waitsElsewhere}
+          answers={answers}
         />
         <Arrivals>
           <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-2">
@@ -258,22 +303,14 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
             >
               <Notices notices={notices} />
             </div>
-            {other !== null ? (
-              <AskCard
-                key={other.ask.id}
-                ask={other.card}
-                agent={other.ask.agent}
-                folder={folder}
-                onAnswer={(answer) => answerChat(id, other.ask.id, answer)}
-              />
-            ) : waitsElsewhere ? (
+            {waitsElsewhere ? (
               <WaitsInTerminal session={session} />
             ) : (
               <Composer
                 sessionId={id}
                 tool={tool}
                 working={turn !== null}
-                onConfirm={() => answersPlan.current?.answer(true)}
+                onAskKey={takesFieldKey}
               />
             )}
           </div>

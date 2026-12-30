@@ -5,7 +5,9 @@
  */
 import type {
   AlwaysAllowed,
+  AnsweredQuestions,
   AskCard,
+  AskedQuestion,
   ChatViewAsk,
   ChatViewItem,
   ChatViewRow,
@@ -16,7 +18,6 @@ import type {
 } from './chat-view'
 import { isChatPicture, withPictures } from './chat-view-pictures'
 import {
-  answerParts,
   callOfChanges,
   changeCall,
   changesIn,
@@ -34,6 +35,7 @@ import {
   MAX_CHANGE,
   newLines,
   outputParts,
+  pickedIn,
   pictured,
   plain,
   printed,
@@ -43,6 +45,7 @@ import {
   textOf,
   todoList,
   todoOf,
+  unanswered,
   unsaidParts,
 } from './conversation-parts'
 
@@ -380,7 +383,40 @@ export function openCodeItems(rows: readonly ChatViewRow[], busy: boolean): Chat
       const call = fieldsOf(input)
       return call.status === 'unwritten' ? [] : callsOf(id, name, call, busy)
     },
+    questions: ({ name, input }) => (name === 'question' ? questionsOf(fieldsOf(input)) : null),
   })
+}
+
+/** How what came of questions reads that the user put away, or stopped OpenCode at. */
+const PUT_AWAY = /\bdismissed\b|\babort|\binterrupt|\bcancel/i
+
+/** The questions a call asks; `null` before it says what it asks, and for one that went wrong, which is a call as all are. */
+function questionsOf(call: Fields): AnsweredQuestions | null {
+  const questions = listOf(fieldsOf(call.given).questions).map(
+    ({ question, header, options, multiple }): AskedQuestion => ({
+      question: textOf(question),
+      header: textOf(header),
+      options: listOf(options).map(({ label, description }) => ({
+        label: textOf(label),
+        description: textOf(description),
+        preview: null,
+      })),
+      several: multiple === true,
+    }),
+  )
+  if (questions.length === 0) return null
+  if (call.status === 'error') {
+    return PUT_AWAY.test(textOf(call.output)) ? unanswered(questions) : null
+  }
+  if (!Array.isArray(call.answers)) return { questions, answers: null }
+  const answers: unknown[] = call.answers
+  return {
+    questions,
+    answers: questions.map((_question, index) => {
+      const answer = answers[index]
+      return Array.isArray(answer) ? answer.map(textOf).join(', ') : ''
+    }),
+  }
 }
 
 /** How a call is doing. */
@@ -502,20 +538,9 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
       return make('TodoWrite', '', status === 'failed' ? {} : todoList(todos))
     }
     case 'question': {
-      const questions = listOf(given.questions)
+      const [first] = listOf(given.questions)
       // Not before it says what it asks.
-      if (questions.length === 0) return []
-      const answers: unknown[] = Array.isArray(call.answers) ? call.answers : []
-      const answered = questions.map(({ question }, index) => {
-        const answer = answers[index]
-        return {
-          question: textOf(question),
-          answer: Array.isArray(answer) ? answer.map(textOf).join(', ') : '',
-        }
-      })
-      return make('AskUserQuestion', questions[0]!.question, {
-        parts: [...answerParts(answered), ...(status === 'failed' ? output : [])],
-      })
+      return first === undefined ? [] : make('AskUserQuestion', first.question)
     }
     case 'subagent': {
       // What the call itself gives back of one that goes on is meant for the agent.
@@ -672,18 +697,14 @@ export function openCodeAnswers(
   answers: Readonly<Record<string, string>>,
 ): Record<string, string | string[]> {
   return Object.fromEntries(
-    questionsIn(input).map(({ key, question, options, several }) => {
-      const answer = answers[question] ?? ''
-      if (!several) return [key, options.find(({ label }) => label === answer)?.value ?? answer]
-      // What the user picked, in the order it is offered, and after it what they wrote themselves.
-      const picked: string[] = []
-      let rest = answer
-      for (const { label, value } of options) {
-        if (rest !== label && !rest.startsWith(`${label}, `)) continue
-        picked.push(value)
-        rest = rest.slice(label.length + 2)
-      }
-      return [key, rest === '' ? picked : [...picked, rest]]
+    questionsIn(input).flatMap(({ key, question, options, several }) => {
+      const asked = { options: options.map((each) => ({ ...each, preview: null })), several }
+      const { labels, own } = pickedIn(asked, answers[question] ?? '')
+      const picked = labels.map((label) => options.find((each) => each.label === label)!.value)
+      const given = own === '' ? picked : [...picked, own]
+      // What the user left out has no answer of its own.
+      if (given.length === 0) return []
+      return [[key, several ? given : given[0]!]]
     }),
   )
 }

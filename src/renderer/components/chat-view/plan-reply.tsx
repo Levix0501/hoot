@@ -27,15 +27,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
+import { Kbd } from '../ui/kbd'
 import { Textarea } from '../ui/textarea'
-import { AnswerButtons } from './ask-card'
 import { useChatSession } from './chat-session'
+import { useStrayClicks, type AskAnswer } from './choices'
 import { composes } from './composer'
-
-/** What gives a plan the user's answer from the keyboard. */
-export interface PlanAnswer {
-  answer(allow: boolean): void
-}
 
 /** What the user is asked about a plan. */
 export interface PlanAsk {
@@ -43,7 +39,7 @@ export interface PlanAsk {
   /** The modes to pick from, as the agent's terminal has them, where that is known (see `ChatViewContent.offered`). */
   modes: readonly PlanMode[]
   /** Has the answer given from the keyboard. */
-  answers: RefObject<PlanAnswer | null>
+  answers: RefObject<AskAnswer | null>
   onAnswer: (allow: boolean, mode?: PlanMode) => void
   /** Takes in the plan as the user edited it. */
   onEdit: (text: string) => void
@@ -125,7 +121,7 @@ export function PlanReply({
   ask,
   onLeaveEditor,
 }: {
-  ref: Ref<PlanAnswer> | undefined
+  ref: Ref<AskAnswer> | undefined
   ask: PlanAsk
   /** Goes back from editing the plan, which Escape does first; `null` while the user does not. */
   onLeaveEditor: (() => void) | null
@@ -188,34 +184,47 @@ export function PlanReply({
         onKeyDown={onKeyDown}
         data-testid="chat-plan-reply"
       />
-      <AnswerButtons
-        confirm={writes ? send : approve}
-        confirmLabel={writes ? chatView.send : chatView.approvePlan}
-        keys={writes ? 'enter' : hasMessage ? null : 'submit'}
-        cancel={writes ? null : () => ask.onAnswer(false)}
-        cancelLabel={ask.card.stops ? common.cancel : chatView.keepPlanning}
-        escapes={onLeaveEditor === null}
-        more={
-          (!writes || goesAlong) && (
-            <>
-              {mode !== undefined && (
-                <ModePicker modes={ask.modes} mode={mode} onPick={setPicked} />
-              )}
-              {goesAlong && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={approveAndSend}
-                  data-testid="chat-plan-approve-and-send"
-                >
-                  {chatView.approveAndSend}
-                  <SubmitKeys className="h-5" />
-                </Button>
-              )}
-            </>
-          )
-        }
-      />
+      <div className="flex items-end gap-2 py-3 pr-3 pl-1.25" onClickCapture={useStrayClicks()}>
+        {!writes && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => ask.onAnswer(false)}
+            data-testid="chat-ask-cancel"
+          >
+            {ask.card.stops ? common.cancel : chatView.keepPlanning}
+            {onLeaveEditor === null && <Kbd aria-hidden>Esc</Kbd>}
+          </Button>
+        )}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+          {(!writes || goesAlong) && mode !== undefined && (
+            <ModePicker modes={ask.modes} mode={mode} onPick={setPicked} />
+          )}
+          {goesAlong && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={approveAndSend}
+              data-testid="chat-plan-approve-and-send"
+            >
+              {chatView.approveAndSend}
+              <SubmitKeys className="h-5" />
+            </Button>
+          )}
+          <Button size="sm" onClick={writes ? send : approve} data-testid="chat-ask-confirm">
+            {writes ? chatView.send : chatView.approvePlan}
+            {writes ? (
+              <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground/70">
+                ↵
+              </Kbd>
+            ) : (
+              !hasMessage && (
+                <SubmitKeys className="h-5 *:bg-primary-foreground/15 *:text-primary-foreground/70" />
+              )
+            )}
+          </Button>
+        </span>
+      </div>
     </div>
   )
 }

@@ -4,8 +4,8 @@ import {
   claudeAskCard,
   claudeDecision,
   claudeItems,
-  claudePlanFeedback,
   claudePlanFile,
+  claudeWords,
   namesPastedPicture,
   toolCall,
 } from './claude-conversation'
@@ -23,6 +23,7 @@ const shown = (rows: ChatViewRow[], busy = false) =>
     if (item.kind === 'calls') return ['calls', ...item.calls.map(({ subject }) => subject)]
     if (item.kind === 'compacted') return ['compacted', item.summary]
     if (item.kind === 'background') return [item.state, item.call?.subject ?? null, item.text]
+    if (item.kind === 'questions') return ['questions', item.answers]
     return item.kind === 'stopped' || item.kind === 'ended' ? [item.kind] : [item.kind, item.text]
   })
 
@@ -34,7 +35,7 @@ const resultRow = (id: string): ChatViewRow =>
 /** What Claude Code is told where the user wants something changed in a plan. */
 const feedback = (words: string) =>
   (
-    claudePlanFeedback(words) as {
+    claudeWords(words) as {
       hookSpecificOutput: { decision: { behavior: string; message: string } }
     }
   ).hookSpecificOutput.decision
@@ -135,6 +136,42 @@ describe('claudeItems', () => {
         kind: 'calls',
         calls: [{ status: 'failed', parts: [{ kind: 'prose' }, { failed: true }] }],
       },
+    ])
+  })
+
+  it('has questions by themselves, with the answers, and what the user said in place of any as their message', () => {
+    const input = { questions: [{ question: 'Which?', options: [{ label: 'Blue' }] }] }
+    const asks = { id: '1', name: 'AskUserQuestion', input }
+    const after = (result: Partial<ChatViewToolResult>) => {
+      const came = { id: '1', text: '', isError: false, ...result }
+      return claudeItems(
+        [row('assistant', '', { uses: [asks] }), row('user', '', { results: [came] })],
+        true,
+      )
+    }
+    const options = [{ label: 'Blue', description: '', preview: null }]
+    const questions = [{ question: 'Which?', header: '', options, several: false }]
+    const asked = { kind: 'questions', id: '1', questions }
+    const waits = row('assistant', '', { uses: [asks] })
+    expect(claudeItems([waits], true)).toEqual([{ ...asked, answers: null }])
+    // It has yet to write what it asks.
+    const unwritten = row('assistant', '', { uses: [{ ...asks, input: {} }] })
+    expect(claudeItems([unwritten], true)).toEqual([])
+    const answers = { 'Which?': 'Blue' }
+    expect(after({ result: { answers } })).toEqual([{ ...asked, answers: ['Blue'] }])
+    const none = { ...asked, answers: [''] }
+    const stopped = "The user doesn't want to take this action right now. STOP what you are doing"
+    expect(after({ text: stopped, isError: true })).toEqual([none])
+    expect(after({ text: feedback('Neither').message, isError: true })).toEqual([
+      none,
+      { kind: 'message', id: '1/words', text: 'Neither' },
+    ])
+    // Claude Code's own words, not the user's.
+    const talks = 'The user wants to clarify these questions.'
+    expect(after({ text: feedback(talks).message, isError: true })).toEqual([none])
+    // What went wrong is a call as any other.
+    expect(after({ text: 'InputValidationError', isError: true })).toMatchObject([
+      { kind: 'calls', calls: [{ status: 'failed', subject: 'Which?' }] },
     ])
   })
 
@@ -542,16 +579,7 @@ describe('toolCall', () => {
     expect(call('Bash', { command: 'cat a' }, { text: note }).parts).toHaveLength(2)
   })
 
-  it('shows what the user answered, a list, and what a subagent was asked and said', () => {
-    expect(
-      call(
-        'AskUserQuestion',
-        { questions: [{ question: 'Which?' }] },
-        { result: { answers: { 'Which?': 'Blue' } } },
-      ).parts,
-    ).toEqual([{ kind: 'answers', answers: [{ question: 'Which?', answer: 'Blue' }] }])
-    // The line of the call asks it already.
-    expect(call('AskUserQuestion', { questions: [{ question: 'Which?' }] }, null).parts).toEqual([])
+  it('shows a list, and what a subagent was asked and said', () => {
     expect(
       call('TodoWrite', {
         todos: [

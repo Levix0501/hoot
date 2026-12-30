@@ -1,7 +1,7 @@
 import { getFiletypeFromFileName, type FileContents } from '@pierre/diffs'
 import { MultiFileDiff, PatchDiff, type FileDiffOptions } from '@pierre/diffs/react'
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
-import { showCode } from '../../lib/code-colors'
+import { isDrawing, showCode } from '../../lib/code-colors'
 import { translateDiff } from '../../lib/code-words'
 import { coloredPieces } from '../../lib/colored-text'
 import type { NumberedLines } from '../../lib/numbered-lines'
@@ -11,7 +11,7 @@ import scrollbarCss from '../../scrollbars.css?inline'
 /** The language of a file's code, by its name. */
 export const languageOf = getFiletypeFromFileName
 
-/** Code, in the colors of `language`, if it is in one. */
+/** Code, in the colors of `language`, if it is in one; the lines of a drawing are as close as those of a terminal, to meet. */
 export function Code({
   text,
   language,
@@ -23,7 +23,13 @@ export function Code({
 }) {
   const code = useRef<HTMLElement>(null)
   useLayoutEffect(() => showCode(code.current!, text, language), [text, language])
-  return <code ref={code} className={className} data-user-text="" />
+  return (
+    <code
+      ref={code}
+      className={cn(language === null && isDrawing(text) && 'block leading-[1.3]', className)}
+      data-user-text=""
+    />
+  )
 }
 
 /** The class of a text whose lines go on in the next where they do not fit. */

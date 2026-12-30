@@ -45,7 +45,13 @@ import {
   type OpenCodeEvent,
 } from './opencode-messages'
 import type { OpenCodeShown } from './opencode-plugin'
-import { commandOf, pictureIn, type ChatPicture, type SessionChats } from './session-chats'
+import {
+  commandOf,
+  pictureIn,
+  turnEnded,
+  type ChatPicture,
+  type SessionChats,
+} from './session-chats'
 
 /** How many messages of a conversation are read at a time. */
 const MESSAGES = 100
@@ -350,6 +356,15 @@ export class OpenCodeChats implements SessionChats {
     if (command !== null && !takes(link, command.name)) {
       await this.commands(sessionId)
       if (!takes(link, command.name)) return 'refused'
+    }
+    const { page } = link
+    // What is said while it asks something is in place of an answer to that.
+    const asked = page?.asks.find(
+      ({ isOpen, conversation }) => isOpen && conversation === page.conversation,
+    )
+    if (asked?.ask != null && command === null) {
+      this.answer(sessionId, asked.ask.id, { allow: false })
+      await turnEnded(() => this.stateOf(link).turn !== null)
     }
     const before = link.conversation
     const shown = await this.look(link)

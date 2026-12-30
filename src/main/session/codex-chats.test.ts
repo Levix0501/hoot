@@ -237,6 +237,7 @@ function startSession({
         }
         if (item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended')
           return [item.kind]
+        if (item.kind === 'questions') return [`asked: ${item.answers?.join() ?? ''}`]
         if (item.kind === 'notice') return [`${item.level}: ${item.text}${item.detail}`]
         return [`${item.kind}: ${item.text}`]
       }),
@@ -940,6 +941,47 @@ describe('what Codex asks', () => {
     chats.answer(ID, content().asks[0]!.id, { allow: false })
     expect(codex.replies).toEqual([])
     expect(codex.asked('turn/interrupt')).toEqual([{ threadId: 't1', turnId: 'u1' }])
+  })
+
+  it('is told no where the user writes something else, which goes to it once that ended its turn', async () => {
+    const questions = [{ id: 'q', header: 'Color', question: 'Which?', options: [] }]
+    const asked = [
+      { method: APPROVE, params: command('c'), replies: [[0, { decision: 'cancel' }]] },
+      // To which there is no such answer, so that its turn is stopped.
+      {
+        method: 'item/tool/requestUserInput',
+        params: { itemId: 'c', questions },
+        replies: [],
+      },
+    ]
+    for (const { method, params, replies } of asked) {
+      const { codex, chats, content } = await showConversation(HELLO)
+      codex.begin('u1')
+      codex.asks(0, method, params)
+      const sent = chats.send(ID, 'Only build it')
+      expect(content().asks).toEqual([])
+      expect(codex.replies).toEqual(replies)
+      expect(codex.asked('turn/interrupt')).toHaveLength(replies.length === 0 ? 1 : 0)
+      await after(500)
+      expect(codex.asked('turn/start')).toEqual([])
+      codex.end('u1', 'interrupted')
+      await after(200)
+      expect(await sent).toBe('sent')
+      expect(codex.asked('turn/start')).toMatchObject([{ input: [{ text: 'Only build it' }] }])
+    }
+  })
+
+  it('is asked for a subagent also after the user writes something', async () => {
+    const { codex, chats, content } = await showConversation(HELLO)
+    codex.has('a1', [], { parentThreadId: 't1', source: { subAgent: {} } })
+    codex.begin('u1')
+    codex.ends('u1', { ...activity('started', 'a1'), agentPath: '/root/helper' })
+    codex.asks(0, APPROVE, command('c'), 'a1')
+    expect(content().asks).toMatchObject([{ agent: 'helper' }])
+    void chats.send(ID, 'And the docs')
+    await after(100)
+    expect(content().asks).toHaveLength(1)
+    expect(codex.replies).toEqual([])
   })
 
   it('waits without a card where only the terminal can answer', async () => {

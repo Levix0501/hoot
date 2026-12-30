@@ -240,6 +240,7 @@ function startSession({
         }
         if (item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended')
           return [item.kind]
+        if (item.kind === 'questions') return [`asked: ${item.answers?.join() ?? ''}`]
         return [`${item.kind}: ${item.text}`]
       }),
   }
@@ -804,6 +805,43 @@ describe('what OpenCode asks', () => {
       ['/api/session/s1/form/f1/reply', { answer: { q0: 'red' } }],
       ['/api/session/s1/form/f1', 'gone'],
     ])
+  })
+
+  it('is told no where the user writes something else, but not where a subagent asks', async () => {
+    const { server, chats, content } = await askToRun()
+    /** The user writes this in place of an answer, which ends the turn, before the agent has it. */
+    const instead = async (text: string) => {
+      const before = server.calls.length
+      const sent = chats.send(ID, text)
+      await after(500)
+      const [no, ...others] = server.calls.slice(before)
+      expect(others).toEqual([])
+      server.ends('interrupted', 's1', { reason: 'user' })
+      await after(50)
+      expect(await sent).toBe('sent')
+      expect(server.calls.slice(before + 1)).toEqual([['/api/session/s1/prompt', { text }]])
+      return no
+    }
+    server.asks('p1', 'c1')
+    await after(250)
+    expect(await instead('Only build it')).toEqual([
+      '/api/session/s1/permission/p1/reply',
+      { decision: 'reject' },
+    ])
+    server.begins()
+    server.happens('form.created', { form: QUESTION })
+    await after(250)
+    expect(await instead('Neither')).toEqual(['/api/session/s1/form/f1', 'gone'])
+
+    server.has('child', [], { parentID: 's1', agent: 'general' })
+    server.begins('child')
+    server.inStep('step.started', {}, 'm9', 'child')
+    server.runs('c1', 'shell', { command: 'ls' }, 'm9', 'child')
+    server.asks('p2', 'c1', { resources: ['ls'] }, 'child', 'm9')
+    await after(250)
+    expect(await chats.send(ID, 'Go on')).toBe('sent')
+    expect(content().asks).toMatchObject([{ agent: 'General' }])
+    expect(server.calls.slice(4)).toEqual([['/api/session/s1/prompt', { text: 'Go on' }]])
   })
 
   it('is left to the terminal where it is no question, as what an MCP server asks in this folder', async () => {

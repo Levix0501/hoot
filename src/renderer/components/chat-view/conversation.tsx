@@ -9,10 +9,24 @@ import {
   useState,
   type RefObject,
 } from 'react'
-import type { ChatViewAsk, ChatViewStatus, ChatViewTool, PlanMode } from '../../../shared/chat-view'
+import type {
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewStatus,
+  ChatViewTool,
+  PlanMode,
+} from '../../../shared/chat-view'
 import { picturesOf } from '../../../shared/chat-view-pictures'
 import { callWords } from '../../lib/call-words'
-import { CHAT_READERS, thoughtItems, writtenItems, type firstAsks } from '../../lib/chat-readers'
+import {
+  askedAs,
+  askedId,
+  CHAT_READERS,
+  keptQuestions,
+  thoughtItems,
+  writtenItems,
+  type Asked,
+} from '../../lib/chat-readers'
 import { exchangesOf } from '../../lib/exchanges'
 import { useMessages } from '../../lib/messages'
 import { planVersions, type PlanVersion } from '../../lib/plan-changes'
@@ -32,14 +46,17 @@ import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Activity, Ended, type TurnEnd } from './activity'
 import { Arrivals, useArrival, useUnrolling } from './arrivals'
-import { CARD_FRAME, CARD_HEIGHT, CardScroll } from './card'
+import { Approval } from './ask-card'
+import { CARD_FRAME, CARD_HEIGHT, CardScroll, UNFOLDS } from './card'
+import type { AskAnswer } from './choices'
 import { EndKeeper } from './end-keeper'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
 import { MessagePictures } from './pictures'
 import { Plan } from './plan'
-import type { PlanAnswer, PlanAsk } from './plan-reply'
+import type { PlanAsk } from './plan-reply'
 import { Prose } from './prose'
+import { Questions, type QuestionsAsk } from './questions'
 import { Steps } from './steps'
 
 /** A longer message of the user's scrolls in its bubble. */
@@ -269,13 +286,95 @@ function PlanItem({
   )
 }
 
+/** The questions the user is asked, where they are a part of the conversation. */
+interface AskedQuestions extends QuestionsAsk {
+  /** Their place in it, by the id of the item. */
+  item: string
+}
+
+/**
+ * What the agent asks that leaves nothing in the conversation, at the end of
+ * that: to allow something, or to pick one of what the session itself goes
+ * by. It folds away once that is answered.
+ */
+function AskedAside({
+  asked,
+  answers,
+  onAnswer,
+}: {
+  /** `null` once it is answered. */
+  asked: Asked | null
+  answers: RefObject<AskAnswer | null>
+  onAnswer: (ask: number, answer: ChatViewAnswer) => void
+}) {
+  /** The last there was, which is in sight as it folds away. */
+  const [shown, setShown] = useState(asked)
+  if (asked !== null && asked !== shown) setShown(asked)
+  if (shown === null) return null
+  const { ask, card } = shown
+  const isAsked = asked !== null
+  return (
+    <Collapsible
+      key={ask.id}
+      open={isAsked}
+      className={cn(
+        // What is left of it takes no room, and has none above it.
+        'transition-[margin] duration-320 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        !isAsked && '-mt-3',
+      )}
+      inert={!isAsked}
+    >
+      <CollapsibleContent className={UNFOLDS}>
+        {card.kind === 'approval' && (
+          <Approval
+            ref={isAsked ? answers : undefined}
+            card={card}
+            isAsked={isAsked}
+            agent={ask.agent}
+            onAnswer={(answer) => onAnswer(ask.id, answer)}
+          />
+        )}
+        {card.kind === 'questions' && (
+          <Questions
+            questions={card.questions}
+            answers={null}
+            over={false}
+            passes
+            ask={
+              isAsked
+                ? {
+                    id: ask.id,
+                    answers,
+                    onAnswer: (given) => onAnswer(ask.id, answerOf(card.questions, given)),
+                  }
+                : null
+            }
+          />
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** The answer to questions, as the agent takes it, without those that have none; `null` for none to any. */
+function answerOf(
+  questions: readonly { question: string }[],
+  given: readonly string[] | null,
+): ChatViewAnswer {
+  if (given === null) return { allow: false }
+  const answers = questions.flatMap(({ question }, index) =>
+    given[index] === '' ? [] : [[question, given[index]!]],
+  )
+  return { allow: true, answers: Object.fromEntries(answers) }
+}
+
 const Item = memo(function Item({
   item,
   folder,
   status,
   since,
 }: {
-  item: Exclude<ShownItem, { kind: 'plan' }>
+  item: Exclude<ShownItem, { kind: 'plan' | 'questions' }>
   folder: string
   /** What the agent does while this is the last thing it did; `idle` once it is not. */
   status: ChatViewStatus
@@ -312,6 +411,9 @@ const Items = memo(function Items({
   since,
   versions,
   plan,
+  questions,
+  goesOn,
+  elsewhere,
   sends,
 }: {
   items: readonly ShownItem[]
@@ -322,29 +424,51 @@ const Items = memo(function Items({
   since: number | null
   versions: ReadonlyMap<string, PlanVersion>
   plan: AskedPlan | null
+  questions: AskedQuestions | null
+  /** Whether the agent is at anything. */
+  goesOn: boolean
+  /** Whether it waits for the user in its terminal alone. */
+  elsewhere: boolean
   /** Whether a message of the user's is on its way that comes after them. */
   sends: boolean
 }) {
   const said = sends ? items.length : items.findLastIndex(({ kind }) => kind === 'message')
-  return items.map((item, index) =>
-    item.kind === 'plan' ? (
-      <PlanItem
-        key={item.id}
-        {...item}
-        version={versions.get(item.id)}
-        over={index < said}
-        asked={plan}
-      />
-    ) : (
-      <Item
-        key={item.id}
-        item={item}
-        folder={folder}
-        status={index === items.length - 1 ? status : 'idle'}
-        since={since}
-      />
-    ),
-  )
+  return items.map((item, index) => {
+    const isOver = index < said
+    switch (item.kind) {
+      case 'plan':
+        return (
+          <PlanItem
+            key={item.id}
+            {...item}
+            version={versions.get(item.id)}
+            over={isOver}
+            asked={plan}
+          />
+        )
+      case 'questions':
+        return (
+          <Questions
+            key={item.id}
+            questions={item.questions}
+            answers={item.answers}
+            over={isOver || !goesOn}
+            elsewhere={elsewhere}
+            ask={questions?.item === item.id ? questions : null}
+          />
+        )
+      default:
+        return (
+          <Item
+            key={item.id}
+            item={item}
+            folder={folder}
+            status={index === items.length - 1 ? status : 'idle'}
+            since={since}
+          />
+        )
+    }
+  })
 })
 
 /** Whether an item tells how a turn ended. */
@@ -357,19 +481,20 @@ function asksQuestion(tool: ChatViewTool, ask: ChatViewAsk): boolean {
   return CHAT_READERS[tool].askCard?.(ask).kind === 'questions'
 }
 
-/** The way back to the end of a conversation, while that is out of sight. */
-function ToLatest({ onClick }: { onClick: () => void }) {
+/** The way back to the end of a conversation, while that is out of sight, which says what the user is waited for there, if they are. */
+function ToLatest({ asks, onClick }: { asks: string | null; onClick: () => void }) {
   const { chatView } = useMessages()
   return (
     <Button
       ref={useArrival('to-latest')}
-      size="icon-sm"
+      size={asks === null ? 'icon-sm' : 'sm'}
       variant="outline"
       className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md active:not-aria-[haspopup]:translate-y-0 dark:bg-popover dark:hover:bg-popover"
-      aria-label={chatView.toLatest}
+      aria-label={asks === null ? chatView.toLatest : undefined}
       onClick={onClick}
       data-testid="chat-to-latest"
     >
+      {asks}
       <Icon icon={ArrowDown02Icon} />
     </Button>
   )
@@ -391,17 +516,20 @@ export function Conversation({
   tool,
   view,
   folder,
-  plan,
-  answersPlan,
+  asked,
+  waitsElsewhere,
+  answers,
 }: {
   sessionId: string
   tool: ChatViewTool
   view: ChatView
   folder: string
-  /** What the agent asks about its plan, if it does. */
-  plan: ReturnType<typeof firstAsks>['plan']
+  /** What the agent asks, if anything. */
+  asked: Asked | null
+  /** Whether it waits for the user in its terminal alone. */
+  waitsElsewhere: boolean
   /** Has the answer to that given from the keyboard. */
-  answersPlan: RefObject<PlanAnswer | null>
+  answers: RefObject<AskAnswer | null>
 }) {
   const { chatView } = useMessages()
   const { rows, earlier, thought, answer, calls, queued, began } = view.content
@@ -411,7 +539,7 @@ export function Conversation({
   const end = useRef<EndKeeper>(null)
   const [away, setAway] = useState(false)
   /** The first row there was as the user asked for those before it, which are in their places as they come. */
-  const [asked, setAsked] = useState<string | null>(null)
+  const [older, setOlder] = useState<string | null>(null)
   const reader = CHAT_READERS[tool]
   const isBusy = status !== 'idle'
   const items = useMemo(() => reader.items(rows ?? [], isBusy), [reader, rows, isBusy])
@@ -433,12 +561,13 @@ export function Conversation({
   const latest = (after.length > 0 ? after : before).at(-1)
   const doing = doingOf(view.content, latest, folder, (ask) => asksQuestion(tool, ask))
   const exchanges = useMemo(() => exchangesOf(items), [items])
+  const plan = useMemo(() => askedAs(asked, 'plan'), [asked])
   /** The last plan, unless the user said something since. */
   const latestPlan = [...before, ...after].findLast(
     ({ kind }) => kind === 'plan' || kind === 'message',
   )
   /** One that is not in the conversation, as a subagent's is, comes at its end. */
-  const isInIt = latestPlan?.kind === 'plan' && !latestPlan.approved
+  const isInIt = plan?.ask.agent === null && latestPlan?.kind === 'plan' && !latestPlan.approved
   const planId = isInIt ? latestPlan.id : `plan:${plan?.ask.id}`
   const { offered } = view.content
   const askedPlan = useMemo(
@@ -449,13 +578,48 @@ export function Conversation({
             id: planId,
             card: plan.card,
             modes: offered.length > 0 ? offered : plan.card.modes,
-            answers: answersPlan,
+            answers,
             onAnswer: (allow, mode) =>
               answerChat(sessionId, plan.ask.id, allow ? { allow, mode } : { allow }),
             onEdit: (text) => editPlan(sessionId, plan.ask.id, text),
           },
-    [sessionId, plan, planId, offered, answersPlan],
+    [sessionId, plan, planId, offered, answers],
   )
+  /** The questions that are to stay in the conversation; those that it does not have come at its end. */
+  const questions = useMemo(() => {
+    const own = askedAs(asked, 'questions')
+    return own?.card.passes ? null : own
+  }, [asked])
+  /** Where they are in it, if the agent keeps them itself. */
+  const keptAs = useMemo(() => {
+    if (questions === null) return null
+    const open = [...before, ...after].filter(
+      (item) => item.kind === 'questions' && item.answers === null,
+    )
+    return keptQuestions(open, questions.card.questions)
+  }, [questions, before, after])
+  const [listed, listedAfter] = useMemo((): [readonly ShownItem[], readonly ShownItem[]] => {
+    if (questions === null || keptAs !== null) return [before, after]
+    const { ask, card } = questions
+    const item: ShownItem = {
+      kind: 'questions',
+      id: askedId(ask),
+      questions: card.questions,
+      answers: null,
+    }
+    return isAnswering ? [before, [...after, item]] : [[...before, item], after]
+  }, [questions, keptAs, before, after, isAnswering])
+  const askedQuestions = useMemo((): AskedQuestions | null => {
+    if (questions === null) return null
+    const { ask, card } = questions
+    return {
+      id: ask.id,
+      item: keptAs ?? askedId(ask),
+      answers,
+      onAnswer: (given) => answerChat(sessionId, ask.id, answerOf(card.questions, given)),
+    }
+  }, [sessionId, questions, keptAs, answers])
+  const aside = plan === null && questions === null ? asked : null
   const sends = view.sending.length > 0
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
 
@@ -477,7 +641,7 @@ export function Conversation({
   }, [sent])
 
   return (
-    <Arrivals ready={loaded && rows[0]?.id !== asked}>
+    <Arrivals ready={loaded && rows[0]?.id !== older}>
       <div className="@container/conversation relative min-h-0 flex-1 fade-y-4 before:hidden after:absolute after:inset-x-5">
         <div
           ref={scroller}
@@ -491,7 +655,8 @@ export function Conversation({
           }}
           onClickCapture={(event) => {
             const button = event.target instanceof Element && event.target.closest('button')
-            if (button) end.current?.clicked(button)
+            // What answers the agent changes what it asks, whose end is to stay in sight.
+            if (button && !button.closest('[data-chat-asks]')) end.current?.clicked(button)
           }}
           data-chat-scroller=""
           data-testid="chat-scroller"
@@ -511,7 +676,7 @@ export function Conversation({
                 onClick={() => {
                   // At the very top, the browser keeps nothing in place.
                   if (scroller.current!.scrollTop < 1) scroller.current!.scrollTop = 1
-                  setAsked(rows![0]!.id)
+                  setOlder(rows![0]!.id)
                   showEarlier(sessionId)
                 }}
                 data-testid="chat-earlier"
@@ -525,22 +690,28 @@ export function Conversation({
               </div>
             )}
             <Items
-              items={before}
+              items={listed}
               folder={folder}
               status={isAnswering ? 'idle' : atSteps}
               since={since}
               versions={versions}
               plan={askedPlan}
+              questions={askedQuestions}
+              goesOn={isBusy}
+              elsewhere={waitsElsewhere}
               sends={sends}
             />
             {answer !== null && <Written key={answer.id} text={answer.text} writing />}
             <Items
-              items={after}
+              items={listedAfter}
               folder={folder}
               status={atSteps}
               since={since}
               versions={versions}
               plan={askedPlan}
+              questions={askedQuestions}
+              goesOn={isBusy}
+              elsewhere={waitsElsewhere}
               sends={sends}
             />
             {askedPlan !== null && !isInIt && (
@@ -553,6 +724,11 @@ export function Conversation({
                 asked={askedPlan}
               />
             )}
+            <AskedAside
+              asked={aside}
+              answers={answers}
+              onAnswer={(ask, given) => answerChat(sessionId, ask, given)}
+            />
             {/* What the agent starts on at once has its place already; the rest waits below what it does. */}
             <Sending messages={view.sending.filter(({ waits }) => !waits)} />
             <Activity
@@ -577,7 +753,14 @@ export function Conversation({
             onShow={show}
           />
         )}
-        {away && <ToLatest onClick={() => end.current?.toEnd()} />}
+        {away && (
+          <ToLatest
+            asks={
+              doing === 'awaitsAnswer' || doing === 'awaitsApproval' ? chatView.now[doing] : null
+            }
+            onClick={() => end.current?.toEnd()}
+          />
+        )}
       </div>
     </Arrivals>
   )

@@ -5,7 +5,9 @@
  * takes for an answer.
  */
 import type {
+  AnsweredQuestions,
   AskCard,
+  AskedQuestion,
   ChatViewAnswer,
   ChatViewAsk,
   ChatViewItem,
@@ -17,7 +19,6 @@ import type {
   ToolPart,
 } from './chat-view'
 import {
-  answerParts,
   callOfChanges,
   changedFile,
   commandParts,
@@ -33,6 +34,7 @@ import {
   newLines,
   outputParts,
   perFile,
+  pickedIn,
   pictured,
   plain,
   type PlanCall,
@@ -45,6 +47,7 @@ import {
   todoList,
   todoOf,
   toolName,
+  unanswered,
   unsaidParts,
 } from './conversation-parts'
 
@@ -233,6 +236,9 @@ export function deepSeekItems(rows: readonly ChatViewRow[], busy: boolean): Chat
     message: (id, text) => ({ kind: 'message', id, text }),
     calls: (use, result) => callsOf(use, result, busy),
     plan: planOf,
+    questions: questionsOf,
+    words: ({ name }, { isError, text }) =>
+      name === 'exit_plan_mode' && isError ? (KEEPS_PLANNING.exec(text)?.[1]?.trim() ?? '') : '',
   })
 }
 
@@ -246,9 +252,49 @@ function planOf(
 ): PlanCall | null {
   if (name !== 'exit_plan_mode') return null
   const text = textOf(fieldsOf(input).plan)
-  if (result?.isError !== true) return { text, approved: result !== null, words: '' }
-  const [keeps, words = ''] = KEEPS_PLANNING.exec(result.text) ?? []
-  return keeps === undefined ? null : { text, approved: false, words: words.trim() }
+  if (result?.isError !== true) return { text, approved: result !== null }
+  return KEEPS_PLANNING.test(result.text) ? { text, approved: false } : null
+}
+
+/** What the harness asks the user, by what its tool is given, or by what it asks with that. */
+function questionsIn(input: Fields): AskedQuestion[] {
+  return listOf(input.questions).map(
+    ({ question, detail, header, options, multiSelect, current }) => ({
+      question: [textOf(question), textOf(detail)].filter(Boolean).join('\n\n'),
+      header: textOf(header),
+      options: listOf(options).map(({ label, description }) => ({
+        label: textOf(label),
+        description: textOf(description),
+        preview: null,
+      })),
+      several: multiSelect === true,
+      ...(typeof current === 'string' && { current }),
+    }),
+  )
+}
+
+/** What comes of questions the user put away, by Hoot's own plugin, or stopped the harness at. */
+const PUT_AWAY = /\bThe user did not answer\b|\bwas (?:aborted|interrupted)\b/
+
+/** The questions the harness asks; `null` for any other call, and for one that went wrong, which is a call as all are. */
+function questionsOf(
+  { name, input }: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+): AnsweredQuestions | null {
+  const given = fieldsOf(input)
+  const questions = name === 'ask_user_question' ? questionsIn(given) : []
+  if (questions.length === 0) return null
+  if (result === null) return { questions, answers: null }
+  if (result.isError) return PUT_AWAY.test(result.text) ? unanswered(questions) : null
+  const answers = new Map(listOf(givenTo(result.text).answers).map((answer) => [answer.id, answer]))
+  return {
+    questions,
+    answers: listOf(given.questions).map(({ id }) => {
+      const { selected, custom } = answers.get(id) ?? {}
+      const said = [...(Array.isArray(selected) ? selected : []), custom].map(textOf)
+      return said.filter(Boolean).join(', ')
+    }),
+  }
 }
 
 /** What came of a call for each file it changed, as `deepSeekRows` put it there. */
@@ -444,20 +490,9 @@ function callsOf(
           ...(failed ? output : []),
         ],
       })
-    case 'ask_user_question': {
-      const questions = listOf(given.questions)
-      const answers = new Map(
-        listOf(givenTo(result?.text).answers).map((answer) => [answer.id, answer]),
-      )
-      const answered = questions.map((question) => {
-        const { selected, custom } = answers.get(question.id) ?? {}
-        const said = [...(Array.isArray(selected) ? selected : []), custom].map(textOf)
-        return { question: textOf(question.question), answer: said.filter(Boolean).join(', ') }
-      })
-      return make('AskUserQuestion', questions[0]?.question, {
-        parts: [...answerParts(answered), ...(failed ? output : [])],
-      })
-    }
+    case 'ask_user_question':
+      // Not before it says what it asks.
+      return result === null ? [] : make('AskUserQuestion', questionsIn(given)[0]?.question)
     default:
       return make(toolName(tool), subjectOf(given), {
         parts: [...(Object.keys(given).length === 0 ? [] : [inputPart(given)]), ...output],
@@ -482,23 +517,12 @@ function planIn(input: Fields): { id: unknown; approve: string; decline: string 
 
 /** What the harness asks, as the chat view shows it. */
 export function deepSeekAskCard({ id, tool, input }: ChatViewAsk): AskCard {
-  const questions = listOf(input.questions)
-  if (planIn(input) !== null) return { kind: 'plan', plan: textOf(questions[0]?.detail), modes: [] }
-  if (questions.length > 0) {
-    return {
-      kind: 'questions',
-      questions: questions.map(({ question, detail, header, options, multiSelect, current }) => ({
-        question: [textOf(question), textOf(detail)].filter(Boolean).join('\n\n'),
-        header: textOf(header),
-        options: listOf(options).map(({ label, description }) => ({
-          label: textOf(label),
-          description: textOf(description),
-          preview: null,
-        })),
-        several: multiSelect === true,
-        ...(typeof current === 'string' && { current }),
-      })),
-    }
+  const [first] = listOf(input.questions)
+  if (planIn(input) !== null) return { kind: 'plan', plan: textOf(first?.detail), modes: [] }
+  if (first !== undefined) {
+    // What is picked for the session itself, as its model is, is no part of what is said.
+    const passes = first.current !== undefined
+    return { kind: 'questions', questions: questionsIn(input), ...(passes && { passes }) }
   }
   const given = fieldsOf(input.given)
   const reason = textOf(input.reason)
@@ -535,20 +559,12 @@ export function deepSeekAnswer(
   if (!answer.allow) return null
   const plan = planIn(input)
   if (plan !== null) return { answers: [{ id: plan.id, selected: [plan.approve] }] }
-  const card = deepSeekAskCard({ id: 0, tool: '', input, agent: null, suggestions: [] })
-  const shown = card.kind === 'questions' ? card.questions : []
+  const shown = questionsIn(input)
   return {
     answers: questions.map(({ id }, index) => {
-      const { question = '', options = [], several = false } = shown[index] ?? {}
-      const selected: string[] = []
-      let rest = answer.answers?.[question] ?? ''
-      // What the user picked, in the order it is offered, and after it what they wrote themselves.
-      for (const { label } of options) {
-        if (rest !== label && !(several && rest.startsWith(`${label}, `))) continue
-        selected.push(label)
-        rest = rest.slice(label.length + 2)
-      }
-      return { id, selected, ...(rest !== '' && { custom: rest }) }
+      const asked = shown[index]!
+      const { labels, own } = pickedIn(asked, answer.answers?.[asked.question] ?? '')
+      return { id, selected: labels, ...(own !== '' && { custom: own }) }
     }),
   }
 }

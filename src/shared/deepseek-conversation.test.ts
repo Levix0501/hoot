@@ -255,24 +255,36 @@ describe('a call', () => {
     expect(page(`${head}# Owls\n\nAn owl hunts.${cut}`)).toEqual(said)
   })
 
-  it('of a question shows what the user answered', () => {
+  it('that asks something is its questions, with what the user answered to each', () => {
     const questions = [
-      { id: 'q1', question: 'Which?' },
-      { id: 'q2', question: 'Why?' },
+      { id: 'q1', question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] },
+      { id: 'q2', question: 'Why?', detail: 'In a word.' },
     ]
+    const asked = (...came: DeepSeekEvent[]) =>
+      deepSeekItems(rowsOf(call('ask_user_question', { questions }), ...came), true)
     const answers = [
-      { id: 'q1', selected: ['A', 'B'] },
       { id: 'q2', selected: [], custom: 'It is faster' },
+      { id: 'q1', selected: ['A', 'B'] },
     ]
-    const [asked] = calls('ask_user_question', { questions }, result(JSON.stringify({ answers })))
-    expect(asked!.parts).toEqual([
+    expect(asked()).toMatchObject([
       {
-        kind: 'answers',
-        answers: [
-          { question: 'Which?', answer: 'A, B' },
-          { question: 'Why?', answer: 'It is faster' },
+        kind: 'questions',
+        questions: [
+          { question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] },
+          { question: 'Why?\n\nIn a word.', options: [] },
         ],
+        answers: null,
       },
+    ])
+    expect(asked(result(JSON.stringify({ answers })))).toMatchObject([
+      { kind: 'questions', answers: ['A, B', 'It is faster'] },
+    ])
+    const failed = { isError: true }
+    for (const said of ['Error: The user did not answer.', 'The tool call was aborted']) {
+      expect(asked(result(said, failed))).toMatchObject([{ kind: 'questions', answers: ['', ''] }])
+    }
+    expect(asked(result('No such option', failed))).toMatchObject([
+      { kind: 'calls', calls: [{ status: 'failed' }] },
     ])
   })
 

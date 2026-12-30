@@ -1,11 +1,14 @@
 import type { PreviewCard } from '@base-ui/react/preview-card'
 import { createContext, useContext } from 'react'
+import type { ToolId } from '../../../shared/tools'
 import type { FilePlace } from '../../lib/file-previews'
 
 /** The session whose chat something is in. */
 export interface ChatSession {
   /** What it leads to opens beside this session. */
   id: string
+  /** The agent it is with. */
+  tool: ToolId
   /** The folder it runs in. */
   folder: string
   /** Whether a message is written there now, which files can be added to. */

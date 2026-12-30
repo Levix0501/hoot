@@ -20,6 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/colla
 import { useArrival } from './arrivals'
 import { CARD_FRAME, CardButton, CardScroll, CopyButton, UNFOLDS } from './card'
 import { useChatSession } from './chat-session'
+import { AskedBy } from './choices'
 import { PlanEditor } from './plan-editor'
 import { PlanReply, useModeNames, type PlanAsk } from './plan-reply'
 import { elementsOf, Prose, ProseBlocks } from './prose'
@@ -133,13 +134,17 @@ export function Plan({
       data-state={isApproved ? 'approved' : over ? 'over' : isAsked ? 'asks' : 'open'}
     >
       <div className="flex h-10 items-center gap-2 pr-2 pl-4 text-[0.8125rem]">
-        <Icon
-          icon={isApproved ? CheckmarkCircle02Icon : ListTodoIcon}
-          className={cn(
-            'size-4 shrink-0',
-            isApproved ? TEXT_COLORS.emerald : 'text-muted-foreground',
-          )}
-        />
+        {isAsked ? (
+          <AskedBy />
+        ) : (
+          <Icon
+            icon={isApproved ? CheckmarkCircle02Icon : ListTodoIcon}
+            className={cn(
+              'size-4 shrink-0',
+              isApproved ? TEXT_COLORS.emerald : 'text-muted-foreground',
+            )}
+          />
+        )}
         <span className="shrink-0 font-medium">
           {isApproved ? chatView.planApproved : chatView.plan}
         </span>

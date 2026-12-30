@@ -67,7 +67,10 @@ export function formatTokens(tokens: number): string {
 /** A count of tokens that begins at none, such as `650` or `3.1k`. */
 export function formatFewTokens(tokens: number): string {
   if (tokens < 1_000) return String(tokens)
-  const thousands = new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 1 })
+  const thousands = new Intl.NumberFormat(currentLanguage(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
   return `${thousands.format(tokens / 1_000)}k`
 }
 

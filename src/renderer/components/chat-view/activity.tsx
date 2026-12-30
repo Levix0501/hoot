@@ -1,6 +1,7 @@
 import './activity.css'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import type { ChatViewContent, ChatViewItem } from '../../../shared/chat-view'
+import { useCountedUp } from '../../lib/counted-up'
 import { durationText, useElapsed, type Elapsed } from '../../lib/elapsed'
 import { formatFewTokens } from '../../lib/info-bar'
 import { useLasting } from '../../lib/lasting'
@@ -20,6 +21,10 @@ const ENDS_MS = 500
 const SILENT_MS = 30_000
 /** How long an agent works outside of a turn until it says that it waits for its tasks, in milliseconds: it does for a moment as one starts. */
 const OUTSIDE_MS = 1_000
+/** About how long it takes until more tokens of a thought are known, in milliseconds. */
+const TOKENS_MS = 300
+/** The same once there are a thousand in the turn: from then on, Claude Code tells them in hundreds. */
+const HUNDREDS_MS = 1_500
 
 /** The light that goes over a text, as far on its way as all of them are, whenever it starts. */
 function Sweep() {
@@ -123,13 +128,17 @@ function Now({
   const elapsed = useElapsed(time ?? { ms: 0, since: null })
   /** How many tokens its last thought has so far, about; 0 where that is not known. */
   const tokens = beforeThought === null ? 0 : written - beforeThought.written
+  const counted = useCountedUp(
+    is === 'thinking' ? tokens : 0,
+    written < 1_000 ? TOKENS_MS : HUNDREDS_MS,
+  )
   const says = isQuiet ? (wrote ? 'prepares' : 'awaitsModel') : is === 'calling' ? 'working' : is
   const text = now[says]
   const arrives = useArrival(`now:${says}`)
   const more = isQuiet ? (
     <Silence wrote={wrote} />
   ) : (
-    is === 'thinking' && tokens > 0 && now.tokens(formatFewTokens(tokens))
+    counted > 0 && now.tokens(formatFewTokens(counted))
   )
   return (
     <>

@@ -77,7 +77,7 @@ describe('formatTokens', () => {
 describe('formatFewTokens', () => {
   it('counts each, and in thousands with a tenth from one of them on', () => {
     expect([0, 650, 999].map(formatFewTokens)).toEqual(['0', '650', '999'])
-    expect([1_000, 3_100, 12_340].map(formatFewTokens)).toEqual(['1k', '3.1k', '12.3k'])
+    expect([1_000, 3_127, 12_340].map(formatFewTokens)).toEqual(['1.0k', '3.1k', '12.3k'])
   })
 })
 

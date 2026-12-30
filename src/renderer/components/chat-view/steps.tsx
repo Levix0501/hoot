@@ -471,7 +471,8 @@ export function Steps({
       ref={useArrival('steps')}
       open={open}
       disabled={!opens}
-      className="min-w-0"
+      // The room around what its line says is a part of the gaps to messages.
+      className="min-w-0 has-[+[data-chat-message]]:-mb-1.5 [[data-chat-message]+&]:-mt-1.5"
       onOpenChange={(next) => {
         setOpen(next)
         setOpenedAlone(next && only !== null ? only.id : '')

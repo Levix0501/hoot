@@ -26,7 +26,7 @@ const MOST = { message: 200, answer: 600 }
 
 /** The messages of the user's in a conversation, one for each of its exchanges. */
 function messagesIn(view: HTMLElement): HTMLElement[] {
-  return [...view.querySelectorAll<HTMLElement>('[data-chat-message]')]
+  return [...view.querySelectorAll<HTMLElement>('[data-chat-message=read]')]
 }
 
 /**

@@ -64,6 +64,16 @@ const LONG_MESSAGE = { lines: 16, length: 1_600 }
 /** How high it is then: eleven lines, and half of the next, which tells that it goes on. */
 const LONG_HEIGHT = 'max-h-[calc(0.5rem+17.75*var(--content-rem))]'
 
+/**
+ * How far a message is from what came before it, and from what the agent does
+ * on it, with the gap there is between any two things in a conversation taken
+ * off; those that come one after the other are closer to each other.
+ */
+const MESSAGE_GAPS = cn(
+  'not-first:mt-[calc(2*var(--content-rem)-0.75rem)] not-last:mb-[calc(2.875*var(--content-rem)-0.75rem)]',
+  'has-[+[data-chat-message]]:mb-0 [[data-chat-message]+&]:mt-3',
+)
+
 /** How many messages of the user's a conversation has before a rail beside it is of use. */
 const RAIL_FROM = 4
 
@@ -83,10 +93,10 @@ function Message({
   return (
     <div
       ref={useArrival('message')}
-      className="flex items-center justify-end gap-2 not-first:mt-3"
+      className={cn('flex items-center justify-end gap-2', MESSAGE_GAPS)}
       data-testid="chat-message"
       data-state={state ?? undefined}
-      data-chat-message={state === null ? '' : undefined}
+      data-chat-message={state ?? 'read'}
     >
       {state === 'queued' && (
         <Icon
@@ -664,7 +674,7 @@ export function Conversation({
           <div
             ref={content}
             // The line of the steps that are open, which stays at the top, lies over what fades out there.
-            className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pb-3 fade-y-5 before:-mx-2.5 before:-mb-3 after:hidden"
+            className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pb-[calc(2*var(--content-rem))] fade-y-5 before:-mx-2.5 before:-mb-3 after:hidden"
             data-testid="chat-conversation"
           >
             {hasEarlier(view) && (

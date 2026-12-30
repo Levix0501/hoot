@@ -22,6 +22,13 @@ export function isThought(step: Step): step is Thought {
   return !('parts' in step)
 }
 
+/** What the agent says a step is for, which only a command comes with, once it is written; empty for nothing. */
+export function purposeOf(step: Step): string {
+  if (isThought(step) || step.writing) return ''
+  const [given] = step.parts
+  return given?.kind === 'command' ? (given.purpose ?? '') : ''
+}
+
 /** The tools called in `steps`. */
 export function callsIn(steps: readonly Step[]): ToolCall[] {
   return steps.filter((step): step is ToolCall => !isThought(step))

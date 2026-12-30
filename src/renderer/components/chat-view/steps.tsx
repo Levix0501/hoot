@@ -11,6 +11,7 @@ import {
   deedsOf,
   isThought,
   namedFiles,
+  purposeOf,
   thoughtTitle,
   type Piece,
   type Step,
@@ -185,6 +186,20 @@ function StepRow({
   const thought = isThought(step) ? step : null
   const { text } = useShownThought(thought)
   const shown = thought === null ? step : { ...thought, text }
+  const purpose = purposeOf(step)
+  /** Whether the line was there before that, which then moves what it says aside bit by bit. */
+  const [comesLater] = useState(purpose === '')
+  const said = rich(
+    stepWords(shown, folder, chatView, (what) => (
+      <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
+        {what.map(({ text: piece, isCode }, index) => (
+          <span key={index} className={cn(isCode && 'font-mono text-xs')}>
+            {piece}
+          </span>
+        ))}
+      </span>
+    )),
+  )
   const arrives = useArrival(`step:${step.id}`)
   return (
     <Collapsible
@@ -217,19 +232,32 @@ function StepRow({
           </span>
           <Lit
             lit={runs}
-            className={cn(lineClass(open && saysAll(step)), 'my-1.25 text-foreground')}
+            className={cn(
+              lineClass(open && saysAll(step)),
+              'my-1.25 text-foreground',
+              // Where there is no room for both, each has at least half of the line.
+              purpose !== '' && 'grid grid-cols-[repeat(2,minmax(0,max-content))] items-baseline',
+            )}
             data-user-text=""
           >
-            {rich(
-              stepWords(shown, folder, chatView, (what) => (
-                <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
-                  {what.map(({ text: piece, isCode }, index) => (
-                    <span key={index} className={cn(isCode && 'font-mono text-xs')}>
-                      {piece}
-                    </span>
-                  ))}
+            {purpose === '' ? (
+              said
+            ) : (
+              <>
+                <span
+                  className={cn(
+                    'w-max max-w-full truncate',
+                    comesLater &&
+                      'transition-[width,opacity] duration-200 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none starting:w-0 starting:opacity-0',
+                  )}
+                  data-testid="chat-step-purpose"
+                >
+                  {purpose}
                 </span>
-              )),
+                <span className="truncate before:mx-1.5 before:text-muted-foreground before:content-['·']">
+                  {said}
+                </span>
+              </>
             )}
           </Lit>
         </CollapsibleTrigger>

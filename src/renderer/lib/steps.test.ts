@@ -12,6 +12,7 @@ import {
   deedsOf,
   doingOf,
   endsInWords,
+  purposeOf,
   thoughtTitle,
   withSteps,
   type ShownItem,
@@ -73,6 +74,22 @@ describe('withSteps', () => {
 })
 
 const title = (text: string) => thoughtTitle(thought(text))
+
+describe('purposeOf', () => {
+  const purpose = 'Run the tests'
+  const parts: ToolCall['parts'] = [{ kind: 'command', text: 'npm test', language: 'sh', purpose }]
+
+  it('is what the agent says a command is for, once that is written', () => {
+    expect(purposeOf(call('Bash', 'npm test', { parts, ...running }))).toBe(purpose)
+    expect(purposeOf(call('Bash', 'npm test', { parts, ...running, writing: true }))).toBe('')
+  })
+
+  it('is empty for whatever comes without one', () => {
+    for (const step of [command('ls'), call('Read'), thought('Hm.')]) {
+      expect(purposeOf(step)).toBe('')
+    }
+  })
+})
 
 describe('thoughtTitle', () => {
   it('is what stands in bold at the start, or else the first sentence, without its marks', () => {

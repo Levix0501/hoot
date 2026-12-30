@@ -51,7 +51,8 @@ function DialogContent({
   const t = useMessages()
   return (
     <DialogPortal>
-      <DialogOverlay />
+      {/* Hoot: over another dialog too, which it dims as it does the window. */}
+      <DialogOverlay forceRender />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

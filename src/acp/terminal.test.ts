@@ -96,10 +96,22 @@ it('shows what is said and done, one under the other, above the line the user wr
       text: '',
       results: [{ id: 'c', text: 'No such file', isError: true }],
     },
+    {
+      id: 'p/call',
+      role: 'assistant',
+      text: '',
+      uses: [{ id: 'p', name: 'exit_plan_mode', input: { plan: '# Small steps\n\n1. One' } }],
+    },
   ])
   // What is written meanwhile stays where it is.
   await type('And')
-  const shown = ['> Fix the tests', 'I will.', '• Bash npm test', 'No such file']
+  const shown = [
+    '> Fix the tests',
+    'I will.',
+    '• Bash npm test',
+    'No such file',
+    '• Plan Small steps',
+  ]
   expect(await lines()).toEqual([...shown, 'Working…', '> And'])
   conversation.waiting = ['Later']
   conversation.changed()

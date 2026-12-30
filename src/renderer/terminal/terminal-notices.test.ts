@@ -1,6 +1,6 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChatViewNotice, ChatViewTool } from '../../shared/chat-view'
+import type { ChatViewNotice, ChatViewTool, PlanMode } from '../../shared/chat-view'
 import { watchNotices, type TerminalNotices } from './terminal-notices'
 
 const COLUMNS = 80
@@ -57,10 +57,12 @@ function startTerminal(tool: ChatViewTool) {
   const terminal = new Terminal({ allowProposedApi: true, cols: COLUMNS, rows: ROWS })
   const told: TerminalNotices[] = []
   const written: number[] = []
+  const offered: PlanMode[][] = []
   const watch = watchNotices(
     terminal,
     (notices) => told.push(notices),
     (tokens) => written.push(tokens),
+    (modes) => offered.push(modes),
   )
   const write = async (data: string) => {
     terminal.write(data)
@@ -70,6 +72,7 @@ function startTerminal(tool: ChatViewTool) {
   return {
     told,
     written,
+    offered,
     watch,
     write,
     /** Draws all of the screen, as an agent does that has it to itself. */
@@ -96,6 +99,16 @@ describe('of Claude Code', () => {
   const LINE = `{grey}${'─'.repeat(COLUMNS)}`
   const HINTS = '  {grey}? for shortcuts'
   const BOX = [LINE, '❯ ', LINE, HINTS]
+  /** What it asks as it is to go by its plan, with these ways to answer. */
+  const asks = (...ways: string[]) => [
+    ' {blue}Ready to code?',
+    '',
+    ' {dim}1. Yes, as the plan says',
+    LINE,
+    ' Would you like to proceed?',
+    '',
+    ...ways.map((way, at) => `${at === 0 ? ' {blue}❯ ' : '   '}{dim}${at + 1}. {plain}${way}`),
+  ]
 
   it('has what it warned of as it started, each as one text', async () => {
     const { draw, told } = startTerminal('claude')
@@ -258,6 +271,18 @@ describe('of Claude Code', () => {
     await says('{red}✻ Baking… {grey}(2s · ↓ 12 tokens · thinking)')
     expect(written).toEqual([650, 3_100, 12])
     expect(told).toEqual([])
+  })
+
+  it('has the modes it has the user pick from to go by its plan in, for as long as it asks', async () => {
+    const { draw, offered } = startTerminal('claude')
+    const manually = 'Yes, manually approve edits'
+    const change = 'Tell Claude what to change'
+    await draw(screen(asks('Yes, and use auto mode', manually, change)))
+    await draw(screen(asks('Yes, and use auto mode', manually, 'Smaller steps')))
+    expect(offered).toEqual([['auto', 'default']])
+    await draw(screen([...LOGO, message('Go')], BOX))
+    await draw(screen(asks('Yes, and bypass permissions', 'Yes, auto-accept edits', manually)))
+    expect(offered.slice(1)).toEqual([[], ['bypassPermissions', 'acceptEdits', 'default']])
   })
 
   it('takes nothing of what it asks for a warning', async () => {

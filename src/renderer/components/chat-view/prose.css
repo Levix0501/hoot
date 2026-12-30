@@ -51,6 +51,11 @@
   margin-top: calc(0.5 * var(--content-rem));
 }
 
+/* One under another is apart from it, though not as far as from what is before both. */
+.chat-prose :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: var(--content-rem);
+}
+
 .chat-prose :is(strong, th) {
   font-weight: 600;
 }
@@ -321,6 +326,54 @@
 .chat-prose li[data-status='dropped'] {
   color: color-mix(in srgb, var(--words) 55%, transparent);
   text-decoration: line-through;
+}
+
+/*
+ * What changed in a plan since the version before it (see `planChanges`):
+ * what is new is on a color, what is gone is struck, and what is as it was
+ * stands back.
+ */
+.chat-prose ins {
+  --on: color-mix(in srgb, var(--changes-added) 14%, transparent);
+  border-radius: 1px;
+  background-color: var(--on);
+  /* Around its words, without room of its own, so that they stay in line with the others. */
+  box-shadow: 0 0 0 calc(0.1875 * var(--content-rem)) var(--on);
+  box-decoration-break: clone;
+  text-decoration: none;
+}
+
+.chat-prose ins code:not(.tool-code *) {
+  background-color: transparent;
+  padding: 0;
+}
+
+.chat-prose s {
+  color: color-mix(in srgb, var(--words) 50%, transparent);
+  text-decoration-color: var(--changes-removed);
+}
+
+.chat-prose s + ins {
+  margin-left: calc(0.375 * var(--content-rem));
+}
+
+.chat-prose [data-same] {
+  opacity: 0.55;
+}
+
+/* It has no number among those there are now. */
+.chat-prose li:is([data-gone], [data-gap]) {
+  list-style: none;
+}
+
+/* Where some of it is left out. */
+.chat-prose [data-gap]::before {
+  color: var(--muted-foreground);
+  content: '⋯';
+}
+
+.chat-prose div[data-gap] {
+  margin-top: calc(0.75 * var(--content-rem));
 }
 
 /* Text in what there is to see of a call, as large as the line it opens from. */

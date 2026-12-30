@@ -1068,6 +1068,29 @@ describe('a plan', () => {
     ])
   })
 
+  it('is the same from its first word on, as a call that has it', async () => {
+    const { codex, content } = await showConversation(HELLO)
+    codex.begin('u1')
+    codex.starts('u1', { ...PLAN, text: '' })
+    expect(content().calls).toEqual([])
+    codex.tell('item/plan/delta', { turnId: 'u1', itemId: 'p', delta: '# Ti' })
+    await after(50)
+    const call = { id: 'u1/p', name: 'plan', input: { plan: '# Ti' } }
+    expect([content().answer, content().calls]).toEqual([null, [call]])
+    codex.ends('u1', PLAN)
+    expect(content().calls).toEqual([])
+    expect(content().rows!.at(-1)!.uses).toEqual([{ ...call, input: { plan: PLAN.text } }])
+  })
+
+  it('is put away, with the menu of the terminal, as the user writes what to change in it', async () => {
+    const { codex, chats, content, typed } = await planned()
+    void chats.send(ID, 'Smaller steps')
+    expect(content().asks).toEqual([])
+    await after(120)
+    expect(typed).toEqual(['\x1b'])
+    expect(codex.asked('turn/start')).toMatchObject([{ input: [{ text: 'Smaller steps' }] }])
+  })
+
   it('is left where the user keeps planning, or answers in the terminal', async () => {
     const kept = await planned()
     kept.chats.answer(ID, kept.content().asks[0]!.id, { allow: false })

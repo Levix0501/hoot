@@ -10,6 +10,7 @@ import {
   type ChatViewNotice,
   type ChatViewRow,
   type ChatViewStatus,
+  type PlanMode,
 } from './chat-view'
 
 it('is there for a Claude Code new enough for its plugin, by its version', () => {
@@ -60,6 +61,7 @@ const thinks = (
 ): ChatViewEvent => ({ type: 'thought', id, from, text, ...times })
 /** What a chat view knows once it is told `events`. */
 const after = (...events: ChatViewEvent[]) => events.reduce(withChatViewEvent, EMPTY_CHAT_VIEW)
+const offers = (...modes: PlanMode[]): ChatViewEvent => ({ type: 'offered', modes })
 
 const does = (
   status: ChatViewStatus,
@@ -71,6 +73,11 @@ const worked = (...events: ChatViewEvent[]) => after(...events).worked
 const hadTurn = (...events: ChatViewEvent[]) => after(...events).hadTurn
 
 describe('withChatViewEvent', () => {
+  it('has the modes offered to go by a plan in, until others are', () => {
+    expect(after(offers('auto', 'default')).offered).toEqual(['auto', 'default'])
+    expect(after(offers('auto', 'default'), offers()).offered).toEqual([])
+  })
+
   it('adds the rows that follow, and takes all anew in place of those before', () => {
     const first: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: true }
     const next: ChatViewEvent = { type: 'rows', rows: [row('2')], reset: false, earlier: false }

@@ -7,17 +7,21 @@ import {
   useMemo,
   useRef,
   useState,
+  type RefObject,
 } from 'react'
-import type { ChatViewAsk, ChatViewStatus, ChatViewTool } from '../../../shared/chat-view'
+import type { ChatViewAsk, ChatViewStatus, ChatViewTool, PlanMode } from '../../../shared/chat-view'
 import { picturesOf } from '../../../shared/chat-view-pictures'
 import { callWords } from '../../lib/call-words'
-import { CHAT_READERS, thoughtItems, writtenItems } from '../../lib/chat-readers'
+import { CHAT_READERS, thoughtItems, writtenItems, type firstAsks } from '../../lib/chat-readers'
 import { exchangesOf } from '../../lib/exchanges'
 import { useMessages } from '../../lib/messages'
+import { planVersions, type PlanVersion } from '../../lib/plan-changes'
 import { doingOf, endsInWords, withSteps, type ShownItem } from '../../lib/steps'
 import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import {
+  answerChat,
+  editPlan,
   hasEarlier,
   showEarlier,
   type ChatView,
@@ -33,11 +37,15 @@ import { EndKeeper } from './end-keeper'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
 import { MessagePictures } from './pictures'
+import { Plan } from './plan'
+import type { PlanAnswer, PlanAsk } from './plan-reply'
 import { Prose } from './prose'
 import { Steps } from './steps'
 
-/** A longer message of the user's shows its start until they ask for all of it. */
+/** A longer message of the user's scrolls in its bubble. */
 const LONG_MESSAGE = { lines: 16, length: 1_600 }
+/** How high it is then: eleven lines, and half of the next, which tells that it goes on. */
+const LONG_HEIGHT = 'max-h-[calc(0.5rem+17.75*var(--content-rem))]'
 
 /** How many messages of the user's a conversation has before a rail beside it is of use. */
 const RAIL_FROM = 4
@@ -53,9 +61,8 @@ function Message({
 }) {
   const { chatView } = useMessages()
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
-  const [all, setAll] = useState(false)
   const { lines, length } = LONG_MESSAGE
-  const long = !all && (text.length > length || text.split('\n', lines + 1).length > lines)
+  const isLong = text.length > length || text.split('\n', lines + 1).length > lines
   return (
     <div
       ref={useArrival('message')}
@@ -76,26 +83,26 @@ function Message({
         {text !== '' && (
           <div
             className={cn(
-              'max-w-full rounded-2xl bg-muted px-3.5 py-2 font-content text-(length:--content-font-size)/[calc(1.5*var(--content-rem))]',
+              'max-w-full overflow-hidden rounded-2xl bg-muted font-content text-(length:--content-font-size)/[calc(1.5*var(--content-rem))]',
               state !== null && 'text-muted-foreground',
             )}
             data-bubble=""
           >
             <div
-              className={cn('wrap-anywhere whitespace-pre-wrap', long && 'line-clamp-10')}
+              className={cn(
+                'pl-3.5 wrap-anywhere whitespace-pre-wrap',
+                isLong
+                  ? [
+                      // The color of the bubble lets the page through, which what lies over its text is not to.
+                      'overflow-y-auto scrollbar-pr-3.5 fade-y-2 [--fade:color-mix(in_srgb,var(--foreground)_4%,var(--background))]!',
+                      LONG_HEIGHT,
+                    ]
+                  : 'py-2 pr-3.5',
+              )}
               data-user-text=""
             >
               {text}
             </div>
-            {long && (
-              <button
-                type="button"
-                className="mt-1 cursor-pointer rounded-sm font-sans text-[0.8125rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                onClick={() => setAll(true)}
-              >
-                {chatView.showAll}
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -206,13 +213,64 @@ function Note({ text }: { text: string }) {
   )
 }
 
+/** The plan the user is asked about. */
+interface AskedPlan extends PlanAsk {
+  /** Its place in the conversation, by the id of the item. */
+  id: string
+}
+
+/** A plan of the agent's, once it says something. */
+function PlanItem({
+  id,
+  text,
+  approved,
+  mode,
+  version,
+  writing = false,
+  over,
+  asked,
+}: {
+  id: string
+  text: string
+  approved: boolean
+  /** What the agent went on to do without asking, once it was approved. */
+  mode?: PlanMode
+  /** Which version of a plan it is, where it is not the first. */
+  version?: PlanVersion
+  /** Whether the agent still writes it. */
+  writing?: boolean
+  /** Whether the user said something after it. */
+  over: boolean
+  asked: AskedPlan | null
+}) {
+  const asks = asked?.id === id
+  /** What the user made of it, which the agent has only once they approved it. */
+  const [edited, setEdited] = useState<string>()
+  if (asks && asked.card.edited !== edited) setEdited(asked.card.edited)
+  const written = text === '' && asks ? (asked.card.plan ?? '') : text
+  const plan = approved ? written : (edited ?? written)
+  if (plan === '') return null
+  return (
+    <Plan
+      text={plan}
+      before={plan === written ? version?.before : written}
+      approved={approved}
+      mode={mode}
+      version={version?.number}
+      writing={writing}
+      over={over}
+      ask={asks ? asked : null}
+    />
+  )
+}
+
 const Item = memo(function Item({
   item,
   folder,
   status,
   since,
 }: {
-  item: ShownItem
+  item: Exclude<ShownItem, { kind: 'plan' }>
   folder: string
   /** What the agent does while this is the last thing it did; `idle` once it is not. */
   status: ChatViewStatus
@@ -247,6 +305,9 @@ const Items = memo(function Items({
   folder,
   status,
   since,
+  versions,
+  plan,
+  sends,
 }: {
   items: readonly ShownItem[]
   folder: string
@@ -254,16 +315,31 @@ const Items = memo(function Items({
   status: ChatViewStatus
   /** Since when it does that; `null` where that is not known. */
   since: number | null
+  versions: ReadonlyMap<string, PlanVersion>
+  plan: AskedPlan | null
+  /** Whether a message of the user's is on its way that comes after them. */
+  sends: boolean
 }) {
-  return items.map((item, index) => (
-    <Item
-      key={item.id}
-      item={item}
-      folder={folder}
-      status={index === items.length - 1 ? status : 'idle'}
-      since={since}
-    />
-  ))
+  const said = sends ? items.length : items.findLastIndex(({ kind }) => kind === 'message')
+  return items.map((item, index) =>
+    item.kind === 'plan' ? (
+      <PlanItem
+        key={item.id}
+        {...item}
+        version={versions.get(item.id)}
+        over={index < said}
+        asked={plan}
+      />
+    ) : (
+      <Item
+        key={item.id}
+        item={item}
+        folder={folder}
+        status={index === items.length - 1 ? status : 'idle'}
+        since={since}
+      />
+    ),
+  )
 })
 
 /** Whether an item tells how a turn ended. */
@@ -315,11 +391,17 @@ export function Conversation({
   tool,
   view,
   folder,
+  plan,
+  answersPlan,
 }: {
   sessionId: string
   tool: ChatViewTool
   view: ChatView
   folder: string
+  /** What the agent asks about its plan, if it does. */
+  plan: ReturnType<typeof firstAsks>['plan']
+  /** Has the answer to that given from the keyboard. */
+  answersPlan: RefObject<PlanAnswer | null>
 }) {
   const { chatView } = useMessages()
   const { rows, earlier, thought, answer, calls, queued, began } = view.content
@@ -334,6 +416,7 @@ export function Conversation({
   const isBusy = status !== 'idle'
   const items = useMemo(() => reader.items(rows ?? [], isBusy), [reader, rows, isBusy])
   const shown = useMemo(() => withSteps([], items), [items])
+  const versions = useMemo(() => planVersions(items), [items])
 
   const last = shown.at(-1)
   /** How the last turn ended, while nothing comes after it: that shows where what the agent did then shows. */
@@ -350,6 +433,30 @@ export function Conversation({
   const latest = (after.length > 0 ? after : before).at(-1)
   const doing = doingOf(view.content, latest, folder, (ask) => asksQuestion(tool, ask))
   const exchanges = useMemo(() => exchangesOf(items), [items])
+  /** The last plan, unless the user said something since. */
+  const latestPlan = [...before, ...after].findLast(
+    ({ kind }) => kind === 'plan' || kind === 'message',
+  )
+  /** One that is not in the conversation, as a subagent's is, comes at its end. */
+  const isInIt = latestPlan?.kind === 'plan' && !latestPlan.approved
+  const planId = isInIt ? latestPlan.id : `plan:${plan?.ask.id}`
+  const { offered } = view.content
+  const askedPlan = useMemo(
+    (): AskedPlan | null =>
+      plan === null
+        ? null
+        : {
+            id: planId,
+            card: plan.card,
+            modes: offered.length > 0 ? offered : plan.card.modes,
+            answers: answersPlan,
+            onAnswer: (allow, mode) =>
+              answerChat(sessionId, plan.ask.id, allow ? { allow, mode } : { allow }),
+            onEdit: (text) => editPlan(sessionId, plan.ask.id, text),
+          },
+    [sessionId, plan, planId, offered, answersPlan],
+  )
+  const sends = view.sending.length > 0
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
 
   const loaded = rows !== null
@@ -422,9 +529,30 @@ export function Conversation({
               folder={folder}
               status={isAnswering ? 'idle' : atSteps}
               since={since}
+              versions={versions}
+              plan={askedPlan}
+              sends={sends}
             />
             {answer !== null && <Answer key={answer.id} text={answer.text} />}
-            <Items items={after} folder={folder} status={atSteps} since={since} />
+            <Items
+              items={after}
+              folder={folder}
+              status={atSteps}
+              since={since}
+              versions={versions}
+              plan={askedPlan}
+              sends={sends}
+            />
+            {askedPlan !== null && !isInIt && (
+              <PlanItem
+                key={planId}
+                id={planId}
+                text=""
+                approved={false}
+                over={sends}
+                asked={askedPlan}
+              />
+            )}
             {/* What the agent starts on at once has its place already; the rest waits below what it does. */}
             <Sending messages={view.sending.filter(({ waits }) => !waits)} />
             <Activity

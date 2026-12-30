@@ -152,7 +152,9 @@ function Shown({ element, place }: { element: Element; place: Place }): ReactNod
       return createElement(name)
     case 'p': {
       const shown = childrenOf(element, place)
-      if (element.querySelector('img') === null) return createElement(name, {}, ...shown)
+      if (element.querySelector('img') === null) {
+        return createElement(name, attributesOf(element), ...shown)
+      }
       const isWords = element.textContent.trim() !== ''
       // A paragraph of HTML holds no picture that has words of its own under it.
       return createElement(
@@ -175,9 +177,11 @@ function Shown({ element, place }: { element: Element; place: Place }): ReactNod
   }
 }
 
-/** The attributes of an element that say how it shows. */
+/** The attributes of an element that say how it shows: Markdown's, and those of `planChanges`. */
+const KEPT = ['start', 'align', 'value', 'data-same', 'data-gone', 'data-gap']
+
 function attributesOf(element: Element): Record<string, string> {
-  const kept = ['start', 'align'].flatMap((name) => {
+  const kept = KEPT.flatMap((name) => {
     const value = element.getAttribute(name)
     return value === null ? [] : [[name, value]]
   })
@@ -249,23 +253,29 @@ export const ProseLine = memo(function ProseLine({ text }: { text: string }) {
   return element === undefined ? null : childrenOf(element, {})
 })
 
-/** What an agent writes, in Markdown. */
-export const Prose = memo(function Prose({
-  text,
-  writing = false,
-  className,
-  ref,
-}: {
-  text: string
+interface ProseProps {
   /** Whether more of it comes, which a caret at its end says. */
   writing?: boolean
   className?: string
   ref?: Ref<HTMLDivElement>
-}) {
+}
+
+/** What an agent writes, in Markdown. */
+export const Prose = memo(function Prose({ text, ...props }: ProseProps & { text: string }) {
   const blocks = useMemo(
     () => elementsOf(markdownHtml(text)).map((element) => element.outerHTML),
     [text],
   )
+  return <ProseBlocks blocks={blocks} {...props} />
+})
+
+/** What is in Markdown, by the HTML of its blocks. */
+export function ProseBlocks({
+  blocks,
+  writing = false,
+  className,
+  ref,
+}: ProseProps & { blocks: readonly string[] }) {
   return (
     <div
       ref={ref}
@@ -279,4 +289,4 @@ export const Prose = memo(function Prose({
       {writing && blocks.length === 0 && <span className="chat-caret" />}
     </div>
   )
-})
+}

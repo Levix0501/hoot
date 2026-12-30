@@ -9,6 +9,7 @@ import type {
   ChatViewToolResult,
   ChatViewToolUse,
   FoundPage,
+  PlanMode,
   Todo,
   ToolCall,
   ToolPart,
@@ -370,18 +371,31 @@ function timesOf(began?: number, ended?: number): { began?: number; ended?: numb
   return began === undefined ? {} : { began, ...(ended !== undefined && { ended }) }
 }
 
+/** A plan of an agent's, as its call has it. */
+export interface PlanCall {
+  text: string
+  approved: boolean
+  /** What the agent went on to do without asking, where that is known. */
+  mode?: PlanMode
+  /** What the user wants changed in it, in their words; empty for nothing. */
+  words: string
+}
+
 /** How an agent's rows are read. */
 export interface RowReader {
   /** What a row of the user's side is; `null` for one that shows nothing. */
   message(id: string, text: string): ChatViewItem | null
   /** The calls a tool use shows as, with what came of it, if anything did yet. */
   calls(use: ChatViewToolUse, result: ChatViewToolResult | null): ToolCall[]
+  /** The plan a tool use has for the user to approve, which shows by itself; `null` for any other. */
+  plan?(use: ChatViewToolUse, result: ChatViewToolResult | null): PlanCall | null
 }
 
 /**
  * The conversation of `rows`: what the user and the agent wrote, and in
  * between the tool calls it made one after the other, each with what came of
- * it. One told again shows where it was first, as it was told last.
+ * it. One told again shows where it was first, as it was told last. What the
+ * user said to a plan is a message of theirs.
  */
 export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatViewItem[] {
   const uses = new Map<string, ChatViewToolUse>()
@@ -446,6 +460,13 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
       if (use === undefined) continue
       uses.delete(useId)
       const result = results.get(useId) ?? null
+      const plan = reader.plan?.(use, result) ?? null
+      if (plan !== null) {
+        const { words, ...said } = plan
+        items.push({ kind: 'plan', id: useId, ...said })
+        if (words !== '') items.push({ kind: 'message', id: `${useId}/words`, text: words })
+        continue
+      }
       const calls = reader.calls(use, result)
       if (calls.length === 0) continue
       // One that shows as several, as a script with the calls it made, was all of them at once.

@@ -1,0 +1,107 @@
+/*
+ * A plan while the user edits it where it is (see `PlanEditor`): in the look
+ * of what an agent writes (prose.css) rather than of an issue's description,
+ * so that nothing moves as the one takes the place of the other.
+ */
+.chat-plan-editor.issue-description.notra-editor[data-block-handle] .notra-content {
+  padding: 0 0.25rem 0 1rem;
+  overflow-wrap: anywhere;
+
+  :where(p, ul, ol, blockquote, pre, .tableWrapper) {
+    margin-top: calc(0.75 * var(--content-rem));
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: calc(1.25 * var(--content-rem));
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font-size: calc(0.875 * var(--content-rem));
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: calc(1.5 * var(--content-rem));
+  }
+
+  h1 {
+    font-size: calc(1.125 * var(--content-rem));
+  }
+
+  h2 {
+    font-size: var(--content-rem);
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) + * {
+    margin-top: calc(0.5 * var(--content-rem));
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: var(--content-rem);
+  }
+
+  :is(ul, ol):not([data-type='taskList']) {
+    margin-left: 0;
+    padding-left: calc(1.5 * var(--content-rem));
+  }
+
+  li {
+    margin-top: calc(0.25 * var(--content-rem));
+  }
+
+  li::marker {
+    color: var(--muted-foreground);
+  }
+
+  > :first-child,
+  li > :first-child,
+  li > :is(ul, ol),
+  :is(th, td) > :first-child {
+    margin-top: 0;
+  }
+
+  :not(pre) > code {
+    border-radius: calc(0.3125 * var(--content-rem));
+    padding: calc(0.125 * var(--content-rem)) calc(0.3125 * var(--content-rem));
+    font-size: 0.9286em;
+    font-weight: inherit;
+  }
+
+  pre {
+    border: 0;
+    border-radius: 0.5rem;
+    background-color: var(--muted);
+    padding: 0.625rem 0.875rem calc(0.625rem - var(--scrollbar-gutter));
+    font-size: var(--code-font-size);
+    line-height: var(--chat-code-line-height);
+  }
+
+  blockquote {
+    padding-left: calc(0.75 * var(--content-rem));
+    color: var(--muted-foreground);
+    font-style: normal;
+  }
+
+  hr {
+    margin-block: calc(1.25 * var(--content-rem));
+  }
+
+  table {
+    width: auto;
+    table-layout: auto;
+  }
+
+  tr {
+    border: 0;
+    background-color: transparent;
+  }
+
+  :is(th, td) {
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: calc(0.375 * var(--content-rem)) calc(1.25 * var(--content-rem))
+      calc(0.375 * var(--content-rem)) 0;
+  }
+
+  th {
+    font-weight: 600;
+  }
+}

@@ -2,8 +2,11 @@ import { useSyncExternalStore, type Ref } from 'react'
 import { cn } from '../../lib/utils'
 
 export interface DescriptionEditorHandle {
-  /** Puts the keyboard focus at the start of the description, or at its end. */
-  focus(at?: 'start' | 'end'): void
+  /**
+   * Puts the keyboard focus at the start of the description, at its end, or,
+   * without a scroll, at a place in the window that is over it.
+   */
+  focus(at?: 'start' | 'end' | { x: number; y: number }): void
   /** Hands on what was typed and not handed on yet, returning the current Markdown when mounted. */
   flush(): string | undefined
   /**

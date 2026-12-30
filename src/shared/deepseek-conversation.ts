@@ -35,6 +35,7 @@ import {
   perFile,
   pictured,
   plain,
+  type PlanCall,
   printed,
   searchParts,
   type ShellLanguage,
@@ -231,7 +232,23 @@ export function deepSeekItems(rows: readonly ChatViewRow[], busy: boolean): Chat
   return itemsOf(rows, {
     message: (id, text) => ({ kind: 'message', id, text }),
     calls: (use, result) => callsOf(use, result, busy),
+    plan: planOf,
   })
+}
+
+/** How what came of a plan starts that the user wants changed, with what they said of it. */
+const KEEPS_PLANNING = /The user chose to keep planning(?:; their feedback: ([\s\S]*))?/
+
+/** The plan the harness asks to go by; `null` for any other call, and for one that went wrong, which is a call as all are. */
+function planOf(
+  { name, input }: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+): PlanCall | null {
+  if (name !== 'exit_plan_mode') return null
+  const text = textOf(fieldsOf(input).plan)
+  if (result?.isError !== true) return { text, approved: result !== null, words: '' }
+  const [keeps, words = ''] = KEEPS_PLANNING.exec(result.text) ?? []
+  return keeps === undefined ? null : { text, approved: false, words: words.trim() }
 }
 
 /** What came of a call for each file it changed, as `deepSeekRows` put it there. */
@@ -466,7 +483,7 @@ function planIn(input: Fields): { id: unknown; approve: string; decline: string 
 /** What the harness asks, as the chat view shows it. */
 export function deepSeekAskCard({ id, tool, input }: ChatViewAsk): AskCard {
   const questions = listOf(input.questions)
-  if (planIn(input) !== null) return { kind: 'plan', plan: textOf(questions[0]?.detail) }
+  if (planIn(input) !== null) return { kind: 'plan', plan: textOf(questions[0]?.detail), modes: [] }
   if (questions.length > 0) {
     return {
       kind: 'questions',

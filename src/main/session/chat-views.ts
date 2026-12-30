@@ -1,3 +1,5 @@
+import { unwatchFile, watchFile } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import type {
@@ -8,7 +10,12 @@ import type {
   ChatViewSendResult,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
-import { claudeDecision } from '../../shared/claude-conversation'
+import {
+  claudeAskCard,
+  claudeDecision,
+  claudePlanFeedback,
+  claudePlanFile,
+} from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
 import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
@@ -66,6 +73,7 @@ const row = z.object({
         pictures: z.number().int().optional(),
         began: z.number().optional(),
         ended: z.number().optional(),
+        mode: z.string().optional(),
       }),
     )
     .optional(),
@@ -125,7 +133,7 @@ export const chatViewReport = z.object({
 
 /**
  * What a hook of Claude Code's `PermissionRequest` is given of what it asks,
- * and whether the session may skip permissions (see `claudeDecision`).
+ * and whether the session may skip permissions (see `ChatViewAsk`).
  */
 export const chatViewAskRequest = z.object({
   skips: z.boolean(),
@@ -179,6 +187,10 @@ const ENTER_DELAY_MS = 50
 const SENT_CHECKS_MS = [100, 200, 400, 800]
 /** How long a turn may take to stop on Escape. */
 const STOP_MS = 400
+/** When to look whether Claude Code went on, once it was answered, so that its input box is there again. */
+const ANSWERED_CHECKS_MS = [30, 50, 100, 200, 400, 800]
+/** How often to look whether a plan was edited elsewhere, as from the terminal. */
+const PLAN_CHECK_MS = 500
 
 /** What a session's input box has, and how many messages were sent from it so far, which Pi's does not tell. */
 const inputBox = z.object({ text: z.string(), submitted: z.number().default(0) })
@@ -198,8 +210,10 @@ interface Link extends ChatViewState {
 /** Something Claude Code asks, whose hook waits for the user's answer. */
 interface PendingAsk {
   ask: ChatViewAsk
+  /** Settled once what the user edited in its plan is in the file of that. */
+  saved: Promise<void>
   /** Gives the hook the user's answer; `null` leaves it to the terminal. */
-  settle(answer: ChatViewAnswer | null): void
+  settle(answer: ChatViewAnswer | { words: string } | null): void
 }
 
 export interface ChatViewsOptions {
@@ -317,23 +331,60 @@ export class ChatViews implements SessionChats {
       input: input.tool_input ?? {},
       agent: input.agent_type ?? null,
       suggestions: input.permission_suggestions ?? [],
+      ...(skips && { skips }),
     }
     return new Promise((resolve) => {
       const nothing = () => pending.settle(null)
+      const file = claudePlanFile(ask)
+      const readPlan = () => void this.readPlan(sessionId, pending, file!)
       const pending: PendingAsk = {
         ask,
+        saved: Promise.resolve(),
         settle: (answer) => {
           closed.removeEventListener('abort', nothing)
+          if (file !== null) unwatchFile(file, readPlan)
           this.setAsks(
             sessionId,
             (this.asks.get(sessionId) ?? []).filter((other) => other !== pending),
           )
-          resolve(answer === null ? null : claudeDecision(ask, answer, skips))
+          const output =
+            answer === null
+              ? null
+              : 'words' in answer
+                ? claudePlanFeedback(answer.words)
+                : claudeDecision(pending.ask, answer)
+          void pending.saved.then(() => resolve(output))
         },
       }
       closed.addEventListener('abort', nothing, { once: true })
+      if (file !== null) watchFile(file, { interval: PLAN_CHECK_MS, persistent: false }, readPlan)
       this.setAsks(sessionId, [...(this.asks.get(sessionId) ?? []), pending])
     })
+  }
+
+  /**
+   * Puts it in the plan's file at once, as the editor that Claude Code opens
+   * from its terminal does: it goes by what is there, whatever is answered.
+   */
+  editPlan(sessionId: string, askId: number, plan: string): void {
+    const pending = this.asks.get(sessionId)?.find(({ ask }) => ask.id === askId)
+    const file = pending === undefined ? null : claudePlanFile(pending.ask)
+    if (pending === undefined || file === null) return
+    pending.ask = { ...pending.ask, edited: plan }
+    pending.saved = pending.saved
+      .then(() => writeFile(file, plan))
+      .catch((error: unknown) => console.error('Could not save a plan:', error))
+  }
+
+  /** Takes in what the file of a plan says, once that was edited elsewhere. */
+  private async readPlan(sessionId: string, pending: PendingAsk, file: string): Promise<void> {
+    await pending.saved
+    const plan = await readFile(file, 'utf8').catch(() => '')
+    const { ask } = pending
+    const isPending = this.asks.get(sessionId)?.includes(pending) === true
+    if (!isPending || plan.trim() === '' || plan === (ask.edited ?? ask.input.plan)) return
+    pending.ask = { ...ask, edited: plan }
+    this.options.tell(sessionId, [{ type: 'asks', asks: this.asksOf(sessionId) }])
   }
 
   open(sessionId: string, rows: number): void {
@@ -354,11 +405,21 @@ export class ChatViews implements SessionChats {
     return (await this.fill(sessionId, text)) !== null
   }
 
-  /** Types it into the session's input box; Pi and DeepSeek Harness are given it. */
+  /**
+   * Types it into the session's input box; Pi and DeepSeek Harness are given
+   * it. What is said while Claude Code asks about its plan is what to change
+   * in that.
+   */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
     const tool = this.links.get(sessionId)?.tool
     if (tool === 'pi') return this.sendToPi(sessionId, text)
     if (tool === 'deepseek') return this.give(sessionId, text, [])
+    const plan = this.asks.get(sessionId)?.find(({ ask }) => claudeAskCard(ask).kind === 'plan')
+    if (plan !== undefined && commandOf(text) === null) {
+      plan.settle({ words: text })
+      return 'sent'
+    }
+    await this.goesOn(sessionId)
     // With the caret at its start: after the name of a file Enter completes that, and after a backslash it starts a new line.
     const filled = await this.fill(sessionId, text, 0)
     if (filled === null) return 'refused'
@@ -372,6 +433,14 @@ export class ChatViews implements SessionChats {
       if (box === null || box.text === '' || box.submitted > filled.submitted) return 'sent'
     }
     return 'unsent'
+  }
+
+  /** Waits for Claude Code to go on, where it was answered just now: it takes no text before that. */
+  private async goesOn(sessionId: string): Promise<void> {
+    for (const wait of ANSWERED_CHECKS_MS) {
+      if (this.links.get(sessionId)?.status !== 'waiting') return
+      await sleep(wait)
+    }
   }
 
   /** Presses Escape, and ends a turn that goes on all the same; the others are stopped by their plugins. */

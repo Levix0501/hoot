@@ -449,7 +449,6 @@ export const en = {
     stopped: 'Interrupted',
     /** The agent summed up what came before, to go on from. */
     compacted: 'Conversation compacted',
-    showAll: 'Show all',
     allow: 'Allow',
     allowAlways: <T>(these: T) => parts`Always allow ${these}`,
     allowInSession: <T>(these: T) => parts`Allow ${these} in this session`,
@@ -459,7 +458,32 @@ export const en = {
     ownAnswer: 'Other…',
     submit: 'Submit',
     approvePlan: 'Approve',
+    approveAndSend: 'Approve and send',
     keepPlanning: 'Keep planning',
+    /** What the agent means to do, as the head of that says it. */
+    plan: 'Plan',
+    /** Which version of a plan it is, beside `plan`. */
+    planVersion: (number: number) => `Version ${number}`,
+    planApproved: 'Plan approved',
+    showPlan: 'Show plan',
+    hidePlan: 'Hide plan',
+    /** Under it, where the user writes that instead of approving it. */
+    changePlan: 'Say what to change in the plan',
+    editPlan: 'Edit the plan',
+    /** What an agent may do without asking, as Claude Code's permission modes; the one that asks nothing is `settings.agents.yolo`. */
+    modes: {
+      plan: 'Plan mode',
+      default: 'Manually approve edits',
+      acceptEdits: 'Accept edits',
+      auto: 'Auto mode',
+    },
+    /** What each of them, or the one that asks nothing, does. */
+    modeNotes: {
+      default: 'Asks before edits and most commands',
+      acceptEdits: 'Edits and deletes project files without asking',
+      auto: 'Does what it judges low-risk, blocks the rest, rarely asks',
+      bypassPermissions: 'Does everything without asking',
+    },
   },
 
   /** The archived sessions. */

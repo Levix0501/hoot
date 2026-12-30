@@ -193,8 +193,10 @@ const gaveBack = (toolCallId: string) => ({
   data: { message: { toolCallId, content: words('Ok') } },
 })
 
+type Started = ReturnType<typeof start>
+
 /** The harness is at a turn, in which the user wrote this. */
-async function working(started: ReturnType<typeof start>, text = 'Fix it'): Promise<void> {
+async function working(started: Started, text = 'Fix it'): Promise<void> {
   await started.session.open()
   await started.session.send(text)
   harness.tell({ told: 'status', status: 'running' })
@@ -469,7 +471,13 @@ describe('what the harness asks', () => {
     })
   })
 
-  it('is a plan that the user can have changed', async () => {
+  it.each([
+    [
+      'in the terminal',
+      ({ session, conversation }: Started) => session.changePlan(conversation.asks[0]!, 'Smaller'),
+    ],
+    ['by a message', ({ session }: Started) => session.send('Smaller')],
+  ])('is a plan that the user can have changed, %s', async (_, change) => {
     const started = start()
     await working(started)
     const plan = {
@@ -479,7 +487,7 @@ describe('what the harness asks', () => {
       options: [{ label: 'Approve' }, { label: 'Revise' }],
     }
     harness.tell({ told: 'asked', id: 1, kind: 'questions', questions: [plan] })
-    started.session.changePlan(started.conversation.asks[0]!, 'Smaller')
+    await change(started)
     expect(harness.told.at(-1)).toEqual({
       do: 'answer',
       id: 1,

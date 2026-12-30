@@ -5,7 +5,7 @@ export interface Exchange {
   /** The id of the message's item. */
   id: string
   message: string
-  /** What the agent wrote last before the user's next message, in Markdown; empty where it wrote nothing. */
+  /** What the agent wrote last before the user's next message, its plan too, in Markdown; empty where it wrote nothing. */
   answer: string
 }
 
@@ -15,7 +15,9 @@ export function exchangesOf(items: readonly ChatViewItem[]): Exchange[] {
   for (const item of items) {
     const last = exchanges.at(-1)
     if (item.kind === 'message') exchanges.push({ id: item.id, message: item.text, answer: '' })
-    else if (item.kind === 'prose' && last !== undefined) last.answer = item.text
+    else if ((item.kind === 'prose' || item.kind === 'plan') && last !== undefined) {
+      last.answer = item.text || last.answer
+    }
   }
   return exchanges
 }

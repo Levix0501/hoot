@@ -8,6 +8,7 @@ import {
 import { picturesOf, withPictures } from '../../../shared/chat-view-pictures'
 import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
+import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import {
   chatField,
@@ -36,16 +37,19 @@ export function composes(event: KeyboardEvent): boolean {
  * which reads it as soon as it can, and Shift+Enter starts a new line. While
  * a turn runs and nothing is written, the button stops it. Over a message
  * that starts with a slash are the commands it can become, which the arrow
- * keys go through and Enter or Tab takes.
+ * keys go through and Enter or Tab takes. With nothing written, ⌘↵ is for
+ * what `onConfirm` does.
  */
 export function Composer({
   sessionId,
   tool,
   working,
+  onConfirm,
 }: {
   sessionId: string
   tool: ChatViewTool
   working: boolean
+  onConfirm: () => void
 }) {
   const { chatView } = useMessages()
   const draft = useChatViews((state) => state.drafts[sessionId] ?? '')
@@ -90,7 +94,8 @@ export function Composer({
     }
     if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
     event.preventDefault()
-    sendChatMessage(sessionId)
+    if (!empty) sendChatMessage(sessionId)
+    else if (isSubmitKey(event) && !event.repeat) onConfirm()
   }
 
   return (

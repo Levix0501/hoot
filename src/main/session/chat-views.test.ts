@@ -1,6 +1,9 @@
 // The chat view of a session from end to end: the plugin Hoot gives Claude
 // Code (resources/claude-code-chat-plugin) and Hoot's side of it, with
 // stand-ins for Claude Code and the window.
+import fs from 'node:fs'
+import os from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,7 +21,9 @@ import {
   type ChatViewEvent,
   type ChatViewRow,
 } from '../../shared/chat-view'
+import { claudeDecision, claudePlanFeedback } from '../../shared/claude-conversation'
 import { writtenInput as writtenInputInHoot } from '../../shared/conversation-parts'
+import { removeTestFolder } from '../test-support'
 import {
   ChatViews,
   chatViewAskRequest,
@@ -88,11 +93,11 @@ type Hoot = ReturnType<typeof startHoot>
 const PIECE_MS = 80
 
 /** What ends the plugins of a test's sessions. */
-const hoots: Array<() => void> = []
+const hoots: Array<() => void | Promise<void>> = []
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers()
-  for (const end of hoots.splice(0)) end()
+  for (const end of hoots.splice(0)) await end()
 })
 
 interface Listed {
@@ -111,8 +116,9 @@ async function startClaudeCode(
   vi.resetModules()
   const { register } = await import('../../../resources/claude-code-chat-plugin/hooks/chat-view')
   const hooks = new Map<string, (...args: unknown[]) => unknown>()
-  register(((event: string, hook: (...args: unknown[]) => unknown) => {
-    hooks.set(event, hook)
+  register(((event: string, ...rest: unknown[]) => {
+    // Some are for one value alone, which comes before the hook.
+    hooks.set(event, rest.at(-1) as (...args: unknown[]) => unknown)
   }) as Parameters<typeof Register>[0])
 
   let rows: Listed[] = []
@@ -121,6 +127,8 @@ async function startClaudeCode(
   let lost = 0
   const box = { text: '', cursor: 0, aside: '', takesText: true, sendsOnEnter: true }
   const conversation = { lists: true }
+  /** The permission mode the session is in. */
+  let mode = 'plan'
   const aborted: string[] = []
   const $ = {
     env: { get: async (name: string) => env[name] },
@@ -141,6 +149,7 @@ async function startClaudeCode(
         return index === -1 ? { deny: 'No such message.' } : rows.slice(index + 1)
       },
     },
+    state: { get: async () => ({ value: mode }) },
     prompt: {
       read: async () => ({ text: box.text, cursor: box.cursor }),
       fill: async ({ text, cursor }: { text: string; cursor?: number }) => {
@@ -213,6 +222,11 @@ async function startClaudeCode(
     start: () => fire('session.start', {}),
     state: (status: string, waitingFor?: string) =>
       fire('session.state', { status, ...(waitingFor && { waitingFor }) }),
+    /** Goes on in another permission mode. */
+    enters(name: string) {
+      mode = name
+      return fire('state.set', { value: name })
+    },
     startTurn: (agentId?: string, turnId = 't1') => fire('turn.start', { turnId, agentId }),
     endTurn: (agentId?: string) => fire('turn.complete', { turnId: 't1', agentId }),
     /** Sums a conversation up, for as long as `work` takes. */
@@ -944,6 +958,15 @@ const asking = (tool_name: string, tool_input: Record<string, unknown>) =>
     },
   })
 
+/** The file of a plan, which is gone once the test is over. */
+function planFile(plan: string): string {
+  const folder = fs.mkdtempSync(join(os.tmpdir(), 'hoot-plan-'))
+  hoots.push(() => removeTestFolder(folder))
+  const file = join(folder, 'plan.md')
+  fs.writeFileSync(file, plan)
+  return file
+}
+
 describe('what Claude Code asks', () => {
   it('waits for the answer given in the chat', async () => {
     const { hoot, claude, views } = await startSession()
@@ -986,6 +1009,77 @@ describe('what Claude Code asks', () => {
     ended.abort()
     expect(await decision).toBeNull()
     expect(hoot.content().asks).toEqual([])
+  })
+
+  it('is about a plan, which what the user writes is to change, but not a command of theirs', async () => {
+    const { hoot, views } = await startSession()
+    const decision = views.ask(SESSION, asking('ExitPlanMode', { plan: '# Plan' }), never())
+    expect(await views.send(SESSION, '/compact')).toBe('sent')
+    expect(hoot.content().asks).toHaveLength(1)
+    expect(await views.send(SESSION, 'Smaller steps')).toBe('sent')
+    expect(await decision).toEqual(claudePlanFeedback('Smaller steps'))
+    expect(hoot.content().asks).toEqual([])
+    expect(hoot.typed).toEqual(['/compact'])
+  })
+
+  it('is about a plan the user can edit, which is in its file at once, and in what they approve', async () => {
+    const { hoot, views } = await startSession()
+    const file = planFile('# Plan')
+    const input = { plan: '# Plan', planFilePath: file }
+    const decision = views.ask(SESSION, asking('ExitPlanMode', input), never())
+    const { id } = hoot.content().asks[0]!
+    // Not of something else.
+    views.editPlan(SESSION, id + 1, '# None')
+    views.editPlan(SESSION, id, '# One')
+    views.editPlan(SESSION, id, '# Another')
+    expect(views.list()[SESSION]?.asks[0]).toMatchObject({ input, edited: '# Another' })
+    await expect.poll(() => fs.readFileSync(file, 'utf8')).toBe('# Another')
+    views.answer(SESSION, id, { allow: true, mode: 'auto' })
+    const plan = { tool: 'ExitPlanMode', input, suggestions: [], edited: '# Another' }
+    expect(await decision).toEqual(claudeDecision(plan, { allow: true, mode: 'auto' }))
+  })
+
+  it('has what its plan says since it was edited elsewhere, as from the terminal', async () => {
+    const { hoot, views } = await startSession()
+    const file = planFile('# Plan')
+    const input = { plan: '# Plan', planFilePath: file }
+    void views.ask(SESSION, asking('ExitPlanMode', input), never())
+    // One that is gone, or says nothing, is no other plan.
+    fs.writeFileSync(file, ' ')
+    await sleep(700)
+    expect(hoot.content().asks[0]).not.toHaveProperty('edited')
+    fs.writeFileSync(file, '# From the terminal')
+    await expect.poll(() => hoot.content().asks[0]?.edited).toBe('# From the terminal')
+  })
+
+  it('tells in which mode the session went on, once each call was done', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    const modes = () =>
+      (hoot.content().rows ?? []).flatMap(({ results = [] }) => results.map(({ mode }) => mode))
+    await claude.calls('1')
+    await claude.gets('1', 'Ok', null)
+    await expect.poll(modes).toEqual(['plan'])
+    await claude.enters('auto')
+    await claude.calls('2')
+    await claude.gets('2', 'User has approved your plan.', null)
+    await expect.poll(modes).toEqual(['plan', 'auto'])
+  })
+
+  it('takes a message sent right after the answer once it goes on', async () => {
+    const { hoot, claude, views } = await startSession()
+    await claude.state('waiting', 'permission')
+    await expect.poll(() => views.list()[SESSION]?.status).toBe('waiting')
+    // What it asks is where its input box is, until then.
+    claude.box.takesText = false
+    void views.ask(SESSION, asking('ExitPlanMode', { plan: '# Plan' }), never())
+    views.answer(SESSION, hoot.content().asks[0]!.id, { allow: true })
+    const sent = views.send(SESSION, 'Start with the button')
+    await sleep(60)
+    claude.box.takesText = true
+    await claude.state('busy')
+    expect(await sent).toBe('sent')
+    expect(hoot.typed).toEqual(['Start with the button'])
   })
 
   it('is left to the terminal in a session without a plugin, and as the plugin goes', async () => {

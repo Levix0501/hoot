@@ -3,19 +3,20 @@
  * and tools is to the reader, and what Claude Code takes for an answer to
  * something it asks.
  */
-import type {
-  AlwaysAllowed,
-  AskCard,
-  AskedQuestion,
-  ChatViewAnswer,
-  ChatViewAsk,
-  ChatViewItem,
-  ChatViewRow,
-  ChatViewToolResult,
-  ChatViewToolUse,
-  Todo,
-  ToolCall,
-  ToolPart,
+import {
+  isPlanMode,
+  type AlwaysAllowed,
+  type AskCard,
+  type AskedQuestion,
+  type ChatViewAnswer,
+  type ChatViewAsk,
+  type ChatViewItem,
+  type ChatViewRow,
+  type ChatViewToolResult,
+  type ChatViewToolUse,
+  type Todo,
+  type ToolCall,
+  type ToolPart,
 } from './chat-view'
 import {
   answerParts,
@@ -32,6 +33,7 @@ import {
   outputParts,
   pictured,
   plain,
+  type PlanCall,
   printed,
   searchParts,
   subjectOf,
@@ -152,6 +154,35 @@ function userItem(
   return message === '' ? null : { kind: 'message', id, text: message }
 }
 
+/** How what came of a call starts that the user said no to, or stopped before they had answered. */
+const REJECTED =
+  /^The user doesn't want to (?:proceed with this tool use|take this action right now)\./
+/** What Claude Code tells the model of such a call, with what the user said they want instead after it. */
+const REJECTED_WITH =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
+
+/** The plan Claude asks to go by; `null` for any other call, and for one that went wrong, which is a call as all are. */
+function planOf(
+  { name, input }: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+): PlanCall | null {
+  if (name !== 'ExitPlanMode') return null
+  // The user may have edited it before they approved it.
+  const text = textOf(fieldsOf(result?.result).plan) || textOf(fieldsOf(input).plan)
+  if (result === null) return { text, approved: false, words: '' }
+  if (!result.isError) {
+    return {
+      text,
+      approved: true,
+      ...(isPlanMode(result.mode) && { mode: result.mode }),
+      words: '',
+    }
+  }
+  if (!REJECTED.test(result.text)) return null
+  const words = result.text.startsWith(REJECTED_WITH) ? result.text.slice(REJECTED_WITH.length) : ''
+  return { text, approved: false, words }
+}
+
 /**
  * The conversation of `rows`: what the user and Claude wrote, and in between
  * the tool calls Claude made one after the other, each with what came of it.
@@ -171,6 +202,7 @@ export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatVi
       const call = toolCall(use, result, busy, answers.get(use.id))
       return [TASK_TOOLS.has(use.name) ? { ...call, ...readTask(use, result) } : call]
     },
+    plan: planOf,
   })
 }
 
@@ -311,10 +343,8 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
         })),
       )
     }
-    case 'ExitPlanMode': {
-      const plan = textOf(input.plan) || textOf(record.plan)
-      return plan === '' ? [] : [{ kind: 'prose', text: plan }]
-    }
+    case 'ExitPlanMode':
+      return textOf(input.plan) === '' ? [] : [{ kind: 'prose', text: textOf(input.plan) }]
     case 'Agent':
     case 'Task':
       return [{ kind: 'prose', text: textOf(input.prompt) }]
@@ -338,7 +368,6 @@ const SILENT_TOOLS = new Set([
   'Write',
   'NotebookEdit',
   'AskUserQuestion',
-  'ExitPlanMode',
   'TodoWrite',
 ])
 
@@ -457,7 +486,16 @@ export function claudeAskCard(ask: ChatViewAsk): AskCard {
     if (questions.length > 0) return { kind: 'questions', questions }
   }
   if (ask.tool === 'ExitPlanMode' && textOf(ask.input.plan) !== '') {
-    return { kind: 'plan', plan: textOf(ask.input.plan) }
+    return {
+      kind: 'plan',
+      plan: textOf(ask.input.plan),
+      // What its terminal most likely offers, until that was read (see `ChatViewContent.offered`).
+      modes: [ask.skips === true ? 'bypassPermissions' : 'auto', 'default'],
+      edited: ask.edited,
+      edits: claudePlanFile(ask) !== null,
+      stops: true,
+      takesWords: true,
+    }
   }
   const call = toolCall({ id: String(ask.id), name: ask.tool, input: ask.input }, null, false)
   return {
@@ -467,41 +505,56 @@ export function claudeAskCard(ask: ChatViewAsk): AskCard {
   }
 }
 
+/** The file Claude Code keeps the plan in that it asks about, and reads it from again; `null` where it names none. */
+export function claudePlanFile({
+  tool,
+  input,
+}: Pick<ChatViewAsk, 'tool' | 'input'>): string | null {
+  return tool === 'ExitPlanMode' ? textOf(input.planFilePath) || null : null
+}
+
 /**
  * The decision of a `PermissionRequest` hook that gives Claude Code the
  * user's answer to `ask`. Saying no stops the turn, as it does in the
- * terminal. A plan is approved into the mode the terminal's own first choice
- * is where the session may skip permissions (`skips`): into skipping them.
+ * terminal.
  */
 export function claudeDecision(
-  ask: Pick<ChatViewAsk, 'tool' | 'input' | 'suggestions'>,
+  ask: Pick<ChatViewAsk, 'tool' | 'input' | 'suggestions' | 'edited'>,
   answer: ChatViewAnswer,
-  skips: boolean,
 ): unknown {
   return {
     hookSpecificOutput: {
       hookEventName: 'PermissionRequest',
-      decision: answer.allow ? allowed(ask, answer, skips) : { behavior: 'deny', interrupt: true },
+      decision: answer.allow ? allowed(ask, answer) : { behavior: 'deny', interrupt: true },
+    },
+  }
+}
+
+/** What the hook gives Claude Code where the user says what they want changed in its plan, as it has that from its terminal: Claude goes on with the plan. */
+export function claudePlanFeedback(words: string): unknown {
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PermissionRequest',
+      decision: { behavior: 'deny', message: `${REJECTED_WITH}${words}` },
     },
   }
 }
 
 function allowed(
-  ask: Pick<ChatViewAsk, 'tool' | 'input' | 'suggestions'>,
+  ask: Pick<ChatViewAsk, 'tool' | 'input' | 'suggestions' | 'edited'>,
   answer: Extract<ChatViewAnswer, { allow: true }>,
-  skips: boolean,
 ): unknown {
   if (answer.answers !== undefined) {
     return { behavior: 'allow', updatedInput: { ...ask.input, answers: answer.answers } }
   }
   if (ask.tool === 'ExitPlanMode') {
+    const { mode } = answer
     return {
       behavior: 'allow',
-      updatedInput: ask.input,
-      ...(skips && {
-        updatedPermissions: [
-          { type: 'setMode', mode: 'bypassPermissions', destination: 'session' },
-        ],
+      // Without it, this is no answer to a plan.
+      updatedInput: { ...ask.input, ...(ask.edited !== undefined && { plan: ask.edited }) },
+      ...(mode !== undefined && {
+        updatedPermissions: [{ type: 'setMode', mode, destination: 'session' }],
       }),
     }
   }

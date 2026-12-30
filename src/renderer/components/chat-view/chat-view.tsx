@@ -13,10 +13,11 @@ import {
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
 import { api } from '../../lib/api'
-import { CHAT_READERS } from '../../lib/chat-readers'
+import { firstAsks } from '../../lib/chat-readers'
 import type { FilePlace } from '../../lib/file-previews'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
+import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import type { UiSession } from '../../store/app-store'
 import {
@@ -41,6 +42,7 @@ import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
 import { Notices } from './notice'
 import { PictureViewer } from './picture-viewer'
+import type { PlanAnswer } from './plan-reply'
 import { TableViewer } from './table-viewer'
 
 /** The type of what is dragged with a picture of a chat: the address it shows from. */
@@ -89,8 +91,9 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
 /**
  * A session as a chat, over its terminal, in which its agent goes on: the
  * conversation, what the agent warns of now, and under it where a message is
- * written, or what the agent asks. What waits for the user in another way, as
- * a menu of the agent's does, is answered in the terminal. It takes the
+ * written, or what the agent asks, but for whether to go by its plan, which
+ * the conversation has. What waits for the user in another way, as a menu of
+ * the agent's does, is answered in the terminal. It takes the
  * keyboard as the terminal does, while its pane is the focused one
  * (`focused`); what is typed anywhere in it, dropped on it or pasted goes
  * into the message, and Escape stops the turn.
@@ -101,21 +104,21 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const view = useChatViews((state) => state.views[id])
   const tool = view?.tool ?? null
   const page = useRef<HTMLElement>(null)
-  const ask = view?.content.asks[0]
-  const card = useMemo(
-    () => (ask === undefined || tool === null ? null : (CHAT_READERS[tool].askCard?.(ask) ?? null)),
-    [ask, tool],
+  const { now, rows, asks } = view?.content ?? EMPTY_CHAT_VIEW
+  const { plan, other } = useMemo(
+    () => (tool === null ? { plan: null, other: null } : firstAsks(tool, asks)),
+    [tool, asks],
   )
-  const { now, rows } = view?.content ?? EMPTY_CHAT_VIEW
+  const answersPlan = useRef<PlanAnswer>(null)
   const notices = useMemo(() => {
     const said = now.length === 0 ? [] : (rows ?? []).filter(({ role }) => role === 'notice')
     return unsaidNotices(now, said)
   }, [now, rows])
   const waitsElsewhere = useLasting(
-    view?.content.status === 'waiting' && ask === undefined,
+    view?.content.status === 'waiting' && asks.length === 0,
     UNKNOWN_ASK_MS,
   )
-  const field = ask !== undefined ? `ask:${ask.id}` : waitsElsewhere ? 'terminal' : 'message'
+  const field = other !== null ? `ask:${other.ask.id}` : waitsElsewhere ? 'terminal' : 'message'
   const writes = field === 'message'
   const folder = session.worktreePath ?? session.projectRoot
   const [preview] = useState(() => PreviewCard.createHandle<FilePlace>())
@@ -159,7 +162,15 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     // What lies over the page, as a picture shown large, takes its own keys.
     if (composes(event) || !event.currentTarget.contains(event.target as Node)) return
     if (event.key === 'Escape') {
-      if (turn !== null && !event.repeat) stopChatTurn(id)
+      if (event.repeat) return
+      if (answersPlan.current !== null) answersPlan.current.answer(false)
+      else if (turn !== null) stopChatTurn(id)
+      return
+    }
+    // Elsewhere than in the message box, which does so by itself.
+    if (isSubmitKey(event) && !event.isDefaultPrevented()) {
+      const draft = useChatViews.getState().drafts[id] ?? ''
+      if (draft.trim() === '' && !event.repeat) answersPlan.current?.answer(true)
       return
     }
     if (event.target !== event.currentTarget || event.altKey) return
@@ -230,7 +241,14 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
         data-chat-view={id}
         data-testid="chat-view"
       >
-        <Conversation sessionId={id} tool={tool} view={view} folder={folder} />
+        <Conversation
+          sessionId={id}
+          tool={tool}
+          view={view}
+          folder={folder}
+          plan={plan}
+          answersPlan={answersPlan}
+        />
         <Arrivals>
           <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-2">
             <div
@@ -240,18 +258,23 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
             >
               <Notices notices={notices} />
             </div>
-            {ask !== undefined && card !== null ? (
+            {other !== null ? (
               <AskCard
-                key={ask.id}
-                ask={card}
-                agent={ask.agent}
+                key={other.ask.id}
+                ask={other.card}
+                agent={other.ask.agent}
                 folder={folder}
-                onAnswer={(answer) => answerChat(id, ask.id, answer)}
+                onAnswer={(answer) => answerChat(id, other.ask.id, answer)}
               />
             ) : waitsElsewhere ? (
               <WaitsInTerminal session={session} />
             ) : (
-              <Composer sessionId={id} tool={tool} working={turn !== null} />
+              <Composer
+                sessionId={id}
+                tool={tool}
+                working={turn !== null}
+                onConfirm={() => answersPlan.current?.answer(true)}
+              />
             )}
           </div>
         </Arrivals>

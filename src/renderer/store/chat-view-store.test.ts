@@ -46,6 +46,7 @@ const api = {
     async () => box.sends,
   ),
   stopChatView: async () => box.unread,
+  editChatViewPlan: vi.fn<(sessionId: string, askId: number, plan: string) => void>(),
 }
 const toast = { error: vi.fn<(title: string, options: object) => void>() }
 
@@ -68,9 +69,11 @@ vi.stubGlobal('document', { querySelector: () => null, execCommand })
 const {
   addChatFiles,
   awaitsChat,
+  editPlan,
   forgetChat,
   hasEarlier,
   keptChats,
+  planDraft,
   sendChatMessage,
   setChatDraft,
   showChat,
@@ -99,8 +102,13 @@ const available = (is: boolean): ChatViewEvent => ({
   type: 'available',
   tool: is ? 'claude' : null,
 })
+/** How what came of a call starts that the user said no to with words of theirs. */
+const REJECTED =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:"
 const view = () => useChatViews.getState().views[ID]!
 const draft = () => useChatViews.getState().drafts[ID]
+/** What the user is writing under the plan they are asked about. */
+const under = () => useChatViews.getState().drafts[planDraft(ID)]
 const shows = () => showsChat(useChatViews.getState(), ID)
 const sending = () => view().sending.map(({ text }) => text)
 /** Lets what was begun with the agent's input box come to its end. */
@@ -575,6 +583,27 @@ describe('a message sent', () => {
     await settled()
   })
 
+  it('is read at once where it is what to change in a plan, with which it comes into the conversation', async () => {
+    await shownAsChat()
+    const input = { plan: '# Plan' }
+    const state = { type: 'state', since: null, waitingFor: null, turn: 't1' } as const
+    tell(ID, [
+      { ...state, status: 'waiting' },
+      rows({ ...row('', 'assistant'), id: 'a', uses: [{ id: 'p', name: 'ExitPlanMode', input }] }),
+      {
+        type: 'asks',
+        asks: [{ id: 1, tool: 'ExitPlanMode', input, agent: null, suggestions: [] }],
+      },
+    ])
+    setChatDraft(ID, 'Smaller steps')
+    sendChatMessage(ID)
+    expect(view().sending).toMatchObject([{ text: 'Smaller steps', waits: false }])
+    const text = `${REJECTED}\nSmaller steps`
+    tell(ID, [rows({ ...row(''), id: 'r', results: [{ id: 'p', text, isError: true }] })])
+    expect(sending()).toEqual([])
+    await settled()
+  })
+
   it('is not one of spaces alone', async () => {
     await shownAsChat()
     setChatDraft(ID, ' \n')
@@ -601,6 +630,60 @@ describe('a message sent', () => {
     setChatDraft(ID, 'Second @/me/b.png')
     await settled()
     expect(draft()).toBe('First\nSecond @/me/a.png @/me/b.png')
+  })
+})
+
+describe('a plan the user is asked about', () => {
+  const input = { plan: '# Plan' }
+  const ask = { id: 1, tool: 'ExitPlanMode', input, agent: null, suggestions: [] }
+
+  /** The session, whose agent asks about its plan, with what the user writes under that. */
+  async function asked(words: string): Promise<void> {
+    await shownAsChat()
+    tell(ID, [
+      { type: 'state', since: null, waitingFor: null, turn: 't1', status: 'waiting' },
+      { type: 'asks', asks: [ask] },
+    ])
+    setChatDraft(planDraft(ID), words)
+  }
+
+  it('says what they edited in it at once', async () => {
+    await asked('')
+    editPlan(ID, 1, '# Another')
+    expect(api.editChatViewPlan).toHaveBeenCalledExactlyOnceWith(ID, 1, '# Another')
+    expect(view().content.asks).toEqual([{ ...ask, edited: '# Another' }])
+  })
+
+  it('takes what is written under it by itself, apart from what is in the message box', async () => {
+    await asked('Smaller steps')
+    setChatDraft(ID, 'Later')
+    sendChatMessage(ID, planDraft(ID))
+    expect([under(), draft()]).toEqual([undefined, 'Later'])
+    expect(view().sending).toMatchObject([{ text: 'Smaller steps', waits: false }])
+    await settled()
+    expect(api.sendChatViewMessage).toHaveBeenCalledExactlyOnceWith(ID, 'Smaller steps')
+  })
+
+  it('goes on with what is said as it is approved, which waits to be read', async () => {
+    await asked('Start with the button')
+    sendChatMessage(ID, planDraft(ID), true)
+    expect(view().sending).toMatchObject([{ text: 'Start with the button', waits: true }])
+    await settled()
+  })
+
+  it('leaves what is written under it in the message box, where it was answered elsewhere', async () => {
+    await asked('Smaller')
+    setChatDraft(ID, 'Later')
+    tell(ID, [{ type: 'asks', asks: [ask] }])
+    expect(under()).toBe('Smaller')
+    tell(ID, [{ type: 'asks', asks: [] }])
+    expect([under(), draft()]).toEqual([undefined, 'Smaller\nLater'])
+  })
+
+  it('leaves nothing behind once its session is gone', async () => {
+    await asked('Smaller')
+    forgetChat(ID)
+    expect(useChatViews.getState().drafts).toEqual({})
   })
 })
 

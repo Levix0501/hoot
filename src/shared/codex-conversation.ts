@@ -132,6 +132,32 @@ export function codexThoughtRow(item: string, part: number): string {
   return `${item}/${part}`
 }
 
+/** What the terminal has Codex told once the user approved its plan, and Hoot does. */
+export const CODEX_IMPLEMENTS = 'Implement the plan.'
+
+/** What a chat view is told of a plan, by the id of its row, as a call that has it, also while it is being written. */
+export function codexPlan(id: string, plan: string): ChatViewToolUse {
+  return { id, name: 'plan', input: { plan } }
+}
+
+/** The row of a plan. */
+export function codexPlanRow(id: string, plan: string): ChatViewRow {
+  return { id, role: 'assistant', text: '', uses: [codexPlan(id, plan)] }
+}
+
+/** The plans in `rows` that the user approved, by their calls, each with the row that has Codex go by it: the next thing it was told. */
+function approvedPlans(rows: readonly ChatViewRow[]): ReadonlyMap<string, string> {
+  const approved = new Map<string, string>()
+  let last: string | null = null
+  for (const { id, role, text, uses = [] } of rows) {
+    last = uses.findLast(({ name }) => name === 'plan')?.id ?? last
+    if (role !== 'user') continue
+    if (last !== null && text === CODEX_IMPLEMENTS) approved.set(last, id)
+    last = null
+  }
+  return approved
+}
+
 /** What a chat view is told of a call of a tool's; `null` for an item that is none. */
 function callOf(item: Fields): Fields | null {
   switch (item.type) {
@@ -266,8 +292,9 @@ export function codexRows(turn: string, value: unknown, told: CodexItemTold): Ch
     case 'userMessage':
       return done ? [{ id, role: 'user', text: messageText(item) }] : []
     case 'agentMessage':
-    case 'plan':
       return done ? [{ id, role: 'assistant', text: textOf(item.text) }] : []
+    case 'plan':
+      return done ? [codexPlanRow(id, textOf(item.text))] : []
     case 'reasoning':
       if (!done) return []
       return codexThoughts(item).map((text, part) => ({
@@ -378,9 +405,16 @@ export function codexItems(rows: readonly ChatViewRow[], busy: boolean): ChatVie
       else ended.delete(agent)
     }
   }
+  const approved = approvedPlans(rows)
+  /** What the plans say themselves: that the user approved them. */
+  const approvals = new Set(approved.values())
   return itemsOf(rows, {
-    message: (id, text) => ({ kind: 'message', id, text }),
+    message: (id, text) => (approvals.has(id) ? null : { kind: 'message', id, text }),
     calls: ({ id, name, input }) => callsOf(id, name, fieldsOf(input), busy, ended),
+    plan: ({ id, name, input }) =>
+      name === 'plan'
+        ? { text: textOf(fieldsOf(input).plan), approved: approved.has(id), words: '' }
+        : null,
   })
 }
 
@@ -618,7 +652,7 @@ export function codexAskCard({ id, tool, input, suggestions }: ChatViewAsk): Ask
   const reason = textOf(input.reason)
   switch (tool) {
     case 'plan':
-      return { kind: 'plan', plan: null }
+      return { kind: 'plan', plan: null, modes: [] }
     case 'questions':
       return {
         kind: 'questions',

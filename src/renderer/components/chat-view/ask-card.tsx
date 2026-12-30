@@ -1,7 +1,7 @@
 import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type {
   AlwaysAllowed,
-  AskCard as Ask,
+  AskCard as AnyAsk,
   AskedQuestion,
   ChatViewAnswer,
   ToolCall,
@@ -19,9 +19,74 @@ import { Kbd } from '../ui/kbd'
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
 import { useArrival } from './arrivals'
 import { CARD_FRAME, Scrolls } from './card'
-import { Prose } from './prose'
 import { StepIcon } from './step-icon'
 import { WholeParts } from './tool-parts'
+
+/** What an agent asks beside the conversation; a plan is a part of that (see `Plan`). */
+export type Ask = Exclude<AnyAsk, { kind: 'plan' }>
+
+interface Answers {
+  /** What the main button does; `null` while it cannot. */
+  confirm: (() => void) | null
+  confirmLabel: string
+  /** The keys that do that too, as the button then says: ⌘↵ unless told otherwise. */
+  keys?: 'submit' | 'enter' | null
+  /** `null` where there is nothing to say no to. */
+  cancel: (() => void) | null
+  cancelLabel: string
+  /** Whether Escape does that, as the button then says. */
+  escapes?: boolean
+  more?: ReactNode
+  className?: string
+}
+
+/** The ways to answer what the agent asks, each with the keys that do the same; the first starts where the text above it does. */
+export function AnswerButtons({
+  confirm,
+  confirmLabel,
+  keys = 'submit',
+  cancel,
+  cancelLabel,
+  escapes = true,
+  more,
+  className,
+}: Answers) {
+  return (
+    <div
+      className={cn('flex shrink-0 items-end gap-2 py-3 pr-3 pl-1.25', className)}
+      // Not the second click of a double one, which would answer what took the place of what the first did.
+      onClickCapture={(event) => {
+        if (event.detail > 1) event.stopPropagation()
+      }}
+    >
+      {cancel !== null && (
+        <Button size="sm" variant="ghost" onClick={cancel} data-testid="chat-ask-cancel">
+          {cancelLabel}
+          {escapes && <Kbd aria-hidden>Esc</Kbd>}
+        </Button>
+      )}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+        {more}
+        <Button
+          size="sm"
+          disabled={confirm === null}
+          onClick={() => confirm?.()}
+          data-testid="chat-ask-confirm"
+        >
+          {confirmLabel}
+          {keys === 'submit' && (
+            <SubmitKeys className="h-5 *:bg-primary-foreground/15 *:text-primary-foreground/70" />
+          )}
+          {keys === 'enter' && (
+            <Kbd aria-hidden className="bg-primary-foreground/15 text-primary-foreground/70">
+              ↵
+            </Kbd>
+          )}
+        </Button>
+      </span>
+    </div>
+  )
+}
 
 /**
  * What the agent asks: what `children` say of it, and under them the ways to
@@ -29,26 +94,12 @@ import { WholeParts } from './tool-parts'
  * the keyboard itself, not one of its buttons, so that what the user was
  * typing as it came answers nothing.
  */
-function Card({
-  confirm,
-  confirmLabel,
-  cancel,
-  cancelLabel,
-  more,
-  children,
-}: {
-  /** What the main button does; `null` while it cannot. */
-  confirm: (() => void) | null
-  confirmLabel: string
-  cancel: () => void
-  cancelLabel: string
-  more?: ReactNode
-  children?: ReactNode
-}) {
+function Card({ children, ...answers }: Answers & { children?: ReactNode }) {
+  const { confirm, cancel } = answers
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.repeat) return
     if (isSubmitKey(event)) confirm?.()
-    else if (event.key === 'Escape') cancel()
+    else if (event.key === 'Escape') cancel?.()
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -68,30 +119,7 @@ function Card({
           <Scrolls value>{children}</Scrolls>
         </div>
       )}
-      <div
-        className="flex shrink-0 items-end gap-2 p-3"
-        // Not the second click of a double one, which would answer what took the place of what the first did.
-        onClickCapture={(event) => {
-          if (event.detail > 1) event.stopPropagation()
-        }}
-      >
-        <Button size="sm" variant="ghost" onClick={cancel} data-testid="chat-ask-cancel">
-          {cancelLabel}
-          <Kbd aria-hidden>Esc</Kbd>
-        </Button>
-        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-          {more}
-          <Button
-            size="sm"
-            disabled={confirm === null}
-            onClick={() => confirm?.()}
-            data-testid="chat-ask-confirm"
-          >
-            {confirmLabel}
-            <SubmitKeys className="h-5 *:bg-primary-foreground/15 *:text-primary-foreground/70" />
-          </Button>
-        </span>
-      </div>
+      <AnswerButtons {...answers} />
     </div>
   )
 }
@@ -342,27 +370,7 @@ function QuestionsCard({
   )
 }
 
-function PlanCard({
-  plan,
-  onAnswer,
-}: {
-  plan: string | null
-  onAnswer: (answer: ChatViewAnswer) => void
-}) {
-  const { chatView } = useMessages()
-  return (
-    <Card
-      confirm={() => onAnswer({ allow: true })}
-      confirmLabel={chatView.approvePlan}
-      cancel={() => onAnswer({ allow: false })}
-      cancelLabel={chatView.keepPlanning}
-    >
-      {plan !== null && <Prose text={plan} />}
-    </Card>
-  )
-}
-
-/** Something the agent asks, with the ways to answer it: to allow a call of a tool, or a plan, or what to go by. */
+/** Something the agent asks, with the ways to answer it: to allow a call of a tool, or what to go by. */
 export function AskCard({
   ask,
   agent,
@@ -380,7 +388,5 @@ export function AskCard({
       return <ApprovalCard ask={ask} agent={agent} folder={folder} onAnswer={onAnswer} />
     case 'questions':
       return <QuestionsCard questions={ask.questions} onAnswer={onAnswer} />
-    case 'plan':
-      return <PlanCard plan={ask.plan} onAnswer={onAnswer} />
   }
 }

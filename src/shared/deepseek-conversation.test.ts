@@ -36,6 +36,10 @@ function calls(name: string, given: unknown, came?: DeepSeekEvent, busy = true):
   return item?.kind === 'calls' ? item.calls : []
 }
 
+/** What the call that has a plan shows as, with what came of it. */
+const planItems = (...came: DeepSeekEvent[]) =>
+  deepSeekItems(rowsOf(call('exit_plan_mode', { plan: '# Plan' }), ...came), true)
+
 const asks = (input: Record<string, unknown>, tool = 'bash'): ChatViewAsk => ({
   id: 7,
   tool,
@@ -272,6 +276,20 @@ describe('a call', () => {
     ])
   })
 
+  it('that has a plan is that, approved or not, and what the user wants changed in it their message', () => {
+    const plan = { kind: 'plan', id: 'c1', text: '# Plan', approved: false }
+    expect(planItems()).toEqual([plan])
+    expect(planItems(result('Approved'))).toEqual([{ ...plan, approved: true }])
+    const failed = { isError: true }
+    const kept = 'The user chose to keep planning'
+    expect(planItems(result(kept, failed))).toEqual([plan])
+    expect(planItems(result(`${kept}; their feedback: Smaller steps`, failed))).toEqual([
+      plan,
+      { kind: 'message', id: 'c1/words', text: 'Smaller steps' },
+    ])
+    expect(planItems(result('It is not planning', failed))).toMatchObject([{ kind: 'calls' }])
+  })
+
   it('of any other tool goes by its name, with what it was given', () => {
     const [other] = calls('mcp__docs__find', { query: 'panes' }, result('Found'))
     expect(other!.subject).toBe('panes')
@@ -347,7 +365,7 @@ describe('what the harness asks', () => {
       options: [{ label: 'Approve' }, { label: 'Keep planning' }],
     }
     const ask = asks({ questions: [plan] }, 'questions')
-    expect(deepSeekAskCard(ask)).toEqual({ kind: 'plan', plan: '# Plan' })
+    expect(deepSeekAskCard(ask)).toEqual({ kind: 'plan', plan: '# Plan', modes: [] })
     expect(deepSeekAnswer(ask, { allow: true })).toEqual({
       answers: [{ id: 'p', selected: ['Approve'] }],
     })

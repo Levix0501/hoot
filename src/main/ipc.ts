@@ -26,6 +26,7 @@ import { APPEARANCES } from '../shared/appearance'
 import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import {
   MAX_CHAT_VIEW_ROWS,
+  PLAN_MODES,
   type ChatViewAnswer,
   type ChatViewCommand,
   type ChatViewSendResult,
@@ -416,6 +417,7 @@ const chatViewAnswer = z.union([
     allow: z.literal(true),
     always: z.boolean().optional(),
     answers: z.record(z.string(), z.string()).optional(),
+    mode: z.enum(PLAN_MODES).optional(),
   }),
 ]) satisfies z.ZodType<ChatViewAnswer>
 const resizeArguments = z.tuple([sessionId, terminalDimension, terminalDimension])
@@ -1832,6 +1834,12 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.answerChatView, (...args) => {
     const parsed = z.tuple([sessionId, z.number().int(), chatViewAnswer]).safeParse(args)
     if (parsed.success) deps.chatViews.answer(...parsed.data)
+  })
+  on(IpcChannel.editChatViewPlan, (...args) => {
+    const parsed = z
+      .tuple([sessionId, z.number().int(), z.string().min(1).max(MAX_PROMPT_LENGTH)])
+      .safeParse(args)
+    if (parsed.success) deps.chatViews.editPlan?.(...parsed.data)
   })
   handle(IpcChannel.listChatViewCommands, async (_event, value): Promise<ChatViewCommand[]> => {
     const parsed = sessionId.safeParse(value)

@@ -4,6 +4,8 @@ import {
   claudeAskCard,
   claudeDecision,
   claudeItems,
+  claudePlanFeedback,
+  claudePlanFile,
   namesPastedPicture,
   toolCall,
 } from './claude-conversation'
@@ -28,6 +30,14 @@ const use = (id: string, command: string) => ({ id, name: 'Bash', input: { comma
 
 const resultRow = (id: string): ChatViewRow =>
   row('user', '', { results: [{ id, text: 'ok', isError: false }] })
+
+/** What Claude Code is told where the user wants something changed in a plan. */
+const feedback = (words: string) =>
+  (
+    claudePlanFeedback(words) as {
+      hookSpecificOutput: { decision: { behavior: string; message: string } }
+    }
+  ).hookSpecificOutput.decision
 
 /** Whether the first call of `rows` runs, is done or failed. */
 const status = (rows: ChatViewRow[], busy: boolean) => {
@@ -96,6 +106,36 @@ describe('claudeItems', () => {
     expect(ends(ended, stopped)).toEqual(both)
     // The end of another turn.
     expect(ends(ended, answer, stopped)).toHaveLength(3)
+  })
+
+  it('has a plan by itself, approved or not, and what the user wants changed in it as their message', () => {
+    const plan = { kind: 'plan', id: '1', text: '# Plan', approved: false }
+    const input = { plan: plan.text }
+    const asked = row('assistant', '', { uses: [{ id: '1', name: 'ExitPlanMode', input }] })
+    const after = (text: string, isError = true) =>
+      claudeItems([asked, row('user', '', { results: [{ id: '1', text, isError }] })], true)
+    expect(claudeItems([asked], true)).toEqual([plan])
+    expect(after('User has approved your plan.', false)).toEqual([{ ...plan, approved: true }])
+    // What it says by then, and what Claude may do from then on.
+    const result = { id: '1', text: '', result: { plan: '# Another' }, isError: false }
+    const came = row('user', '', { results: [{ ...result, mode: 'auto' }] })
+    expect(claudeItems([asked, came], true)).toEqual([
+      { ...plan, text: '# Another', approved: true, mode: 'auto' },
+    ])
+    const stopped = "The user doesn't want to take this action right now. STOP what you are doing"
+    expect(after(stopped)).toEqual([plan])
+    const { message } = feedback('Smaller steps')
+    expect(after(message)).toEqual([
+      plan,
+      { kind: 'message', id: '1/words', text: 'Smaller steps' },
+    ])
+    // What went wrong is a call as any other.
+    expect(after('You are not in plan mode.')).toMatchObject([
+      {
+        kind: 'calls',
+        calls: [{ status: 'failed', parts: [{ kind: 'prose' }, { failed: true }] }],
+      },
+    ])
   })
 
   it('tells what the user wrote from what Claude Code writes in their name', () => {
@@ -502,7 +542,7 @@ describe('toolCall', () => {
     expect(call('Bash', { command: 'cat a' }, { text: note }).parts).toHaveLength(2)
   })
 
-  it('shows what the user answered, a plan, a list, and what a subagent was asked and said', () => {
+  it('shows what the user answered, a list, and what a subagent was asked and said', () => {
     expect(
       call(
         'AskUserQuestion',
@@ -510,10 +550,6 @@ describe('toolCall', () => {
         { result: { answers: { 'Which?': 'Blue' } } },
       ).parts,
     ).toEqual([{ kind: 'answers', answers: [{ question: 'Which?', answer: 'Blue' }] }])
-    expect(call('ExitPlanMode', { plan: '# Plan\n\n1. Look' })).toMatchObject({
-      subject: 'Plan',
-      parts: [{ kind: 'prose', text: '# Plan\n\n1. Look' }],
-    })
     // The line of the call asks it already.
     expect(call('AskUserQuestion', { questions: [{ question: 'Which?' }] }, null).parts).toEqual([])
     expect(
@@ -678,20 +714,43 @@ describe('claudeAskCard', () => {
         },
       ],
     })
-    expect(ask('ExitPlanMode', { plan: '# Plan' })).toEqual({ kind: 'plan', plan: '# Plan' })
+    const plan = { kind: 'plan', plan: '# Plan', stops: true, takesWords: true }
+    expect(ask('ExitPlanMode', { plan: '# Plan' })).toEqual({
+      ...plan,
+      modes: ['auto', 'default'],
+      edits: false,
+    })
     // Where there is none to show, it is a call like any other.
     expect(ask('ExitPlanMode', {}).kind).toBe('approval')
     expect(ask('AskUserQuestion', {}).kind).toBe('approval')
   })
+
+  it('has a plan that the user can edit where its file is known, and the mode of a session that may skip permissions', () => {
+    const input = { plan: '# Plan', planFilePath: '/plans/a.md' }
+    const card = claudeAskCard({
+      id: 1,
+      tool: 'ExitPlanMode',
+      input,
+      agent: null,
+      suggestions: [],
+      skips: true,
+      edited: '# Another',
+    })
+    expect(card).toMatchObject({
+      plan: '# Plan',
+      edited: '# Another',
+      edits: true,
+      modes: ['bypassPermissions', 'default'],
+    })
+    expect(claudePlanFile({ tool: 'ExitPlanMode', input })).toBe('/plans/a.md')
+    expect(claudePlanFile({ tool: 'ExitPlanMode', input: { plan: '# Plan' } })).toBeNull()
+    expect(claudePlanFile({ tool: 'Write', input })).toBeNull()
+  })
 })
 
 /** What Claude Code is told of the user's answer. */
-const decision = (
-  asked: Partial<ChatViewAsk>,
-  ...answer: [Parameters<typeof claudeDecision>[1], boolean?]
-) => {
-  const [given, skips = false] = answer
-  const all = claudeDecision({ tool: 'Bash', input: {}, suggestions: [], ...asked }, given, skips)
+const decision = (asked: Partial<ChatViewAsk>, answer: Parameters<typeof claudeDecision>[1]) => {
+  const all = claudeDecision({ tool: 'Bash', input: {}, suggestions: [], ...asked }, answer)
   return (all as { hookSpecificOutput: { decision: unknown } }).hookSpecificOutput.decision
 }
 
@@ -713,13 +772,25 @@ describe('claudeDecision', () => {
     ).toEqual({ behavior: 'allow', updatedInput: { ...input, answers: { 'Which?': 'Blue' } } })
   })
 
-  it('approves a plan, into skipping permissions where the session was started so', () => {
+  it('has Claude go on with its plan by the words of the user, without an end to its turn', () => {
+    expect(feedback('Smaller steps')).toEqual({
+      behavior: 'deny',
+      message: expect.stringMatching(/the user said:\nSmaller steps$/),
+    })
+  })
+
+  it('approves a plan, into the mode the user picked', () => {
     const plan = { tool: 'ExitPlanMode', input: { plan: '# Plan' } }
     expect(decision(plan, { allow: true })).toEqual({ behavior: 'allow', updatedInput: plan.input })
-    expect(decision(plan, { allow: true }, true)).toEqual({
+    expect(decision(plan, { allow: true, mode: 'acceptEdits' })).toEqual({
       behavior: 'allow',
       updatedInput: plan.input,
-      updatedPermissions: [{ type: 'setMode', mode: 'bypassPermissions', destination: 'session' }],
+      updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+    })
+    // As the user edited it.
+    expect(decision({ ...plan, edited: '# Another' }, { allow: true })).toEqual({
+      behavior: 'allow',
+      updatedInput: { plan: '# Another' },
     })
   })
 })

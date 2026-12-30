@@ -56,6 +56,31 @@ export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
   },
 }
 
+/** Something an agent asks, with what the chat view shows of it. */
+export interface Asked<Card extends AskCard = AskCard> {
+  ask: ChatViewAsk
+  card: Card
+}
+
+/** What an agent asks, first of all: whether to go by its plan, and anything else. */
+export function firstAsks(
+  tool: ChatViewTool,
+  asks: readonly ChatViewAsk[],
+): {
+  plan: Asked<Extract<AskCard, { kind: 'plan' }>> | null
+  other: Asked<Exclude<AskCard, { kind: 'plan' }>> | null
+} {
+  const { askCard } = CHAT_READERS[tool]
+  let [plan, other]: [Asked | null, Asked | null] = [null, null]
+  for (const ask of asks) {
+    const card = askCard?.(ask)
+    if (card === undefined) continue
+    if (card.kind === 'plan') plan ??= { ask, card }
+    else other ??= { ask, card }
+  }
+  return { plan, other } as ReturnType<typeof firstAsks>
+}
+
 /** What an agent is thinking, or was just now, once it tells some of that, as its row will show it. */
 export function thoughtItems(thought: ChatViewContent['thought']): ChatViewItem[] {
   if (thought === null || thought.text.trim() === '') return []
@@ -71,6 +96,8 @@ export function writtenItems(tool: ChatViewTool, uses: ChatViewContent['calls'])
     .map((item) =>
       item.kind === 'calls'
         ? { ...item, calls: item.calls.map((call) => ({ ...call, writing: true })) }
-        : item,
+        : item.kind === 'plan'
+          ? { ...item, writing: true }
+          : item,
     )
 }

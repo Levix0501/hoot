@@ -4,6 +4,7 @@ import { exchangesOf, sharesInSight } from './exchanges'
 
 const message = (id: string): ChatViewItem => ({ kind: 'message', id, text: `ask ${id}` })
 const prose = (id: string): ChatViewItem => ({ kind: 'prose', id, text: `say ${id}` })
+const plan = (text: string): ChatViewItem => ({ kind: 'plan', id: 'p', text, approved: false })
 
 describe('exchangesOf', () => {
   it('has each message of the user, with what the agent wrote last before the next', () => {
@@ -20,6 +21,12 @@ describe('exchangesOf', () => {
       { id: '1', message: 'ask 1', answer: '' },
     ])
     expect(exchangesOf([prose('a')])).toEqual([])
+  })
+
+  it('has a plan as what the agent wrote, once there is some of it', () => {
+    const [none, some] = [plan(''), plan('# Plan')].map((last) => [message('1'), prose('a'), last])
+    expect(exchangesOf(none!)[0]!.answer).toBe('say a')
+    expect(exchangesOf(some!)[0]!.answer).toBe('# Plan')
   })
 })
 

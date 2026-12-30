@@ -6,6 +6,7 @@ import type { ChatViewAnswer, ChatViewAsk, ChatViewCommand } from '../shared/cha
 import { listOf, textOf } from '../shared/conversation-parts'
 import {
   deepSeekAnswer,
+  deepSeekAskCard,
   deepSeekPlanFeedback,
   deepSeekRows,
   errorRow,
@@ -198,9 +199,15 @@ export class DeepSeekSession implements Session {
       this.showWaiting()
       return true
     }
+    const name = /^\/([\w-]+)(?!\S)/.exec(text)?.[1]
+    // What is said while it asks about its plan is what to change in that.
+    const plan = this.conversation.asks.find((ask) => deepSeekAskCard(ask).kind === 'plan')
+    if (plan !== undefined && name === undefined) {
+      this.changePlan(plan, text)
+      return true
+    }
     await this.picking
     this.sent(this.id)
-    const name = /^\/([\w-]+)(?!\S)/.exec(text)?.[1]
     if (name !== undefined && isChoice(name)) {
       this.choose(name)
       return true

@@ -233,9 +233,10 @@ export class Terminal {
         return `${text === '' ? '' : `\n${bold(`> ${text}`)}\n`}${errors.join('')}`
       }
       case 'assistant': {
-        const calls = deepSeekItems([row], true).flatMap((item) =>
-          item.kind === 'calls' ? item.calls.flatMap(perFile) : [],
-        )
+        const calls = deepSeekItems([row], true).flatMap((item) => {
+          if (item.kind === 'plan') return [{ name: 'Plan', subject: firstLine(item.text) }]
+          return item.kind === 'calls' ? item.calls.flatMap(perFile) : []
+        })
         const lines = calls.map(({ name, subject }) => `• ${safe(name)} ${dim(subject)}\n`)
         return `${text === '' ? '' : `\n${text}\n\n`}${lines.join('')}`
       }

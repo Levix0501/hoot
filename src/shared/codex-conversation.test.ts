@@ -110,6 +110,24 @@ describe('the conversation', () => {
     ])
   })
 
+  it('has a plan by itself, which says that the user approved it where Codex is told to go by it next', () => {
+    const planned = turn([user('Plan it'), { type: 'plan', id: 'p', text: '# Plan' }])
+    const after = (text: string) =>
+      itemsOf(planned, turn([user(text), wrote('Done.')], { id: 'u2' })).slice(1)
+    const plan = { kind: 'plan', id: 'u1/p', text: '# Plan', approved: false }
+    expect(after('Implement the plan.')).toMatchObject([
+      { ...plan, approved: true },
+      { kind: 'prose', text: 'Done.' },
+    ])
+    expect(after('Smaller steps')).toMatchObject([
+      plan,
+      { kind: 'message', text: 'Smaller steps' },
+      { kind: 'prose' },
+    ])
+    // Without a plan it is a message as any other.
+    expect(itemsOf(turn([user('Implement the plan.')]))).toMatchObject([{ kind: 'message' }])
+  })
+
   it('has what Codex thought in the parts it tells that in, summed up where it does that', () => {
     const times = { startedAtMs: 10, completedAtMs: 90 }
     const thought = { type: 'reasoning', id: 'r', content: ['We need'], ...times }
@@ -596,7 +614,7 @@ describe('what Codex asks', () => {
 
   it('is whether to go on with a plan, which the conversation ends with', () => {
     const ask = { id: 7, agent: null, tool: 'plan', input: {}, suggestions: [] }
-    expect(codexAskCard(ask)).toEqual({ kind: 'plan', plan: null })
+    expect(codexAskCard(ask)).toEqual({ kind: 'plan', plan: null, modes: [] })
   })
 
   it('waits for the user for some of the requests the server makes', () => {

@@ -24,7 +24,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/colla
 import { Spinner } from '../ui/spinner'
 import { Lit } from './activity'
 import { Arrivals, Arriving, useArrival } from './arrivals'
-import { CARD_FRAME } from './card'
+import { CARD_FRAME, UNFOLDS } from './card'
 import { Thumbs } from './pictures'
 import { iconSteps, StepIcon } from './step-icon'
 import { ThoughtText, ToolParts } from './tool-parts'
@@ -32,10 +32,6 @@ import { Translate, useShownThought } from './translation'
 
 /** What stands between two things a line says. */
 const BETWEEN = ' · '
-
-/** The class of what a click opens, which grows to its height, and back, whatever comes into it meanwhile. */
-const UNFOLDS =
-  'overflow-clip transition-[height,opacity] duration-320 ease-[cubic-bezier(0.22,1,0.36,1)] [interpolate-size:allow-keywords] [overflow-clip-margin:3px] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none'
 
 /** What the icon of a step is in, as wide for each, so that they stand in a line. */
 const ICON_BOX = 'flex size-4.5 shrink-0 items-center justify-center'

@@ -13,6 +13,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 /** The frame of a card that stands by itself. */
 export const CARD_FRAME = 'overflow-hidden rounded-lg border bg-card shadow-xs/5'
 
+/** The class of what a click opens, which grows to its height, and back, whatever comes into it meanwhile. */
+export const UNFOLDS =
+  'overflow-clip transition-[height,opacity] duration-320 ease-[cubic-bezier(0.22,1,0.36,1)] [interpolate-size:allow-keywords] [overflow-clip-margin:3px] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none'
+
 /** How high what is on a card, or in the look into a file, is at most: seven lines of code. */
 export const CARD_HEIGHT = 'max-h-36'
 
@@ -77,6 +81,7 @@ export function CardScroll({
   return (
     <div
       ref={view}
+      data-card-scroll=""
       className={cn(
         'overflow-auto scrollbar-pr-3 fade-y-3/card before:left-0 before:h-1.5 after:left-0',
         CARD_HEIGHT,

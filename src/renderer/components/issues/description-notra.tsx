@@ -97,11 +97,17 @@ function fileHandling(editor: Editor): FileHandling | null {
   return handler === undefined ? null : (handler.options as FileHandling)
 }
 
-/** Puts the keyboard at the start of an editor's document, or at its end. */
-function focusAt(editor: Editor, at: 'start' | 'end'): void {
+/** Puts the keyboard at the start of an editor's document, at its end, or at a place in the window. */
+function focusAt(editor: Editor, at: 'start' | 'end' | { x: number; y: number }): void {
   // Not with the focus command, which waits for the next frame: keys typed meanwhile would go astray.
   const { state, view } = editor
   const { doc, schema, tr } = state
+  if (typeof at === 'object') {
+    const position = view.posAtCoords({ left: at.x, top: at.y })?.pos ?? 0
+    view.dispatch(tr.setSelection(Selection.near(doc.resolve(position))))
+    view.focus()
+    return
+  }
   if (at === 'end' && doc.lastChild?.type !== schema.nodes.paragraph) {
     // At the end of what does not end in a paragraph, such as a list, a
     // picture or a video, on a line of its own after it, which is no edit

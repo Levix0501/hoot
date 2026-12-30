@@ -21,7 +21,7 @@ import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { api } from '../lib/api'
 import { shownFile, type ChatPicture } from '../lib/chat-pictures'
-import { CHAT_READERS } from '../lib/chat-readers'
+import { CHAT_READERS, firstAsks } from '../lib/chat-readers'
 import { bytesOf, readPicture } from '../lib/picture-actions'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
@@ -64,7 +64,7 @@ interface KeptChats {
   shown: readonly string[]
   /** Those the user went back to the terminal of, likewise; the others of a tool that `showsFirst` are a chat. */
   terminals: readonly string[]
-  /** What the user is writing in each. */
+  /** What the user is writing in each, and under its plan (see `planDraft`). */
   drafts: Readonly<Record<string, string>>
 }
 
@@ -121,6 +121,11 @@ function readKept(): KeptChats {
 }
 
 export const useChatViews = create<ChatViewsState>()(() => ({ views: {}, ...readKept() }))
+
+/** What the user writes under the plan a session's agent asks about is kept by, beside what is in the message box. */
+export function planDraft(sessionId: string): string {
+  return `${sessionId}/plan`
+}
 
 /** Whether a session can be shown as a chat now. */
 export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
@@ -180,12 +185,19 @@ function changeView(sessionId: string, change: (view: ChatView) => ChatView): vo
   }))
 }
 
+/** The rows of the calls that `rows` tell the outcome of, where they came before: what the user said to a plan is in that. */
+function callRows({ rows: before }: ChatViewContent, rows: readonly ChatViewRow[]): ChatViewRow[] {
+  const ids = new Set(rows.flatMap(({ results = [] }) => results).map(({ id }) => id))
+  if (ids.size === 0) return []
+  return (before ?? []).filter(({ uses = [] }) => uses.some(({ id }) => ids.has(id)))
+}
+
 /** The messages of the user's, sent from the chat or the terminal, that `event` is the first to tell of. */
 function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): string[] {
   const texts: string[] = []
   if (event.type === 'queued') texts.push(...event.texts)
   if (event.type === 'rows' && tool !== null) {
-    const items = CHAT_READERS[tool].items(event.rows, false)
+    const items = CHAT_READERS[tool].items([...callRows(content, event.rows), ...event.rows], false)
     texts.push(...items.flatMap((item) => (item.kind === 'message' ? [item.text] : [])))
   }
   // Those that waited to be read were told of then.
@@ -373,9 +385,21 @@ export function withNotices(view: ChatView, { began, now, said }: TerminalNotice
 /** What follows the terminal of each session the window has. */
 const watches = new Map<string, NoticeWatch>()
 
+/** Whether an agent asks about its plan. */
+function asksPlan({ tool, content: { asks } }: ChatView): boolean {
+  return tool !== null && firstAsks(tool, asks).plan !== null
+}
+
 /** Takes in what the main process tells of a session's chat. */
 function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
   changeView(sessionId, (view) => inOrder(view, events).reduce(withEvent, view))
+  const { views, drafts } = useChatViews.getState()
+  const written = drafts[planDraft(sessionId)]
+  if (written !== undefined && !asksPlan(views[sessionId]!)) {
+    // The plan was answered otherwise, as in the terminal, before this was sent.
+    setChatDraft(planDraft(sessionId), '')
+    setChatDraft(sessionId, joined(written, drafts[sessionId] ?? '', '\n'))
+  }
   for (const event of events) {
     if (event.type === 'available') watches.get(sessionId)?.follow(event.tool)
   }
@@ -391,6 +415,7 @@ export function watchTerminal(sessionId: string, terminal: Terminal): void {
     terminal,
     (notices) => changeView(sessionId, (view) => withNotices(view, notices)),
     (tokens) => changeView(sessionId, (view) => withEvent(view, { type: 'written', tokens })),
+    (modes) => changeView(sessionId, (view) => withEvent(view, { type: 'offered', modes })),
   )
   watches.set(sessionId, watch)
   watch.follow(useChatViews.getState().views[sessionId]?.tool ?? null)
@@ -451,11 +476,11 @@ function joined(first: string, second: string, between = ''): string {
 /** The sessions whose agent's input box still has the text the user went on writing in the chat. */
 const leftInBox = new Set<string>()
 
-/** Sets what the user is writing in a session's chat. */
-export function setChatDraft(sessionId: string, text: string): void {
-  keep(({ drafts: { [sessionId]: _before, ...others }, ...kept }) => ({
+/** Sets what the user is writing in a session's chat, or under its plan (see `planDraft`). */
+export function setChatDraft(place: string, text: string): void {
+  keep(({ drafts: { [place]: _before, ...others }, ...kept }) => ({
     ...kept,
-    drafts: text === '' ? others : { ...others, [sessionId]: text },
+    drafts: text === '' ? others : { ...others, [place]: text },
   }))
 }
 
@@ -570,17 +595,21 @@ function addPaths(sessionId: string, paths: readonly string[]): void {
 let lastMessage = 0
 
 /**
- * Sends what the user wrote in a session's chat, which shows in the
- * conversation at once. One the agent does not take goes back where it was
- * written, which a toast says.
+ * Sends what the user wrote in a session's chat, in the message box or under
+ * its plan (`place`, see `planDraft`), which shows in the conversation at
+ * once. One the agent does not take goes to the message box, which a toast
+ * says. What is under a plan is what to change in it, unless the user has
+ * just `approved` that.
  */
-export function sendChatMessage(sessionId: string): void {
-  const text = (useChatViews.getState().drafts[sessionId] ?? '').trimEnd()
+export function sendChatMessage(sessionId: string, place = sessionId, approved = false): void {
+  const text = (useChatViews.getState().drafts[place] ?? '').trimEnd()
   if (text === '') return
   const id = (lastMessage += 1)
-  setChatDraft(sessionId, '')
+  setChatDraft(place, '')
   changeView(sessionId, (view) => {
-    const waits = view.content.status !== 'idle' || view.sending.length > 0
+    // What is to change in its plan, the agent goes on with at once.
+    const isBusy = view.content.status !== 'idle' && (approved || !asksPlan(view))
+    const waits = isBusy || view.sending.length > 0
     return { ...view, sending: [...view.sending, { id, text, waits }] }
   })
   const arrived = () =>
@@ -616,6 +645,15 @@ export function answerChat(sessionId: string, askId: number, answer: ChatViewAns
   api.answerChatView(sessionId, askId, answer)
 }
 
+/** Has the plan a session's agent asks about say this, as the user edited it. */
+export function editPlan(sessionId: string, askId: number, plan: string): void {
+  api.editChatViewPlan(sessionId, askId, plan)
+  changeView(sessionId, (view) => {
+    const asks = view.content.asks.map((ask) => (ask.id === askId ? { ...ask, edited: plan } : ask))
+    return { ...view, content: { ...view.content, asks } }
+  })
+}
+
 /** Whether earlier rows of a conversation can be shown than those it has. */
 export function hasEarlier({ content, rows }: ChatView): boolean {
   return content.earlier && rows < MAX_CHAT_VIEW_ROWS
@@ -640,8 +678,9 @@ export function forgetChat(sessionId: string): void {
     const { [sessionId]: _gone, ...others } = views
     useChatViews.setState({ views: others })
   }
-  if ([...shown, ...terminals, ...Object.keys(drafts)].includes(sessionId)) {
-    setChatDraft(sessionId, '')
+  const places = [sessionId, planDraft(sessionId)]
+  if ([...shown, ...terminals, ...Object.keys(drafts)].some((place) => places.includes(place))) {
+    for (const place of places) setChatDraft(place, '')
     const others = (ids: readonly string[]) => ids.filter((id) => id !== sessionId)
     keep((kept) => ({ ...kept, shown: others(kept.shown), terminals: others(kept.terminals) }))
   }

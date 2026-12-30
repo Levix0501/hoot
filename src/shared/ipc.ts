@@ -451,6 +451,7 @@ export const IpcChannel = {
   addChatViewPicture: 'chat-view:add-picture',
   stopChatView: 'chat-view:stop',
   answerChatView: 'chat-view:answer',
+  editChatViewPlan: 'chat-view:edit-plan',
   listChatViewCommands: 'chat-view:commands',
   translateThought: 'chat-view:translate',
   listWorktrees: 'worktrees:list',
@@ -1003,6 +1004,8 @@ export interface HootApi {
   stopChatView(sessionId: string): Promise<string>
   /** Answers what the session's agent asks (see `ChatViewAsk`), by its id. */
   answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
+  /** Has the plan the session's agent asks about say this, where the user can edit it (see `AskCard`). */
+  editChatViewPlan(sessionId: string, askId: number, plan: string): void
   /** The commands the session's agent takes as messages that start with a slash. */
   listChatViewCommands(sessionId: string): Promise<ChatViewCommand[]>
   /**

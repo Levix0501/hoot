@@ -43,6 +43,8 @@ export interface SessionChats {
   stop(sessionId: string): Promise<string>
   /** Gives the agent the user's answer to what it asked. */
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void
+  /** Has the plan the agent asks about say this, where the user can edit it. */
+  editPlan?(sessionId: string, askId: number, plan: string): void
   /** The commands a session takes as messages that start with a slash. */
   commands(sessionId: string): Promise<ChatViewCommand[]>
   /** The picture at `index` of those a call of a tool gave back, as the agent has it; `null` where that cannot be had. */
@@ -64,6 +66,7 @@ export function allChats(
     send: (sessionId, text) => of(sessionId).send(sessionId, text),
     stop: (sessionId) => of(sessionId).stop(sessionId),
     answer: (sessionId, askId, answer) => of(sessionId).answer(sessionId, askId, answer),
+    editPlan: (sessionId, askId, plan) => of(sessionId).editPlan?.(sessionId, askId, plan),
     commands: (sessionId) => of(sessionId).commands(sessionId),
     picture: (sessionId, call, index) => of(sessionId).picture(sessionId, call, index),
   }

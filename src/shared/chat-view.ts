@@ -78,6 +78,8 @@ export interface ChatViewToolResult {
    */
   began?: number
   ended?: number
+  /** What the agent may do without asking from then on, by Claude Code's name for that, as only that tells. */
+  mode?: string
 }
 
 /** What the agent's tool warns the user of, or says went wrong, in its own words. */
@@ -127,6 +129,23 @@ export interface ChatViewAsk {
   agent: string | null
   /** What the agent suggests to allow from now on, where it does. */
   suggestions: unknown[]
+  /** Whether the session was started so that its agent may do anything without asking. */
+  skips?: boolean
+  /** The plan it asks about, as the user has it now that they edited it. */
+  edited?: string
+}
+
+/**
+ * What an agent may do without asking as it goes by its plan, by Claude
+ * Code's names for that: read, edit files too, whatever a check of its own
+ * finds safe, or anything.
+ */
+export const PLAN_MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions'] as const
+
+export type PlanMode = (typeof PLAN_MODES)[number]
+
+export function isPlanMode(name: unknown): name is PlanMode {
+  return PLAN_MODES.some((mode) => mode === name)
 }
 
 /** What the user answers. */
@@ -138,6 +157,8 @@ export type ChatViewAnswer =
       always?: boolean
       /** The answers to its questions, by their texts. */
       answers?: Record<string, string>
+      /** What it may do without asking as it goes by the plan, of what there is to pick from. */
+      mode?: PlanMode
     }
 
 /** What an agent does: it works, waits for the user, or neither. */
@@ -203,6 +224,8 @@ export type ChatViewEvent =
   | { type: 'warned'; row: ChatViewRow }
   /** How many tokens the model wrote so far in the turn, about, where the agent's tool says that. */
   | { type: 'written'; tokens: number }
+  /** The modes its terminal offers now to go by its plan in (see `ChatViewContent.offered`). */
+  | { type: 'offered'; modes: PlanMode[] }
 
 /** What came of a message sent from the chat view. */
 export type ChatViewSendResult =
@@ -264,6 +287,12 @@ export interface ChatViewContent {
   /** Whether the agent is writing what came before down in short, to go on from. */
   compacting: boolean
   asks: readonly ChatViewAsk[]
+  /**
+   * What the agent may do without asking as it goes by its plan, of what its
+   * terminal has the user pick from now, in the order of that; empty where it
+   * does not, or that cannot be read.
+   */
+  offered: readonly PlanMode[]
   /** What its tool warned of as it began. */
   began: readonly ChatViewNotice[]
   /** What its tool warns of now, for as long as that holds. */
@@ -294,6 +323,7 @@ export const EMPTY_CHAT_VIEW: ChatViewContent = {
   hadTurn: false,
   compacting: false,
   asks: [],
+  offered: [],
   began: [],
   now: [],
   written: 0,
@@ -360,6 +390,8 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return { ...content, asks: event.asks }
     case 'notices':
       return { ...content, began: event.began, now: event.now }
+    case 'offered':
+      return { ...content, offered: event.modes }
     case 'warned':
       return { ...content, rows: [...(content.rows ?? []), event.row] }
     case 'written': {
@@ -491,6 +523,17 @@ export type ChatViewItem =
   | ({ kind: 'thought' } & Thought)
   /** The tool calls the agent made one after the other. */
   | { kind: 'calls'; id: string; calls: ToolCall[] }
+  /** What the agent means to do, in Markdown, which the user is to approve before it begins. */
+  | {
+      kind: 'plan'
+      id: string
+      text: string
+      approved: boolean
+      /** Whether the agent still writes it. */
+      writing?: boolean
+      /** What it went on to do without asking, once the user approved it, where that is known. */
+      mode?: PlanMode
+    }
   /** What a command of the agent's own, or of the user's, printed. */
   | { kind: 'output'; id: string; text: string }
   /** Something the agent was told, or its tool tells the user. */
@@ -536,8 +579,24 @@ export type AskCard =
       always: AlwaysAllowed | null
     }
   | { kind: 'questions'; questions: AskedQuestion[] }
-  /** What the agent is to do, by its plan; `null` where the conversation ends with that. */
-  | { kind: 'plan'; plan: string | null }
+  | {
+      kind: 'plan'
+      /** The plan the agent is to go by; `null` for one that is in the conversation already. */
+      plan: string | null
+      /**
+       * What it may do then without asking, for the user to pick from, with
+       * what is usual first; empty where there is nothing to pick.
+       */
+      modes: readonly PlanMode[]
+      /** What the plan says since the user edited it. */
+      edited?: string
+      /** Whether they can. */
+      edits?: boolean
+      /** Whether saying no ends the turn, rather than having the agent go on planning. */
+      stops?: boolean
+      /** Whether the user can say something as they approve it. */
+      takesWords?: boolean
+    }
 
 /** What the agent no longer asks about once the user allows it from now on. */
 export type AlwaysAllowed =

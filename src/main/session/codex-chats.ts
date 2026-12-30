@@ -27,7 +27,10 @@ import {
   codexConversationRows,
   codexEndRows,
   codexHookNotice,
+  CODEX_IMPLEMENTS,
   codexPictures,
+  codexPlan,
+  codexPlanRow,
   codexQuestions,
   codexReply,
   codexRows,
@@ -112,6 +115,7 @@ interface Piece {
   row: string
   /** Of a thought: which part of its item it is (see `codexThoughts`), and when Codex began with it. */
   thought: { part: number; began: number } | null
+  isPlan?: boolean
 }
 
 /** A message the user sent from the chat that is not in the conversation yet. */
@@ -395,6 +399,7 @@ export class CodexChats implements SessionChats {
     const threadId = link.conversation.id
     const target =
       rest === '' ? { type: 'uncommittedChanges' } : { type: 'custom', instructions: rest }
+    await this.putPlanAway(link)
     const done =
       name === 'review'
         ? await this.request(link, 'review/start', { threadId, target })
@@ -440,7 +445,9 @@ export class CodexChats implements SessionChats {
         return
       case 'plan':
         link.asked.set(by.item, null)
-        void this.decidePlan(link, page, answer.allow)
+        void this.closePlan(link).then(() => {
+          if (answer.allow) void this.goByPlan(link, page)
+        })
     }
   }
 
@@ -1009,7 +1016,8 @@ export class CodexChats implements SessionChats {
       if (link.review?.runs === true) return
       const row = `${turn}/${id}`
       if (item.type !== 'reasoning') {
-        page.pieces.push({ rows: null, text: textOf(item.text), item: id, row, thought: null })
+        const [text, isPlan] = [textOf(item.text), item.type === 'plan']
+        page.pieces.push({ rows: null, text, item: id, row, thought: null, isPlan })
         return
       }
       const parts = codexThoughts(item)
@@ -1049,7 +1057,10 @@ export class CodexChats implements SessionChats {
       const own = rows.slice(piece.thought?.part ?? 0)
       const [first] = own
       if (first?.role === 'thought') Object.assign(first, { ...thoughtTimes(piece), ...first })
-      Object.assign(piece, { rows: own, text: first?.text ?? '' })
+      Object.assign(piece, {
+        rows: own,
+        text: piece.isPlan ? textOf(item.text) : (first?.text ?? ''),
+      })
       this.settle(link, page)
     }
     if (type === 'userMessage') this.turnBegan(link, page, turn)
@@ -1170,6 +1181,7 @@ export class CodexChats implements SessionChats {
   ): Promise<ChatViewSendResult> {
     const message: Message = { id: randomUUID(), text, input, state: 'sending' }
     link.messages.push(message)
+    await this.putPlanAway(link)
     return (await this.startTurn(link, message)) === 'refused' ? 'refused' : 'sent'
   }
 
@@ -1208,18 +1220,30 @@ export class CodexChats implements SessionChats {
     return 'sent'
   }
 
+  /** Closes the menu the terminal has for a plan, which the server knows nothing of. */
+  private async closePlan(link: Link): Promise<void> {
+    if (link.status !== 'idle') return
+    this.options.write(link.sessionId, '\x1b')
+    await sleep(CLOSED_MS)
+  }
+
+  /** The user says something else than whether to go by the plan they are asked about, such as what to change in it. */
+  private async putPlanAway(link: Link): Promise<void> {
+    const { page } = link
+    const by = page?.asks.map((pending) => pending.by).find(({ kind }) => kind === 'plan')
+    if (page == null || by?.kind !== 'plan') return
+    link.asked.set(by.item, null)
+    this.change(link, () => {
+      page.asks = page.asks.filter((pending) => pending.by !== by)
+    })
+    await this.closePlan(link)
+  }
+
   /**
    * Has Codex go on with its plan, as the terminal's own answer does: out of
-   * the mode it made it in, with as much thought as it usually gives. The
-   * menu the terminal has for it, which the server knows nothing of, is
-   * closed.
+   * the mode it made it in, with as much thought as it usually gives.
    */
-  private async decidePlan(link: Link, page: Page, goOn: boolean): Promise<void> {
-    if (link.status === 'idle') {
-      this.options.write(link.sessionId, '\x1b')
-      await sleep(CLOSED_MS)
-    }
-    if (!goOn) return
+  private async goByPlan(link: Link, page: Page): Promise<void> {
     const { id: threadId, folder: cwd } = page.conversation
     const read = await this.request(link, 'thread/read', { threadId })
     const configured = await this.request(link, 'config/read', { cwd, includeLayers: false })
@@ -1230,7 +1254,7 @@ export class CodexChats implements SessionChats {
     }
     await this.request(link, 'turn/start', {
       threadId,
-      input: [{ type: 'text', text: 'Implement the plan.', text_elements: [] }],
+      input: [{ type: 'text', text: CODEX_IMPLEMENTS, text_elements: [] }],
       collaborationMode: { mode: 'default', settings },
     })
   }
@@ -1316,14 +1340,16 @@ function thoughtTimes({ thought }: Piece): Pick<ChatViewRow, 'began' | 'ended'> 
 
 /** The row of a text that ends here. */
 function writtenRow(piece: Piece): ChatViewRow {
-  const { row: id, text, thought } = piece
+  const { row: id, text, thought, isPlan } = piece
+  if (isPlan) return codexPlanRow(id, text)
   return { id, role: thought === null ? 'assistant' : 'thought', text, ...thoughtTimes(piece) }
 }
 
 /** What comes after the rows of a conversation: what is being written, and the messages that wait. */
 function afterRows({ pieces }: Page, messages: readonly Message[]): AfterRows {
   const thinks = pieces.findLast(({ rows, thought }) => rows === null && thought !== null)
-  const texts = pieces.filter(({ text, thought }) => thought === null && text.trim() !== '')
+  const written = pieces.filter(({ text, thought }) => thought === null && text.trim() !== '')
+  const texts = written.filter(({ isPlan }) => !isPlan)
   return {
     thought:
       thinks === undefined
@@ -1333,8 +1359,8 @@ function afterRows({ pieces }: Page, messages: readonly Message[]): AfterRows {
       texts.length === 0
         ? null
         : { key: texts[0]!.row, text: texts.map(({ text }) => text).join('\n\n') },
-    // Codex tells of none before it runs.
-    calls: [],
+    // Codex tells of no other before it runs.
+    calls: written.filter(({ isPlan }) => isPlan).map(({ row, text }) => codexPlan(row, text)),
     queued: messages.filter(({ state }) => state !== 'sending').map(({ text }) => text),
   }
 }

@@ -8,10 +8,12 @@
  * the agent warns of shows as well.
  *
  * How much the model wrote, Claude Code says there alone too; while it
- * thinks to itself, nothing else tells that it goes on.
+ * thinks to itself, nothing else tells that it goes on. So it does with the
+ * modes the user can have it go by its plan in, which depend on their
+ * account and on how the session was started.
  */
 import type { IBufferCell, IBufferLine, IMarker, Terminal } from '@xterm/xterm'
-import type { ChatViewNotice, ChatViewTool } from '../../shared/chat-view'
+import type { ChatViewNotice, ChatViewTool, PlanMode } from '../../shared/chat-view'
 
 type Level = ChatViewNotice['level']
 
@@ -182,6 +184,8 @@ interface Shown {
   now: ChatViewNotice[]
   /** How many tokens it says that the model wrote so far in the turn, where it does. */
   written?: number
+  /** The modes it has the user pick from now to go by the plan in. */
+  offered?: PlanMode[]
 }
 
 /** The rows of a terminal, the first of them that is on its screen, and how many columns it has. */
@@ -246,7 +250,26 @@ const readClaude: Reader = (rows, screen, columns) => {
     isEnd,
     now: besideClaudeInput(rows, screen, columns),
     written: writtenInClaude(rows.slice(screen)),
+    offered: offeredByClaude(rows.slice(screen)),
   }
+}
+
+/** What Claude Code asks as it is to go by its plan, over the ways to say yes and no. */
+const CLAUDE_ASKS_PLAN = /^\s*Would you like to proceed\?$/
+/** What each way to say yes to that is called, by the mode Claude Code goes on in. */
+const CLAUDE_MODES: readonly (readonly [RegExp, PlanMode])[] = [
+  [/\bauto mode\b/i, 'auto'],
+  [/\bauto-accept edits\b/i, 'acceptEdits'],
+  [/\bbypass permissions\b/i, 'bypassPermissions'],
+  [/\bmanually approve\b/i, 'default'],
+]
+
+/** The modes Claude Code has the user pick from to go by its plan in, on a screen of these rows, in its order. */
+function offeredByClaude(rows: readonly Row[]): PlanMode[] {
+  const asks = rows.findLastIndex(({ text }) => CLAUDE_ASKS_PLAN.test(text))
+  if (asks === -1) return []
+  const ways = rows.slice(asks + 1).filter(({ text }) => /^\W*\d\. Yes\b/.test(text))
+  return ways.flatMap(({ text }) => CLAUDE_MODES.find(([says]) => says.test(text))?.[1] ?? [])
 }
 
 /** How many tokens Claude Code says that the model wrote so far in the turn, on a screen of these rows. */
@@ -413,11 +436,15 @@ const SETTLED_MS = 250
 /** What a notice says, however it is broken into rows. */
 const sayingOf = ({ text, detail }: ChatViewNotice) => (text + detail).replace(/\s+/g, '')
 
-/** Follows what the agent in a terminal warns of there, and how many tokens it says that the model wrote. */
+/**
+ * Follows what the agent in a terminal warns of there, how many tokens it
+ * says that the model wrote, and in which modes it can go by its plan.
+ */
 export function watchNotices(
   terminal: Terminal,
   tell: (notices: TerminalNotices) => void,
   tellWritten: (tokens: number) => void,
+  tellOffered: (modes: PlanMode[]) => void,
 ): NoticeWatch {
   let read: Reader | undefined
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -430,6 +457,7 @@ export function watchNotices(
   /** What it warned of in the conversation so far; `null` until the terminal was read once. */
   let heard: Set<string> | null = null
   let toldWritten: number | undefined
+  let toldOffered = ''
 
   const readFrom = (above: number) => {
     from?.dispose()
@@ -445,7 +473,16 @@ export function watchNotices(
     const rows = Array.from({ length: active.length - first }, (_, y) => {
       return new Row(active.getLine(first + y)!)
     })
-    const { written, ...shown } = read(rows, Math.max(active.baseY - first, 0), terminal.cols)
+    const {
+      written,
+      offered = [],
+      ...shown
+    } = read(rows, Math.max(active.baseY - first, 0), terminal.cols)
+    // At once, as the user may answer it at once.
+    if (offered.join() !== toldOffered) {
+      toldOffered = offered.join()
+      tellOffered(offered)
+    }
     // It changes all the time, while the rest is to settle.
     if (written !== undefined && written !== toldWritten) {
       toldWritten = written
@@ -501,6 +538,7 @@ export function watchNotices(
       told = { began: [], now: [] }
       toldSaid = { said: '[]', after: '' }
       heard = null
+      toldOffered = ''
       if (read !== undefined) timer = setTimeout(look, 0)
     },
     stop,

@@ -62,6 +62,8 @@ export interface ToolResult {
   /** When the call began, and when it was done; one the user was asked something in began once they had answered. */
   began?: number
   ended?: number
+  /** The permission mode the session was in by then. */
+  mode?: string
 }
 
 /** A picture a tool gave back, in base64. */
@@ -181,6 +183,7 @@ interface Api {
       args: { last: number } | { after: string },
     ): Promise<readonly SessionMessage[] | { deny: string }>
   }
+  state: { get(value: { plugin: 'engine'; key: 'mode' }): Promise<{ value?: unknown } | undefined> }
   prompt: {
     read(): Promise<object>
     fill(args: { text: string; mode: 'replace'; cursor?: number }): Promise<object>
@@ -195,6 +198,10 @@ type Hook<E> = ($: Api, event: E, next: Next<E, Promise<unknown>>) => Promise<un
 interface StateEvent {
   status: string
   waitingFor?: string
+}
+
+interface ModeEvent {
+  value?: unknown
 }
 
 interface AppendEvent {
@@ -261,6 +268,7 @@ interface On {
   (event: 'turn.start', hook: Hook<TurnEvent>): void
   (event: 'turn.complete', hook: Hook<TurnEvent>): void
   (event: 'session.compact', hook: Hook<CompactEvent>): void
+  (event: 'state.set', value: { plugin: 'engine'; key: 'mode' }, hook: Hook<ModeEvent>): void
   (
     event: 'turn.step',
     hook: (
@@ -318,11 +326,13 @@ let state: StateEvent = { status: 'idle' }
 /** Since when it does that, in milliseconds since the Unix epoch. */
 let since = Date.now()
 /** When the tool calls began, and were done; those that ran while the user was asked something began once they had answered. */
-const calls = new Map<string, { began: number; ended?: number }>()
+const calls = new Map<string, { began: number; ended?: number; mode?: string }>()
 /** The turn of the session's own agent that runs. */
 let turn: string | null = null
 /** Whether the conversation is being written down in short, which the agent waits for. */
 let compacting = false
+/** The permission mode it is in, once that is known. */
+let mode: string | undefined
 /** The last row of the conversation Claude Code lists. */
 let lastListed: string | null = null
 /** What the model writes now. */
@@ -470,9 +480,15 @@ function timeCalls(content: readonly Block[]): void {
     const call = calls.get(block.tool_use_id ?? '')
     if (call === undefined) continue
     call.ended = Date.now()
+    call.mode = mode
     // What the user turns down has a result before the session goes on.
     if (state.status === 'waiting') call.began = call.ended
   }
+}
+
+/** Takes in the permission mode the session is in from now on. */
+function enter(name: unknown): void {
+  if (typeof name === 'string') mode = name
 }
 
 /** The parts of a row being appended. */
@@ -878,6 +894,7 @@ export function register(on: On): void {
     const done = await next(event)
     if (!running && (await startedByHoot($))) {
       running = true
+      enter((await $.state.get({ plugin: 'engine', key: 'mode' }))?.value)
       void run($)
       void tell($)
     }
@@ -917,6 +934,11 @@ export function register(on: On): void {
         look()
       }
     }
+    return next(event)
+  })
+
+  on('state.set', { plugin: 'engine', key: 'mode' }, async (_$, event, next) => {
+    enter(event.value)
     return next(event)
   })
 

@@ -334,7 +334,7 @@ export const fr: Messages = {
     now: {
       working: 'Au travail',
       thinking: 'Réflexion en cours',
-      tokens: (count) => `environ ${count} tokens (estimation)`,
+      tokens: (count) => `${count} tokens`,
       writing: 'Rédaction en cours',
       searching: 'Recherche en cours',
       compacting: 'Compacte la conversation',

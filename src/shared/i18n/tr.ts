@@ -329,7 +329,7 @@ export const tr: Messages = {
     now: {
       working: 'Çalışıyor',
       thinking: 'Düşünüyor',
-      tokens: (count) => `yaklaşık ${count} token (tahmini)`,
+      tokens: (count) => `${count} token`,
       writing: 'Yazıyor',
       searching: 'Arama yapılıyor',
       compacting: 'Konuşma özetleniyor',

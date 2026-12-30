@@ -329,7 +329,7 @@ export const it: Messages = {
     now: {
       working: 'Al lavoro',
       thinking: 'Sta pensando',
-      tokens: (count) => `circa ${count} token (stima)`,
+      tokens: (count) => `${count} token`,
       writing: 'Sta scrivendo',
       searching: 'Sta cercando',
       compacting: 'Compatta la conversazione',

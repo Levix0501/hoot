@@ -314,7 +314,7 @@ export const ko: Messages = {
     now: {
       working: '작업 중',
       thinking: '생각하는 중',
-      tokens: (count) => `약 ${count} 토큰(추정)`,
+      tokens: (count) => `${count} 토큰`,
       writing: '답변 작성 중',
       searching: '검색 중',
       compacting: '대화 압축 중',

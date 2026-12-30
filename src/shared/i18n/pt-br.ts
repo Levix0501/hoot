@@ -337,7 +337,7 @@ export const ptBR: Messages = {
     now: {
       working: 'Trabalhando',
       thinking: 'Pensando',
-      tokens: (count) => `cerca de ${count} tokens (estimativa)`,
+      tokens: (count) => `${count} tokens`,
       writing: 'Escrevendo',
       searching: 'Buscando',
       compacting: 'Compactando a conversa',

@@ -324,7 +324,7 @@ export const de: Messages = {
     now: {
       working: 'Arbeitet',
       thinking: 'Denkt nach',
-      tokens: (count) => `etwa ${count} Token (geschätzt)`,
+      tokens: (count) => `${count} Token`,
       writing: 'Schreibt',
       searching: 'Sucht',
       compacting: 'Komprimiert die Unterhaltung',

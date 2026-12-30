@@ -308,7 +308,7 @@ export const zhTW: Messages = {
     now: {
       working: '處理中',
       thinking: '正在思考',
-      tokens: (count) => `約 ${count} token（估算）`,
+      tokens: (count) => `${count} token`,
       writing: '正在回覆',
       searching: '正在搜尋',
       compacting: '正在壓縮上下文',

@@ -341,7 +341,7 @@ export const ru: Messages = {
     now: {
       working: 'Работает',
       thinking: 'Думает',
-      tokens: (count) => `около ${count} токенов (оценка)`,
+      tokens: (count) => `токенов: ${count}`,
       writing: 'Пишет ответ',
       searching: 'Ищет',
       compacting: 'Сжимает разговор',

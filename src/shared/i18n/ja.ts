@@ -316,7 +316,7 @@ export const ja: Messages = {
     now: {
       working: '作業中',
       thinking: '考え中',
-      tokens: (count) => `約 ${count} トークン（推定）`,
+      tokens: (count) => `${count} トークン`,
       writing: '返信中',
       searching: '検索中',
       compacting: '会話を圧縮中',

@@ -335,8 +335,8 @@ export const en = {
     now: {
       working: 'Working',
       thinking: 'Thinking',
-      /** How long a thought is so far; `count` is such as `650` or `3.1k`. */
-      tokens: (count: string) => `about ${count} tokens (estimated)`,
+      /** How long a thought is so far, about; `count` is such as `650` or `3.1k`. */
+      tokens: (count: string) => `${count} tokens`,
       writing: 'Writing',
       searching: 'Searching',
       compacting: 'Compacting the conversation',

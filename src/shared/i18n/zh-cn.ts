@@ -308,7 +308,7 @@ export const zhCN: Messages = {
     now: {
       working: '处理中',
       thinking: '正在思考',
-      tokens: (count) => `约 ${count} token（估算）`,
+      tokens: (count) => `${count} token`,
       writing: '正在回复',
       searching: '正在搜索',
       compacting: '正在压缩上下文',

@@ -18,6 +18,7 @@ import {
 } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
+import { ClaudeTranscript } from './claude-transcript'
 import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
 
 /**
@@ -223,6 +224,16 @@ export interface ChatViewsOptions {
   typed(sessionId: string, text: string): void
   /** Tells the window of a session's chat view, what happened at once in one go. */
   tell(sessionId: string, events: ChatViewEvent[]): void
+  /** The file Claude Code keeps the conversation of a session in; `null` where that is not known. */
+  transcriptOf(sessionId: string): string | null
+}
+
+/** A view the window shows, which has so many rows of the conversation at least. */
+interface View {
+  id: number
+  rows: number
+  /** What Claude Code keeps beside the rows it lists, once the view was told of the conversation. */
+  transcript?: ClaudeTranscript
 }
 
 /**
@@ -239,7 +250,7 @@ export interface ChatViewsOptions {
 export class ChatViews implements SessionChats {
   private readonly links = new Map<string, Link>()
   /** The views the window shows, by their sessions. */
-  private readonly views = new Map<string, { id: number; rows: number }>()
+  private readonly views = new Map<string, View>()
   private readonly asks = new Map<string, PendingAsk[]>()
   /** The last number given to a connection, a view, a command or an ask. */
   private lastId = 0
@@ -295,17 +306,33 @@ export class ChatViews implements SessionChats {
   }
 
   /** Takes what the plugin of a session tells of it; false where it is not the one connected. */
-  report(sessionId: string, { connection, view, events }: ChatViewReport): boolean {
+  async report(sessionId: string, { connection, view, events }: ChatViewReport): Promise<boolean> {
     const link = this.links.get(sessionId)
     if (link?.connection !== connection) return false
-    const shown = view !== null && view === this.views.get(sessionId)?.id
+    const shown = () => {
+      const now = this.views.get(sessionId)
+      return now?.id === view ? now : undefined
+    }
+    const conversation = events.find((event) => event.type === 'rows')
+    if (link.tool === 'claude' && conversation?.reset === true && shown() !== undefined) {
+      const file = this.options.transcriptOf(sessionId)
+      const transcript =
+        file === null ? undefined : await ClaudeTranscript.read(file, conversation.rows)
+      // The view, or the plugin, can be another by now.
+      Object.assign(shown() ?? {}, { transcript })
+      if (this.links.get(sessionId) !== link) return false
+    }
+    const feeds = shown()
     const told = events
-      .filter(({ type }) => type === 'state' || type === 'asks' || shown)
-      .map((event) =>
-        event.type === 'queued' && link.tool === 'pi'
+      .filter(({ type }) => type === 'state' || type === 'asks' || feeds !== undefined)
+      .map((event) => {
+        if (event.type === 'rows' && feeds?.transcript !== undefined) {
+          return { ...event, rows: feeds.transcript.complete(event.rows) }
+        }
+        return event.type === 'queued' && link.tool === 'pi'
           ? { ...event, texts: event.texts.map(piMessageText) }
-          : event,
-      )
+          : event
+      })
     for (const event of told) {
       if (event.type === 'state') this.changed(sessionId, link, event)
       if (event.type === 'asks') link.asks = event.asks
@@ -527,8 +554,9 @@ export class ChatViews implements SessionChats {
     return isTaken === true ? 'sent' : 'refused'
   }
 
-  private viewOf(sessionId: string): { id: number; rows: number } | null {
-    return this.views.get(sessionId) ?? null
+  private viewOf(sessionId: string): ChatViewNextAnswer['view'] {
+    const view = this.views.get(sessionId)
+    return view === undefined ? null : { id: view.id, rows: view.rows }
   }
 
   private asksOf(sessionId: string): ChatViewAsk[] {

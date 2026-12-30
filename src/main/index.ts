@@ -76,7 +76,7 @@ import { BrowserExtensions } from './browser/extensions/browser-extensions'
 import { chromeFolder } from './browser/extensions/chrome-library'
 import type { AgentsToAsk } from './browser/extensions/extension-agents'
 import { ChatManager } from './chats/chat-manager'
-import { localChatConversations } from './chats/conversations'
+import { claudeTranscriptFile, localChatConversations } from './chats/conversations'
 import { FileOpener, FileOpenRequests } from './files/file-opener'
 import { markdownArguments } from './files/file-places'
 import { FileWatcher } from './files/file-watcher'
@@ -1639,6 +1639,13 @@ function startWithDatabase(database: DatabaseSync): void {
       if (chatId !== null) chats.typed(chatId, id, text)
     },
     tell: tellChatView,
+    transcriptOf: (id) => {
+      const folder = sessions.folderOf(id)
+      const conversation = chats.get(sessions.savedSessionIdOf(id) ?? '')?.conversationId ?? null
+      return folder === null || conversation === null
+        ? null
+        : claudeTranscriptFile(os.homedir(), folder, conversation)
+    },
   })
   const terminals = {
     write: (id: string, data: string) => sessions.write(id, data, false),

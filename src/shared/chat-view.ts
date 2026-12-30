@@ -58,7 +58,7 @@ export interface ChatViewToolUse {
   input: unknown
   /** When it began, in milliseconds since the Unix epoch, where that is known. */
   began?: number
-  /** When it was done, likewise, for a tool whose results are told with the calls. */
+  /** When it was done, likewise, for a tool whose results are told with the calls, or a call from before the session went on with the conversation. */
   ended?: number
 }
 
@@ -160,6 +160,9 @@ export type ChatViewAnswer =
       /** What it may do without asking as it goes by the plan, of what there is to pick from. */
       mode?: PlanMode
     }
+
+/** How long an agent works at least for the conversation to say so once it is done. */
+export const SHORT_TURN_MS = 1_000
 
 /** What an agent does: it works, waits for the user, or neither. */
 export type ChatViewStatus = 'busy' | 'waiting' | 'idle'

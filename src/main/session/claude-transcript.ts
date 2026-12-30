@@ -1,0 +1,192 @@
+import fs from 'node:fs/promises'
+import { SHORT_TURN_MS, type ChatViewRow } from '../../shared/chat-view'
+
+// What Claude Code keeps of a conversation in its transcript, but does not
+// list for a plugin. Hoot's (see
+// resources/claude-code-chat-plugin/hooks/chat-view.ts) sees all of it as it
+// happens, and so knows none of what was before its session went on with the
+// conversation.
+
+/** How much of a transcript is read at once, and at most: it can have hundreds of megabytes. */
+const PART_BYTES = 4 * 1024 * 1024
+const MOST_BYTES = 128 * 1024 * 1024
+
+/** A part of what a row says, as far as it is read here. */
+interface Block {
+  type?: string
+  text?: string
+  thinking?: string
+  id?: string
+  tool_use_id?: string
+}
+
+/** A line of a transcript, likewise. */
+interface Line {
+  type?: string
+  subtype?: string
+  uuid?: string
+  timestamp?: string
+  /** Of what is for Claude Code itself, and of what a subagent does. */
+  isMeta?: boolean
+  isSidechain?: boolean
+  message?: { content?: string | Block[] }
+  /** How long the model wrote what it gave a call, and how long it thought. */
+  toolInputStreamMs?: number
+  thinkingDurationMs?: number
+  /** Who allowed a call: `config` where nobody had to be asked. */
+  permissionDecision?: { source?: string }
+  /** The call that begins to run. */
+  toolUseId?: string
+  /** How long a turn took. */
+  durationMs?: number
+  content?: string
+  attachment?: { type?: string; commandMode?: string; prompt?: string | Block[] }
+  /** What the model is told of an attachment. */
+  rendered?: { content?: string }[]
+}
+
+/** The lines of a file, from the last on, as far as Hoot reads it. */
+async function* linesFromEnd(file: string): AsyncGenerator<Buffer> {
+  const handle = await fs.open(file, 'r')
+  try {
+    let { size: from } = await handle.stat()
+    const least = Math.max(0, from - MOST_BYTES)
+    let rest: Buffer = Buffer.alloc(0)
+    while (from > least) {
+      const part = Buffer.alloc(Math.min(PART_BYTES, from - least))
+      from -= part.length
+      await handle.read(part, 0, part.length, from)
+      rest = Buffer.concat([part, rest])
+      for (let end = rest.lastIndexOf(10); end !== -1; end = rest.lastIndexOf(10)) {
+        yield rest.subarray(end + 1)
+        rest = rest.subarray(0, end)
+      }
+    }
+    if (from === 0) yield rest
+  } finally {
+    await handle.close()
+  }
+}
+
+/** A line, where it is whole: the last one can be written yet. */
+function parsed(line: Buffer): Line {
+  try {
+    return (JSON.parse(line.toString()) as Line | null) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+function textOf(said: string | Block[] = ''): string {
+  return typeof said === 'string' ? said : said.map(({ text = '' }) => text).join('')
+}
+
+/** A row that Claude Code shows but does not list, or how long a turn took, as the window has that; `null` for any other line. */
+function unlistedRow(line: Line): ChatViewRow | null {
+  const { uuid: id = '', content = '', attachment, rendered, durationMs = 0 } = line
+  switch (line.subtype ?? attachment?.type) {
+    case 'queued_command': {
+      // A message the turn read as it ran, or what the model alone is told of something in the background.
+      const isMessage = attachment?.commandMode === 'prompt'
+      const text = isMessage ? textOf(attachment?.prompt) : (rendered?.[0]?.content ?? '')
+      return text === '' ? null : { id, role: 'user', text }
+    }
+    case 'local_command':
+      return content === '' ? null : { id, role: 'user', text: content }
+    case 'informational':
+      return content === '' ? null : { id, role: 'notice', text: content }
+    case 'turn_duration':
+      return durationMs < SHORT_TURN_MS
+        ? null
+        : { id: `ended:${id}`, role: 'ended', text: '', took: durationMs }
+    default:
+      return null
+  }
+}
+
+/** What the end of a transcript has of a conversation that is not listed. */
+export class ClaudeTranscript {
+  /** When calls began and were done, by the same measure as the plugin's. */
+  private readonly calls = new Map<string, { began: number; ended: number }>()
+  /** What the model thought, by the rows that are listed without a word of it. */
+  private readonly thoughts = new Map<string, ChatViewRow>()
+  /** What is not listed at all, by the listed row it came after. */
+  private readonly unlisted = new Map<string, ChatViewRow[]>()
+  /** The rows of that which were told with the listed ones. */
+  private readonly told = new Set<string>()
+  /** What was read of the lines after the one to read next: when calls ran, what came of them, and what is not listed. */
+  private readonly started = new Map<string, number>()
+  private readonly results = new Map<string, { at: number; isAsked: boolean }>()
+  private later: ChatViewRow[] = []
+
+  /** Reads as much of it as has `rows`, which a conversation is told from. */
+  static async read(file: string, rows: readonly ChatViewRow[]): Promise<ClaudeTranscript> {
+    const transcript = new ClaudeTranscript()
+    const listed = rows.filter(({ role }) => role === 'user' || role === 'assistant')
+    const sought = new Set(listed.map(({ id }) => id))
+    if (sought.size === 0) return transcript
+    try {
+      for await (const line of linesFromEnd(file)) {
+        sought.delete(transcript.take(parsed(line)))
+        if (sought.size === 0) break
+      }
+    } catch (error) {
+      // There is none before Claude Code has something to write in it.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.error('Could not read a transcript of Claude Code:', error)
+      }
+    }
+    return transcript
+  }
+
+  /** `rows` as the plugin would tell them had it been there all along: those told next, one time after the other. */
+  complete(rows: readonly ChatViewRow[]): ChatViewRow[] {
+    const ids = new Set(rows.map(({ id }) => id))
+    return rows.flatMap((row) => {
+      if (this.told.has(row.id)) return []
+      const { uses } = row
+      const others = (this.unlisted.get(row.id) ?? []).filter(({ id }) => !ids.has(id))
+      for (const { id } of others) this.told.add(id)
+      const known =
+        uses === undefined
+          ? row
+          : { ...row, uses: uses.map((use) => ({ ...this.calls.get(use.id), ...use })) }
+      return [(row.role === 'assistant' && this.thoughts.get(row.id)) || known, ...others]
+    })
+  }
+
+  /** Takes in the line before the one taken in last, and gives the id of the row it is; empty for none. */
+  private take(line: Line): string {
+    const { type, uuid = '', toolUseId = '' } = line
+    const at = Date.parse(line.timestamp ?? '')
+    if (line.isMeta === true || line.isSidechain === true || Number.isNaN(at)) return ''
+    if (type === 'call-started') this.started.set(toolUseId, at)
+    else if (type === 'user' || type === 'assistant') this.takeListed(line, uuid, at)
+    else {
+      const row = unlistedRow(line)
+      if (row !== null) this.later.unshift(row)
+    }
+    return uuid
+  }
+
+  private takeListed(line: Line, uuid: string, at: number): void {
+    if (this.later.length > 0) this.unlisted.set(uuid, this.later)
+    this.later = []
+    const { message, permissionDecision: allowed, toolInputStreamMs = 0 } = line
+    const blocks = Array.isArray(message?.content) ? message.content : []
+    for (const { type, id = '', tool_use_id: call = '' } of blocks) {
+      if (type === 'tool_result' && allowed !== undefined) {
+        this.results.set(call, { at, isAsked: allowed.source !== 'config' })
+      }
+      const result = type === 'tool_use' ? this.results.get(id) : undefined
+      if (result === undefined) continue
+      // It begins as the model starts to write it, or, where the user was asked, once they had answered.
+      const began = result.isAsked ? this.started.get(id) : at - toolInputStreamMs
+      if (began !== undefined) this.calls.set(id, { began, ended: result.at })
+    }
+    const thought = blocks.map(({ thinking = '' }) => thinking).join('\n\n')
+    if (thought.trim() === '' || blocks.some(({ type }) => type !== 'thinking')) return
+    const began = at - (line.thinkingDurationMs ?? 0)
+    this.thoughts.set(uuid, { id: uuid, role: 'thought', text: thought, began, ended: at })
+  }
+}

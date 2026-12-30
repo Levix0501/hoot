@@ -105,7 +105,12 @@ export async function startTestHoot(tell: ChatViewsOptions['tell'] = () => {}) {
   const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
   const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
     browserCalls.push({ call: name, sessionId, args })
-  const chatViews = new ChatViews({ write: () => {}, typed: () => {}, tell })
+  const chatViews = new ChatViews({
+    write: () => {},
+    typed: () => {},
+    tell,
+    transcriptOf: () => null,
+  })
   const socket = socketIn(directory, 'hoot.sock')
   const server = new HootServer({
     address: socket,

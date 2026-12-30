@@ -35,6 +35,7 @@ function startHoot() {
     tell: (_id, events) => {
       content = events.reduce(withChatViewEvent, content)
     },
+    transcriptOf: () => null,
   })
   const quit = new AbortController()
   ends.push(() => views.forget(SESSION))
@@ -72,7 +73,8 @@ function link(hoot: () => Hoot) {
         at.lost -= 1
         throw new Error('Lost.')
       }
-      if (!at.views.report(SESSION, chatViewReport.parse(report))) throw new Error('409')
+      const isTaken = await at.views.report(SESSION, chatViewReport.parse(report))
+      if (!isTaken) throw new Error('409')
     },
   } as unknown as HootClient
   const conversation = new Conversation()

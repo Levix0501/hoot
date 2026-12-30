@@ -597,6 +597,15 @@ async function piConversations(
   return [...conversations.values()].toSorted((a, b) => a.createdAt - b.createdAt)
 }
 
+/** Claude Code's transcript of a conversation it has in `folder`. */
+export function claudeTranscriptFile(home: string, folder: string, conversationId: string): string {
+  // Claude Code names the folder of a project's transcripts after the
+  // working directory, every character that is not a letter or a digit
+  // turned into `-`.
+  const encoded = folder.replace(/[^A-Za-z0-9]/g, '-')
+  return path.join(home, '.claude', 'projects', encoded, `${conversationId}.jsonl`)
+}
+
 /**
  * The agent records Hoot reads on this computer: Claude Code's transcripts,
  * Codex's session files, OpenCode's session list, Antigravity CLI's
@@ -607,19 +616,10 @@ export function localChatConversations(options: {
   getLoginEnvironment(): Promise<LoginEnvironment>
 }): ChatConversations {
   return {
-    async claudeConversation(folder, conversationId) {
-      // Claude Code names the folder of a project's transcripts after the
-      // working directory, every character that is not a letter or a digit
-      // turned into `-`.
-      const encoded = folder.replace(/[^A-Za-z0-9]/g, '-')
-      const file = path.join(
-        options.home,
-        '.claude',
-        'projects',
-        encoded,
-        `${conversationId}.jsonl`,
+    claudeConversation(folder, conversationId) {
+      return claudeConversationHasMessage(
+        claudeTranscriptFile(options.home, folder, conversationId),
       )
-      return claudeConversationHasMessage(file)
     },
     codexConversations(folder) {
       return codexConversations(options.home, folder)

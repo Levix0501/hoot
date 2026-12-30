@@ -5,6 +5,7 @@ import {
   EMPTY_CHAT_VIEW,
   MAX_CHAT_VIEW_ROWS,
   ROWS_ALONE,
+  SHORT_TURN_MS,
   unsaidNotices,
   withChatViewEvent,
   type ChatViewAnswer,
@@ -78,9 +79,6 @@ const MAX_KEPT = 200
 
 /** How long a message that was sent shows as such, where nothing of it comes into the conversation. */
 const ARRIVAL_MS = 1_500
-
-/** How long an agent works at least for the conversation to say so once it is done. */
-const SHORT_MS = 1_000
 
 const NEW_VIEW: ChatView = {
   tool: null,
@@ -227,6 +225,8 @@ function withAdded(view: ChatView, before: ChatView): ChatView {
   const isSame = !content.earlier && (before.content.rows ?? []).some(({ id }) => has(id))
   for (const { row, after } of added) {
     const at = rows.findIndex(({ id }) => id === after)
+    // What its agent keeps after all, as how long a turn took.
+    if (has(row.id) || (row.role === 'ended' && rows[at + 1]?.role === 'ended')) continue
     if (at !== -1 || (after === null && isSame)) rows.splice(at + 1, 0, row)
   }
   return { ...view, content: { ...content, rows } }
@@ -262,7 +262,7 @@ function withSaid(view: ChatView, said: readonly ChatViewNotice[]): ChatView {
 function endRow(before: ChatViewContent, now: ChatViewContent): ChatViewRow | null {
   const { status, since, worked, rows } = now
   if (status !== 'idle' || before.status === 'idle') return null
-  if (worked === null || worked < SHORT_MS) return null
+  if (worked === null || worked < SHORT_TURN_MS) return null
   const last = rows?.at(-1)
   if (last === undefined || last.role === 'ended') return null
   return { id: `ended:${since}`, role: 'ended', text: '', took: worked }

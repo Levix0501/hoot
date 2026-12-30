@@ -434,6 +434,10 @@ describe('where the agent was done', () => {
     tell(ID, [rows(row('Two'))])
     tell(ID, [anew(row('One'), row('Yes.', 'assistant'), row('Two'), row('Three'))])
     expect(ends()).toEqual(['One', 'Yes.', '3000', 'Two', 'Three'])
+    // Claude Code keeps how long most turns took, by its own measure.
+    const kept: ChatViewRow = { id: 'kept', role: 'ended', text: '', took: 3_001 }
+    tell(ID, [anew(row('One'), row('Yes.', 'assistant'), kept, row('Two'))])
+    expect(ends()).toEqual(['One', 'Yes.', '3001', 'Two'])
   })
 
   it('is not told of by itself, nor where it is not known, or not for long', () => {

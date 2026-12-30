@@ -43,7 +43,7 @@ interface Terminal {
 }
 
 /** Hoot as it runs: its chat views, with the window they tell. */
-function startHoot(terminal: () => Terminal | null = () => null) {
+function startHoot(terminal: () => Terminal | null = () => null, transcript: string | null = null) {
   let content: ChatViewContent = EMPTY_CHAT_VIEW
   const told: ChatViewEvent[] = []
   const frames: ChatViewContent[] = []
@@ -56,6 +56,7 @@ function startHoot(terminal: () => Terminal | null = () => null) {
       told.push(...events)
       frames.push(content)
     },
+    transcriptOf: () => transcript,
   })
   const quit = new AbortController()
   hoots.push(() => views.forget(SESSION))
@@ -78,7 +79,7 @@ function startHoot(terminal: () => Terminal | null = () => null) {
       const answer = async () => {
         if (path === 'next')
           return views.next(SESSION, chatViewNextRequest.parse(body), quit.signal)
-        if (!views.report(SESSION, chatViewReport.parse(body))) throw new Error('409')
+        if (!(await views.report(SESSION, chatViewReport.parse(body)))) throw new Error('409')
         return {}
       }
       return Promise.race([answer(), gone])
@@ -719,6 +720,33 @@ describe('the conversation', () => {
     await expect.poll(() => hoot.views.list()[SESSION]?.turn).toBe('t1')
     hoot.views.open(SESSION, 400)
     await expect.poll(hoot.texts).toEqual(['user: one'])
+  })
+
+  it('has what its transcript has of it from before the session went on with it', async () => {
+    const folder = fs.mkdtempSync(join(os.tmpdir(), 'hoot-chat-view-'))
+    hoots.push(() => removeTestFolder(folder))
+    const file = join(folder, 'conversation.jsonl')
+    const timestamp = '2026-12-30T08:00:00.000Z'
+    const said = { role: 'assistant', content: [{ type: 'thinking', thinking: 'So it is.' }] }
+    const lines = [
+      { type: 'user', uuid: 'row-1', message: { role: 'user', content: 'one' }, timestamp },
+      { type: 'assistant', uuid: 'row-2', message: said, timestamp },
+    ]
+    fs.writeFileSync(file, lines.map((line) => JSON.stringify(line)).join('\n'))
+    let claude: ClaudeCode | null = null
+    const hoot = startHoot(() => claude, file)
+    claude = await startClaudeCode(() => hoot)
+    await claude.start()
+    await claude.says('one')
+    await claude.writes([''])
+    await claude.state('idle')
+    await expect.poll(hoot.available).toBe(true)
+    hoot.views.open(SESSION, 400)
+    await expect.poll(hoot.texts).toEqual(['user: one', 'thought: So it is.'])
+    // What comes next is told as it always is.
+    await claude.says('two')
+    await expect.poll(() => hoot.texts().at(-1)).toBe('user: two')
+    expect(hoot.told.filter(({ type }) => type === 'rows')).toHaveLength(2)
   })
 
   it('is not told by a session Hoot did not start', async () => {

@@ -414,7 +414,8 @@ export class HootServer {
       case '/chat-view/events': {
         const parsed = chatViewReport.safeParse(body)
         if (!parsed.success) return failure(400, 'Invalid events.')
-        if (!chatViews.report(sessionId, parsed.data)) return failure(409, 'Not connected.')
+        const isTaken = await chatViews.report(sessionId, parsed.data)
+        if (!isTaken) return failure(409, 'Not connected.')
         return { status: 200, answer: { ok: true } }
       }
       case '/chat-view/asks': {

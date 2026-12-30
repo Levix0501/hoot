@@ -3,11 +3,13 @@ import { useMessages } from '../../lib/messages'
 import { useBuiltins } from '../../store/builtins-store'
 import { turnExtension } from '../../store/extension-store'
 import { ExtensionIcon, useExtensions } from '../browser/extension-list'
-import { Switch } from '../ui/switch'
-import { Group } from './group'
-import { SettingsPageFrame } from './settings-frame'
-
-const ROW = 'flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm'
+import {
+  SettingsCard,
+  SettingsColumn,
+  SettingsItem,
+  SettingsSection,
+  SettingsSwitch,
+} from './settings-column'
 
 /**
  * Whether agents may use the browser tabs: the skill that tells of hoot's
@@ -18,16 +20,15 @@ function AgentsSwitch() {
   const builtins = useBuiltins((state) => state.builtins)
   const setSkillInstalled = useBuiltins((state) => state.setSkillInstalled)
   return (
-    <div className="rounded-xl border">
-      <label className={`${ROW} cursor-pointer`}>
-        <span className="min-w-0 flex-1">{t.settings.browser.allowAgents}</span>
-        <Switch
-          checked={builtins !== null && agentsMayBrowse(builtins)}
-          onCheckedChange={(allowed) => setSkillInstalled(BROWSER_SKILL, allowed)}
-          data-testid="browser-allow-agents"
-        />
-      </label>
-    </div>
+    <SettingsCard>
+      <SettingsSwitch
+        checked={builtins !== null && agentsMayBrowse(builtins)}
+        onCheckedChange={(allowed) => setSkillInstalled(BROWSER_SKILL, allowed)}
+        testId="browser-allow-agents"
+      >
+        {t.settings.browser.allowAgents}
+      </SettingsSwitch>
+    </SettingsCard>
   )
 }
 
@@ -40,23 +41,27 @@ function ExtensionsGroup() {
   const extensions = useExtensions()
   if (extensions === null) return null
   return (
-    <Group title={t.browser.extensions.title} testId="browser-extensions-group">
-      {extensions.map((extension) => (
-        <label key={extension.id} className={`${ROW} cursor-pointer`}>
-          <ExtensionIcon icon={extension.icon} className="size-5" />
-          <span className="min-w-0 flex-1 truncate">{extension.name}</span>
-          <Switch
+    <SettingsSection title={t.browser.extensions.title} testId="browser-extensions-group">
+      <SettingsCard>
+        {extensions.map((extension) => (
+          <SettingsSwitch
+            key={extension.id}
             checked={extension.on}
             onCheckedChange={(on) => void turnExtension(extension, on)}
-            data-testid="extension-switch"
+            testId="extension-switch"
             data-extension-id={extension.id}
-          />
-        </label>
-      ))}
-      {extensions.every(({ own }) => own) && (
-        <p className={`${ROW} text-muted-foreground`}>{t.browser.extensions.none}</p>
-      )}
-    </Group>
+          >
+            <ExtensionIcon icon={extension.icon} className="size-5" />
+            <span className="min-w-0 truncate">{extension.name}</span>
+          </SettingsSwitch>
+        ))}
+        {extensions.every(({ own }) => own) && (
+          <SettingsItem>
+            <span className="font-normal text-muted-foreground">{t.browser.extensions.none}</span>
+          </SettingsItem>
+        )}
+      </SettingsCard>
+    </SettingsSection>
   )
 }
 
@@ -64,9 +69,9 @@ function ExtensionsGroup() {
 export function BrowserPage() {
   const t = useMessages()
   return (
-    <SettingsPageFrame title={t.settings.nav.browser} testId="browser-settings">
+    <SettingsColumn title={t.settings.nav.browser} testId="browser-settings">
       <AgentsSwitch />
       <ExtensionsGroup />
-    </SettingsPageFrame>
+    </SettingsColumn>
   )
 }

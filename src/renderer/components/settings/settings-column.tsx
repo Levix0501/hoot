@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import { Switch } from '../ui/switch'
 import { SettingsNavToggle } from './settings-frame'
@@ -142,13 +142,10 @@ export function SettingsItem({
 
 /** Something to turn on or off, by its switch or a press anywhere on its row. */
 export function SettingsSwitch({
-  checked,
-  onCheckedChange,
   testId,
   children,
-}: {
-  checked: boolean
-  onCheckedChange(checked: boolean): void
+  ...props
+}: Omit<ComponentProps<typeof Switch>, 'id' | 'children'> & {
   testId: string
   /** What the switch turns. */
   children: ReactNode
@@ -157,7 +154,7 @@ export function SettingsSwitch({
   return (
     <label className={cn(ROW, 'cursor-pointer')} htmlFor={id}>
       <span className={ROW_CONTENT}>{children}</span>
-      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} data-testid={testId} />
+      <Switch id={id} data-testid={testId} {...props} />
     </label>
   )
 }

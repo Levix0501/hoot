@@ -21,10 +21,6 @@ const ENDS_MS = 500
 const SILENT_MS = 30_000
 /** How long an agent works outside of a turn until it says that it waits for its tasks, in milliseconds: it does for a moment as one starts. */
 const OUTSIDE_MS = 1_000
-/** About how long it takes until more tokens of a thought are known, in milliseconds. */
-const TOKENS_MS = 300
-/** The same once there are a thousand in the turn: from then on, Claude Code tells them in hundreds. */
-const HUNDREDS_MS = 1_500
 
 /** The light that goes over a text, as far on its way as all of them are, whenever it starts. */
 function Sweep() {
@@ -92,6 +88,24 @@ function Silence({ wrote }: { wrote: boolean }) {
   return wrote ? now.silentFor(time) : now.waitedFor(time)
 }
 
+/** What is said beside what the agent is at. */
+function More({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <Arriving name={name} className="flex min-w-0 gap-2" aria-hidden>
+      {DOT}
+      <span className="min-w-0 truncate">{children}</span>
+    </Arriving>
+  )
+}
+
+/** How many tokens the model wrote so far in its thought, once there are any: by itself, so that nothing else is drawn anew as they go up. */
+function Tokens({ count }: { count: number }) {
+  const { now } = useMessages().chatView
+  // They are told a few at a time, and from a thousand in a turn on in hundreds.
+  const shown = useCountedUp(count)
+  return shown > 0 && <More name="now:thinking:more">{now.tokens(formatFewTokens(shown))}</More>
+}
+
 /** What to say that an agent is at, but for what it is at for a moment alone. */
 function useShown(doing: Doing, answer: string | null): Doing {
   const paused = useLasting(doing === 'writing' && answer, PAUSED_MS)
@@ -128,18 +142,9 @@ function Now({
   const elapsed = useElapsed(time ?? { ms: 0, since: null })
   /** How many tokens its last thought has so far, about; 0 where that is not known. */
   const tokens = beforeThought === null ? 0 : written - beforeThought.written
-  const counted = useCountedUp(
-    is === 'thinking' ? tokens : 0,
-    written < 1_000 ? TOKENS_MS : HUNDREDS_MS,
-  )
   const says = isQuiet ? (wrote ? 'prepares' : 'awaitsModel') : is === 'calling' ? 'working' : is
   const text = now[says]
   const arrives = useArrival(`now:${says}`)
-  const more = isQuiet ? (
-    <Silence wrote={wrote} />
-  ) : (
-    counted > 0 && now.tokens(formatFewTokens(counted))
-  )
   return (
     <>
       {time !== null && is !== 'writing' && (
@@ -155,11 +160,12 @@ function Now({
       >
         {typeof text === 'string' ? text : text(count)}
       </Lit>
-      {more !== false && (
-        <Arriving name={`now:${says}:more`} className="flex min-w-0 gap-2" aria-hidden>
-          {DOT}
-          <span className="min-w-0 truncate">{more}</span>
-        </Arriving>
+      {isQuiet ? (
+        <More name={`now:${says}:more`}>
+          <Silence wrote={wrote} />
+        </More>
+      ) : (
+        is === 'thinking' && <Tokens count={tokens} />
       )}
     </>
   )

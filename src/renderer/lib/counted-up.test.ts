@@ -11,32 +11,41 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** A count that is known by now, with what shows of it over the next tenths of a second. */
+/** A count that is known by now, with what shows of it every 50 ms of the next `ms` milliseconds. */
 function start(count: number) {
-  const { result, rerender } = renderHook((known: number) => useCountedUp(known, 500), {
+  const { result, rerender } = renderHook((known: number) => useCountedUp(known), {
     initialProps: count,
   })
-  const over = (tenths: number) =>
-    Array.from({ length: tenths }, () => {
-      act(() => vi.advanceTimersByTime(100))
+  const over = (ms: number) =>
+    Array.from({ length: ms / 50 }, () => {
+      act(() => vi.advanceTimersByTime(50))
       return result.current
     })
   return { result, known: rerender, over }
 }
 
-it('goes up to what is known bit by bit, and no further', () => {
+const steps = (shown: readonly number[]) => shown.slice(1).map((one, at) => one - shown[at]!)
+
+it('goes up to what is known bit by bit, and rests there', () => {
   const { result, known, over } = start(0)
   known(100)
   expect(result.current).toBe(0)
-  expect(over(7)).toEqual([20, 40, 60, 80, 100, 100, 100])
+  const shown = over(6_000)
+  expect(Math.max(...steps(shown))).toBeLessThanOrEqual(4)
+  expect(shown.at(-1)).toBe(100)
+  expect(vi.getTimerCount()).toBe(0)
 })
 
-it('goes on from where it is as more is known', () => {
+it('goes on without a leap or a stop as more is known', () => {
   const { known, over } = start(0)
-  known(100)
-  expect(over(2)).toEqual([20, 40])
-  known(200)
-  expect(over(6)).toEqual([72, 104, 136, 168, 200, 200])
+  const shown = [100, 200, 300, 400].flatMap((count) => {
+    known(count)
+    return over(1_300)
+  })
+  // Once it goes.
+  const paces = steps(shown.slice(8))
+  expect(Math.min(...paces)).toBeGreaterThanOrEqual(1)
+  expect(Math.max(...paces)).toBeLessThanOrEqual(6)
 })
 
 it('is what is known at first, and what is less, at once', () => {
@@ -44,5 +53,6 @@ it('is what is known at first, and what is less, at once', () => {
   expect(result.current).toBe(1_200)
   known(0)
   expect(result.current).toBe(0)
-  expect(over(2)).toEqual([0, 0])
+  known(100)
+  expect(over(100).at(-1)).toBeLessThan(10)
 })

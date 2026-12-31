@@ -393,7 +393,7 @@ export class OpenCodeChats implements SessionChats {
     const link = this.links.get(sessionId)
     if (link !== undefined && this.stateOf(link).turn !== null) {
       // What waits to be read is, as after Escape in the terminal.
-      await this.request(link.host, 'POST', `${pathOf(link.conversation!)}/interrupt?resume=true`)
+      await this.interrupt(link, link.conversation!, '?resume=true')
     }
     return ''
   }
@@ -476,6 +476,24 @@ export class OpenCodeChats implements SessionChats {
       console.error('OpenCode did not do what its chat asked:', error)
       return null
     }
+  }
+
+  /**
+   * Stops the turn of a conversation. What it asks to be allowed is turned
+   * down before: the terminal, which is not told that it no longer asks,
+   * would go on to show it.
+   */
+  private async interrupt({ host, page }: Link, conversation: string, how = ''): Promise<void> {
+    const path = pathOf(conversation)
+    const asked = page?.asks.find(
+      (pending) => pending.kind === 'permission' && pending.conversation === conversation,
+    )
+    if (asked !== undefined) {
+      await this.request(host, 'POST', `${path}/permission/${asked.id}/reply`, {
+        decision: 'reject',
+      })
+    }
+    await this.request(host, 'POST', `${path}/interrupt${how}`)
   }
 
   /** Connects to a server, and learns what runs there. */

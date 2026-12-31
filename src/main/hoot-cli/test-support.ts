@@ -105,8 +105,10 @@ export async function startTestHoot(tell: ChatViewsOptions['tell'] = () => {}) {
   const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
   const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
     browserCalls.push({ call: name, sessionId, args })
+  /** What was typed into the terminals of the sessions, in order. */
+  const written: string[] = []
   const chatViews = new ChatViews({
-    write: () => {},
+    write: (_sessionId, data) => written.push(data),
     typed: () => {},
     tell,
     transcriptOf: () => null,
@@ -167,6 +169,7 @@ export async function startTestHoot(tell: ChatViewsOptions['tell'] = () => {}) {
     hotel,
     sessions,
     chatViews,
+    written,
     /** The sessions hoot asked for, in order. */
     startedSessions,
     /** Sets what Hoot knows of the tools from now on. */

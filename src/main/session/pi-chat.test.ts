@@ -656,6 +656,20 @@ describe('stopping', () => {
     expect(await hoot.stopTurn()).toBe('')
   })
 
+  it('has what an extension asks go, which Pi leaves in its terminal', async () => {
+    const { hoot, pi } = await startChat()
+    pi.take('Go')
+    pi.emit('ui_prompt_start', { kind: 'confirm', title: 'May it?' })
+    await expect.poll(() => hoot.state()?.status).toBe('waiting')
+    const stopped = hoot.stopTurn()
+    await expect.poll(() => hoot.written).toEqual(['\x1b'])
+    pi.emit('ui_prompt_end')
+    await stopped
+    await hoot.send('Go on')
+    await hoot.stopTurn()
+    expect(hoot.written).toHaveLength(1)
+  })
+
   it('gives back those that waited for Pi to sum the conversation up', async () => {
     const { hoot, pi } = await startChat()
     await hoot.send('/compact')

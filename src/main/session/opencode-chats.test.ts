@@ -1005,6 +1005,19 @@ describe('stopping', () => {
     await chats.stop(ID)
     expect(server.calls).toEqual([['/api/session/s1/interrupt?resume=true', undefined]])
   })
+
+  it('turns down first what is asked, which the terminal would go on to ask', async () => {
+    const { server, chats } = await showConversation()
+    server.begins()
+    server.inStep('step.started')
+    server.runs('c1', 'shell', { command: 'npm test' })
+    server.asks('p1', 'c1')
+    await chats.stop(ID)
+    expect(server.calls).toEqual([
+      ['/api/session/s1/permission/p1/reply', { decision: 'reject' }],
+      ['/api/session/s1/interrupt?resume=true', undefined],
+    ])
+  })
 })
 
 describe('what it reads', () => {

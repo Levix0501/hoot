@@ -184,6 +184,10 @@ const ENTER_DELAY_MS = 50
 const SENT_CHECKS_MS = [100, 200, 400, 800]
 /** How long a turn may take to stop on Escape. */
 const STOP_MS = 400
+/** How often to look whether an agent came to rest. */
+const REST = { checkMs: 30 }
+/** How long after an Escape Pi takes another as the second of two, which open something else in its terminal. */
+const ESCAPE_MS = 600
 /** When to look whether Claude Code went on, once it was answered, so that its input box is there again. */
 const ANSWERED_CHECKS_MS = [30, 50, 100, 200, 400, 800]
 /** How often to look whether a plan was edited elsewhere, as from the terminal. */
@@ -473,6 +477,7 @@ export class ChatViews implements SessionChats {
     if (turn === null) return ''
     if (tool === 'pi' || tool === 'deepseek') {
       const unread = await this.command(sessionId, { do: 'stop', turn })
+      if (tool === 'pi') await this.dismiss(sessionId)
       if (typeof unread !== 'string') return ''
       return tool === 'pi' ? piMessageText(unread) : unread
     }
@@ -482,6 +487,19 @@ export class ChatViews implements SessionChats {
     if (this.links.get(sessionId)?.turn === turn)
       await this.command(sessionId, { do: 'abort', turn })
     return ''
+  }
+
+  /** Closes what an extension of Pi's asks in the terminal: Pi leaves that open as it stops, and is not done before it is answered. */
+  private async dismiss(sessionId: string): Promise<void> {
+    const asks = () => this.links.get(sessionId)?.status === 'waiting'
+    if (!asks()) return
+    // Some close by themselves.
+    await sleep(REST.checkMs)
+    if (!asks()) return
+    this.options.write(sessionId, '\x1b')
+    for (let waited = 0; waited < ESCAPE_MS && asks(); waited += REST.checkMs) {
+      await sleep(REST.checkMs)
+    }
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {

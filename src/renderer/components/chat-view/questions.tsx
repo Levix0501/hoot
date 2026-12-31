@@ -632,6 +632,7 @@ export function Questions({
     <div
       ref={arrives}
       className={cn(CARD_FRAME, 'text-[0.8125rem]')}
+      data-chat-apart=""
       data-testid="chat-questions"
       data-state={isAsked ? 'asks' : isOver ? 'over' : 'open'}
     >

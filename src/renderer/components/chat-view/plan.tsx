@@ -130,6 +130,7 @@ export function Plan({
         setShows('text')
       }}
       className={CARD_FRAME}
+      data-chat-apart=""
       data-testid="chat-plan"
       data-state={isApproved ? 'approved' : over ? 'over' : isAsked ? 'asks' : 'open'}
     >

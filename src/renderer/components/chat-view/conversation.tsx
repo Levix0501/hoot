@@ -213,7 +213,7 @@ function Background({
 function Written({ text: latest, writing }: { text: string; writing?: boolean }) {
   const text = useDeferredValue(latest)
   return (
-    <div ref={useUnrolling('prose', text)}>
+    <div ref={useUnrolling('prose', text)} data-chat-apart="">
       <Prose text={text} writing={writing} />
     </div>
   )
@@ -333,6 +333,7 @@ function AskedAside({
         !isAsked && '-mt-3',
       )}
       inert={!isAsked}
+      data-chat-apart={isAsked ? '' : undefined}
     >
       <CollapsibleContent className={UNFOLDS}>
         {card.kind === 'approval' && (
@@ -673,8 +674,12 @@ export function Conversation({
         >
           <div
             ref={content}
-            // The line of the steps that are open, which stays at the top, lies over what fades out there.
-            className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pb-[calc(2*var(--content-rem))] fade-y-5 before:-mx-2.5 before:-mb-3 after:hidden"
+            className={cn(
+              // The line of the steps that are open, which stays at the top, lies over what fades out there.
+              'mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pb-[calc(2*var(--content-rem))] fade-y-5 before:-mx-2.5 before:-mb-3 after:hidden',
+              // Text and cards are further from each other than from a line about what the agent does.
+              '[&>[data-chat-apart]+[data-chat-apart]]:mt-[calc(var(--content-rem)-0.75rem)]',
+            )}
             data-testid="chat-conversation"
           >
             {hasEarlier(view) && (

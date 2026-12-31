@@ -21,6 +21,11 @@
   margin-top: calc(0.75 * var(--content-rem));
 }
 
+/* One paragraph is further from the next than from a list or code that goes with it. */
+.chat-prose :where(p, .chat-p) + :where(p, .chat-p) {
+  margin-top: 1em;
+}
+
 .chat-prose .chat-quoted > :first-child {
   margin-top: 0;
 }

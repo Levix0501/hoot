@@ -87,6 +87,7 @@ import { captureBaseEnv, setEnvVariable, type Env } from './env/env'
 import { fallbackUtf8Locale, type TerminalEnvOptions } from './env/session-env'
 import { findGit } from './git/find-git'
 import { gitEnvironment } from './git/git'
+import { ChatBridge, chatBridgeFilePath } from './hoot-cli/chat-bridge'
 import { HootServer } from './hoot-cli/hoot-server'
 import { hootCliSetup } from './hoot-cli/setup'
 import { registerDatabaseErrorIpc, registerIpc } from './ipc'
@@ -437,6 +438,13 @@ let terminalOptions: TerminalEnvOptions | null = null
  * that did not quit left behind go as Hoot starts.
  */
 const sessionSettingsFolder = path.join(app.getPath('userData'), 'session-settings')
+/**
+ * Where the plugin of a Claude Code session finds Hoot's chat bridge, over
+ * loopback http, on Windows, where Claude Code's mods reach no named pipe;
+ * `null` elsewhere, where the plugin uses hoot's socket.
+ */
+const chatBridgeFile =
+  process.platform === 'win32' ? chatBridgeFilePath(app.getPath('userData')) : null
 /** The copies of Hoot's skills, once the user changed them, are there too. */
 const sessionSkillsFolder = path.join(sessionSettingsFolder, 'skills')
 const sessionSkills = new SessionSkills({
@@ -699,6 +707,7 @@ const sessions: SessionManager = new SessionManager({
         codexTrust: (env, folders) => readCodexTrust(env, os.homedir(), folders),
         settingsFolder: sessionSettingsFolder,
         hoot: { ...resources.hootCli, sessionId },
+        chatBridgeFile,
         claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env, resources.skills),
         claudeCodeChatPlugin: (env) => claudeCodePlugin.chatFolderFor(env),
         openCodePlugin: resources.openCodePlugin,
@@ -944,6 +953,9 @@ const getWindow = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : 
 
 /** Answers hoot in the sessions, once the database is open. */
 let hootServer: HootServer | null = null
+
+/** Answers the chat view's plugin over loopback http on Windows, once the database is open. */
+let chatBridge: ChatBridge | null = null
 
 /** The chats, once the database is open. */
 let chatManager: ChatManager | null = null
@@ -1348,6 +1360,7 @@ if (!app.requestSingleInstanceLock()) {
       issueWriters.close()
       // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
+      await chatBridge?.stop()
       // The other computers then see this one go offline.
       await remoteService?.stop()
       if (endSessionsOnQuit) {
@@ -1921,6 +1934,17 @@ function startWithDatabase(database: DatabaseSync): void {
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)
   })
+  if (chatBridgeFile !== null) {
+    chatBridge = new ChatBridge({
+      file: chatBridgeFile,
+      ready: sessionsReady,
+      hasSession: (sessionId) => sessions.projectRootOf(sessionId) !== null,
+      chatViews: pluginChats,
+    })
+    chatBridge.start().catch((error: unknown) => {
+      console.error("Could not start the chat bridge for the sessions' chat views:", error)
+    })
+  }
 
   const sendSessionCommand = (command: SessionCommand) =>
     getWindow()?.webContents.send(IpcChannel.sessionCommand, command)

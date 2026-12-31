@@ -5,9 +5,12 @@
 // --plugin-dir, and Claude Code runs it in the session's own process, as a
 // mod. It asks Hoot over and over what to do, through the socket HOOT_SOCKET
 // names, and Hoot answers once there is something: which view to feed, or
-// something to do with the input box. While the view is open it tells Hoot of
-// the conversation as it goes on; while it is not, only of what the session
-// waits for. It shows nothing and changes nothing in Claude Code by itself,
+// something to do with the input box. On Windows, where Claude Code's mods
+// reach no named pipe, it goes over Hoot's loopback chat bridge instead, whose
+// address and token the file HOOT_CHAT_BRIDGE names holds (see `ChatBridge`).
+// While the view is open it tells Hoot of the conversation as it goes on;
+// while it is not, only of what the session waits for. It shows nothing and
+// changes nothing in Claude Code by itself,
 // and in a Claude Code Hoot did not start it does nothing at all. It hooks no
 // tool call: Claude Code turns off some of what it does for the tools a mod
 // watches.
@@ -176,6 +179,7 @@ interface PictureRecord {
 /** The part of Claude Code's mods API the plugin calls. */
 interface Api {
   env: { get(name: string): Promise<string | undefined> | string | undefined }
+  fs: { read(path: string): Promise<string> }
   clock: { sleep(ms: number): Promise<unknown> }
   http: {
     fetch(
@@ -184,7 +188,7 @@ interface Api {
         method: string
         headers: Record<string, string>
         body: string
-        socketPath: string
+        socketPath?: string
         timeoutMs?: number
       },
     ): Promise<{ ok: boolean; text: string }>
@@ -334,6 +338,10 @@ interface Connection {
 // of a turn's hook is called off as the user stops that turn, so all that is
 // sent goes by the one of the session's start (see `run` and `tell`).
 let socket = ''
+/** The file that names Hoot's loopback chat bridge, on Windows; empty where the plugin goes over the socket. */
+let bridgeFile = ''
+/** What the bridge file said last; `null` before it was read, or once a request over it failed. */
+let bridge: { url: string; token: string } | null = null
 let session = ''
 let running = false
 let connection: Connection | null = null
@@ -599,11 +607,53 @@ function allOf<Id>(now: { id: Id; text: string } | null): { id: Id; length: numb
   return now && { id: now.id, length: now.text.length }
 }
 
+/** The header that carries the token of Hoot's chat bridge (see `CHAT_BRIDGE_HEADER` in hoot's hoot-cli). */
+const CHAT_BRIDGE_TOKEN_HEADER = 'hoot-chat-token'
+
+/** The address and token Hoot's chat bridge wrote last, read again once a request over it failed. */
+async function bridgeOf($: Api): Promise<{ url: string; token: string }> {
+  if (bridge !== null) return bridge
+  const value = JSON.parse(await $.fs.read(bridgeFile)) as unknown
+  const found =
+    typeof value === 'object' && value !== null ? (value as { url?: unknown; token?: unknown }) : {}
+  if (
+    typeof found.url !== 'string' ||
+    found.url === '' ||
+    typeof found.token !== 'string' ||
+    found.token === ''
+  ) {
+    throw new Error('The chat bridge file names no address and token.')
+  }
+  bridge = { url: found.url, token: found.token }
+  return bridge
+}
+
 /** Asks Hoot, and gives what it answers; rejects where it does not. */
 async function ask($: Api, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
+  const headers = {
+    'content-type': 'application/json',
+    'hoot-session-id': session,
+  }
+  if (bridgeFile !== '') {
+    const current = await bridgeOf($)
+    try {
+      const response = await $.http.fetch(`${current.url}/chat-view/${path}`, {
+        method: 'POST',
+        headers: { ...headers, [CHAT_BRIDGE_TOKEN_HEADER]: current.token },
+        body: JSON.stringify(body),
+        timeoutMs,
+      })
+      if (!response.ok) throw new Error(response.text)
+      return JSON.parse(response.text)
+    } catch (error) {
+      // Hoot can have started again since, at another address and with another token.
+      if (bridge === current) bridge = null
+      throw error
+    }
+  }
   const response = await $.http.fetch(`http://hoot/chat-view/${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'hoot-session-id': session },
+    headers,
     body: JSON.stringify(body),
     socketPath: socket,
     timeoutMs,
@@ -854,11 +904,12 @@ async function run($: Api): Promise<void> {
   }
 }
 
-/** The socket and the session Hoot started this Claude Code with; false for one it did not. */
+/** The socket or bridge, and the session Hoot started this Claude Code with; false for one it did not. */
 async function startedByHoot($: Api): Promise<boolean> {
   socket = (await $.env.get('HOOT_SOCKET')) ?? ''
+  bridgeFile = (await $.env.get('HOOT_CHAT_BRIDGE')) ?? ''
   session = (await $.env.get('HOOT_SESSION_ID')) ?? ''
-  return socket !== '' && session !== ''
+  return session !== '' && (socket !== '' || bridgeFile !== '')
 }
 
 /** What tells the model that something ended which went on in the background, and what that came to. */

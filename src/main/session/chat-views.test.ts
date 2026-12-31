@@ -23,6 +23,7 @@ import {
 } from '../../shared/chat-view'
 import { claudeDecision, claudeWords } from '../../shared/claude-conversation'
 import { writtenInput as writtenInputInHoot } from '../../shared/conversation-parts'
+import { CHAT_BRIDGE_HEADER, HOOT_ENV } from '../../shared/hoot-cli'
 import { removeTestFolder } from '../test-support'
 import {
   ChatViews,
@@ -126,19 +127,40 @@ async function startClaudeCode(
   let appended = 0
   let requests = 0
   let lost = 0
+  let reply: { ok: boolean; text: string } | null = null
   const box = { text: '', cursor: 0, aside: '', takesText: true, sendsOnEnter: true }
   const conversation = { lists: true }
   /** The permission mode the session is in. */
   let mode = 'plan'
   const aborted: string[] = []
+  /** Every request the plugin made of Hoot, with what it carried. */
+  const fetches: Array<{
+    url: string
+    headers: Record<string, string>
+    socketPath?: string
+  }> = []
   const $ = {
     env: { get: async (name: string) => env[name] },
+    fs: { read: async (path: string) => fs.promises.readFile(path, 'utf8') },
     clock: { sleep: (ms: number) => sleep(ms) },
     http: {
-      fetch: async (url: string, init: { body: string; headers: Record<string, string> }) => {
+      fetch: async (
+        url: string,
+        init: { body: string; headers: Record<string, string>; socketPath?: string },
+      ) => {
         requests += 1
         expect(init.headers['hoot-session-id']).toBe(SESSION)
+        fetches.push({
+          url,
+          headers: init.headers,
+          ...(init.socketPath !== undefined && { socketPath: init.socketPath }),
+        })
         if (url.endsWith('/events') && lost-- > 0) throw new Error('fetch failed')
+        if (url.endsWith('/events') && reply !== null) {
+          const given = reply
+          reply = null
+          return given
+        }
         const answer = await hoot().answer(url.split('/').at(-1)!, JSON.parse(init.body))
         return { ok: true, text: JSON.stringify(answer) }
       },
@@ -218,8 +240,11 @@ async function startClaudeCode(
     conversation,
     aborted,
     requests: () => requests,
+    fetches: () => fetches,
     /** Loses the next request that tells Hoot something. */
     loseNext: () => void (lost = 1),
+    /** Gives `given` for the next request that tells Hoot something. */
+    replyNext: (given: { ok: boolean; text: string }) => void (reply = given),
     start: () => fire('session.start', {}),
     state: (status: string, waitingFor?: string) =>
       fire('session.state', { status, ...(waitingFor && { waitingFor }) }),
@@ -352,10 +377,10 @@ async function startClaudeCode(
 type ClaudeCode = Awaited<ReturnType<typeof startClaudeCode>>
 
 /** A session in a Hoot, with its plugin connected. */
-async function startSession() {
+async function startSession(env?: Record<string, string>) {
   let claude: ClaudeCode | null = null
   const hoot = startHoot(() => claude)
-  claude = await startClaudeCode(() => hoot)
+  claude = await startClaudeCode(() => hoot, env)
   await claude.start()
   await expect.poll(hoot.available).toBe(true)
   return { hoot, claude, views: hoot.views }
@@ -421,6 +446,55 @@ describe('the conversation', () => {
     await expect.poll(hoot.texts, { timeout: 2_000 }).toEqual(['user: one', 'user: two'])
     await claude.says('three')
     await expect.poll(() => hoot.texts().at(-1)).toBe('user: three')
+  })
+
+  it("goes over Hoot's chat bridge on Windows, and finds it again once Hoot starts again", async () => {
+    const folder = fs.mkdtempSync(join(os.tmpdir(), 'hoot-chat-bridge-'))
+    hoots.push(() => removeTestFolder(folder))
+    const file = join(folder, 'chat-view-bridge.json')
+    fs.writeFileSync(file, JSON.stringify({ url: 'http://127.0.0.1:4101', token: 'token-a' }))
+    // As on Windows: the named pipe is named too, and Claude Code's mods reach none.
+    const { hoot, claude, views } = await startSession({
+      [HOOT_ENV.socket]: '\\\\.\\pipe\\hoot-test',
+      [HOOT_ENV.chatBridge]: file,
+      [HOOT_ENV.sessionId]: SESSION,
+    })
+    views.open(SESSION, 400)
+    expect(claude.fetches()[0]).toEqual({
+      url: 'http://127.0.0.1:4101/chat-view/next',
+      headers: expect.objectContaining({ [CHAT_BRIDGE_HEADER]: 'token-a' }),
+    })
+    // Hoot starts again elsewhere: the file names another address and token.
+    fs.writeFileSync(file, JSON.stringify({ url: 'http://127.0.0.1:4102', token: 'token-b' }))
+    claude.loseNext()
+    await claude.says('one')
+    await expect.poll(hoot.texts, { timeout: 2_000 }).toEqual(['user: one'])
+    expect(
+      claude.fetches().find(({ url }) => url.startsWith('http://127.0.0.1:4102/'))?.headers[
+        CHAT_BRIDGE_HEADER
+      ],
+    ).toBe('token-b')
+    // Also once an old address rejects the token, or another program answers non-JSON there.
+    fs.writeFileSync(file, JSON.stringify({ url: 'http://127.0.0.1:4103', token: 'token-c' }))
+    claude.replyNext({ ok: false, text: 'unauthorized' })
+    await claude.says('two')
+    await expect.poll(hoot.texts, { timeout: 2_000 }).toEqual(['user: one', 'user: two'])
+    expect(
+      claude.fetches().find(({ url }) => url.startsWith('http://127.0.0.1:4103/'))?.headers[
+        CHAT_BRIDGE_HEADER
+      ],
+    ).toBe('token-c')
+    fs.writeFileSync(file, JSON.stringify({ url: 'http://127.0.0.1:4104', token: 'token-d' }))
+    claude.replyNext({ ok: true, text: '<html></html>' })
+    await claude.says('three')
+    await expect
+      .poll(hoot.texts, { timeout: 2_000 })
+      .toEqual(['user: one', 'user: two', 'user: three'])
+    expect(
+      claude.fetches().find(({ url }) => url.startsWith('http://127.0.0.1:4104/'))?.headers[
+        CHAT_BRIDGE_HEADER
+      ],
+    ).toBe('token-d')
   })
 
   it('has a row as soon as Claude Code lists it, however long nothing follows', async () => {

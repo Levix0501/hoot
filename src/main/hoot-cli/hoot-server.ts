@@ -10,7 +10,6 @@ import {
   type BrowserOpenRequest,
   type BrowserPageAnswer,
   type BrowserScreenshotAnswer,
-  type ChatViewAskAnswer,
   type CreatedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
@@ -29,12 +28,8 @@ import { issueIdentifier, oneLineTitle, type Issue } from '../../shared/issues'
 import { startBlockerText, type StartBlocker } from '../../shared/start-blockers'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
 import type { IssueStore } from '../issues/issue-store'
-import {
-  chatViewAskRequest,
-  chatViewNextRequest,
-  chatViewReport,
-  type ChatViews,
-} from '../session/chat-views'
+import type { ChatViews } from '../session/chat-views'
+import { answerChatViewRequest, NOT_OPEN, type ChatViewReply } from './chat-view-endpoint'
 
 /**
  * The most a request may send: a new issue at the longest Hoot saves, even
@@ -85,10 +80,6 @@ const browserOpenRequest = z.strictObject({
 /** What hoot's browser commands say while the user does not let agents use the browser. */
 const BROWSER_OFF =
   "The user does not let agents use Hoot's browser: it is turned off in Hoot, in Settings › Browser."
-
-/** What hoot says to a session Hoot does not run. */
-const NOT_OPEN =
-  'This session is not open in Hoot: it has been closed, or Hoot has started again since.'
 
 /** The project a session runs for, or why there is none. */
 export type SessionProject = { ok: true; project: Project } | { ok: false; message: string }
@@ -172,7 +163,7 @@ export interface HootServerOptions {
 
 type Reply = {
   status: number
-  answer: HootAnswer<object> | HookEventAnswer | BrowserAnswer<object> | ChatViewAskAnswer
+  answer: HootAnswer<object> | HookEventAnswer | BrowserAnswer<object> | ChatViewReply['answer']
 }
 
 class RequestError extends Error {
@@ -344,7 +335,13 @@ export class HootServer {
     }
     if (pathname.startsWith('/chat-view/') && request.method === 'POST') {
       if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
-      return this.chatViewRequest(sessionId, pathname, await readJson(request), closed)
+      return answerChatViewRequest(
+        this.options.chatViews,
+        sessionId,
+        pathname,
+        await readJson(request),
+        closed,
+      )
     }
     const found = this.options.sessionProject(sessionId)
     if (!found.ok) return failure(404, found.message)
@@ -393,40 +390,6 @@ export class HootServer {
     }
 
     return failure(404, 'Hoot does not know this request.')
-  }
-
-  /** Takes what the plugin of a session's chat view, and its hook that asks the user, tell and ask. */
-  private async chatViewRequest(
-    sessionId: string,
-    pathname: string,
-    body: unknown,
-    closed: AbortSignal,
-  ): Promise<Reply> {
-    const { chatViews } = this.options
-    if (chatViews === undefined) return failure(404, 'Hoot does not know this request.')
-    switch (pathname) {
-      case '/chat-view/next': {
-        const parsed = chatViewNextRequest.safeParse(body)
-        if (!parsed.success) return failure(400, 'Invalid request.')
-        const next = await chatViews.next(sessionId, parsed.data, closed)
-        return { status: 200, answer: { ok: true, ...next } }
-      }
-      case '/chat-view/events': {
-        const parsed = chatViewReport.safeParse(body)
-        if (!parsed.success) return failure(400, 'Invalid events.')
-        const isTaken = await chatViews.report(sessionId, parsed.data)
-        if (!isTaken) return failure(409, 'Not connected.')
-        return { status: 200, answer: { ok: true } }
-      }
-      case '/chat-view/asks': {
-        const parsed = chatViewAskRequest.safeParse(body)
-        if (!parsed.success) return failure(400, 'Invalid request.')
-        const decision = await chatViews.ask(sessionId, parsed.data, closed)
-        return { status: 200, answer: { ok: true, decision } }
-      }
-      default:
-        return failure(404, 'Hoot does not know this request.')
-    }
   }
 
   /** Does what hoot's browser commands ask of the page beside a session. */

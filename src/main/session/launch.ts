@@ -160,6 +160,13 @@ export interface LaunchContext {
   claudeCodePlugin(env: Env): Promise<string | null>
   /** The folder it loads the plugin of the chat view from, as above. */
   claudeCodeChatPlugin(env: Env): Promise<string | null>
+  /**
+   * The file that names Hoot's chat bridge, over loopback http, for the
+   * plugin of the chat view where Claude Code's mods reach no named pipe, as
+   * on Windows (see `ChatBridge`); `null` or absent where it uses hoot's
+   * socket.
+   */
+  chatBridgeFile?: string | null
   /** The folder of the plugin Hoot gives OpenCode (see `openCodePluginFolder`). */
   openCodePlugin: string
   /** The file of the extension Hoot gives Pi (see `piExtensionFile`). */
@@ -1029,10 +1036,14 @@ export async function resolveLaunch(
     // Not ones inherited from another session's, as by a Hoot run from it.
     delete env[HOOT_ENV.infoBarFile]
     delete env[HOOT_ENV.infoBarEffort]
+    delete env[HOOT_ENV.chatBridge]
     if (plugin !== null) {
       infoBarFile = infoBarFilePath(context.settingsFolder, context.hoot.sessionId)
       hookArguments = [...hookArguments, '--plugin-dir', plugin]
       if (chatPlugin !== null) hookArguments = [...hookArguments, '--plugin-dir', chatPlugin]
+      if (chatPlugin !== null && context.chatBridgeFile != null) {
+        env[HOOT_ENV.chatBridge] = context.chatBridgeFile
+      }
       env[HOOT_ENV.infoBarFile] = infoBarFile
       const effort = claudeStartEffort(agent, note)
       if (effort !== null) env[HOOT_ENV.infoBarEffort] = effort

@@ -33,7 +33,12 @@
  *
  * Each request names its session in the `SESSION_HEADER` header, and each
  * answer is a JSON `HootAnswer`, or for the page beside the session a
- * `BrowserAnswer`.
+ * `BrowserAnswer`. On Windows, the plugin of a Claude Code session's chat
+ * view reaches `/chat-view/next` and `/chat-view/events` over Hoot's loopback
+ * chat bridge instead, as Claude Code's mod HTTP client refuses a named pipe
+ * (the `PermissionRequest` hook runs `hoot ask`, which still uses the pipe);
+ * requests to the bridge carry its token in the `CHAT_BRIDGE_HEADER` header
+ * (see `ChatBridge`).
  */
 import type { Issue, IssuePriority, IssueStatus } from './issues'
 
@@ -79,6 +84,13 @@ export const HOOT_ENV = {
    */
   infoBarEffort: 'HOOT_INFO_BAR_EFFORT',
   /**
+   * In a Claude Code session Hoot starts with the plugin of the chat view on
+   * Windows, the file that holds the loopback address and token of Hoot's
+   * chat bridge (see `ChatBridge`): Claude Code's mod HTTP client refuses to
+   * fetch over a named pipe, so the plugin reaches Hoot over 127.0.0.1 there.
+   */
+  chatBridge: 'HOOT_CHAT_BRIDGE',
+  /**
    * In a Pi session Hoot starts on a provider of the user's, the file that
    * holds the provider, which the extension Hoot gives Pi reads (see
    * `PiSessionProvider`).
@@ -94,6 +106,9 @@ export const HOOT_ENV = {
 
 /** The header that names the session a request comes from. */
 export const SESSION_HEADER = 'hoot-session-id'
+
+/** The header that carries the token of Hoot's chat bridge (see `ChatBridge`). */
+export const CHAT_BRIDGE_HEADER = 'hoot-chat-token'
 
 /** The project of the session hoot runs in. */
 export interface HootProject {

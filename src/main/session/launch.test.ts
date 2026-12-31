@@ -925,6 +925,7 @@ describe('resolveLaunch', () => {
       PATH: onPath(bin, '/usr/bin'),
       HOOT_INFO_BAR_FILE: '/elsewhere/a.json',
       HOOT_INFO_BAR_EFFORT: 'low',
+      HOOT_CHAT_BRIDGE: '/elsewhere/bridge.json',
     }
     const launch = await resolveLaunch(
       { ...context(loginEnv, { claude: { effort: 'max' } }), claudeCodePlugin: async () => null },
@@ -938,7 +939,32 @@ describe('resolveLaunch', () => {
     ])
     expect(launch.env.HOOT_INFO_BAR_FILE).toBeUndefined()
     expect(launch.env.HOOT_INFO_BAR_EFFORT).toBeUndefined()
+    expect(launch.env.HOOT_CHAT_BRIDGE).toBeUndefined()
     launch.cleanup?.()
+  })
+
+  it("tells the plugin of the chat view where Hoot's chat bridge is, and no other", async () => {
+    const loginEnv = { PATH: onPath(bin, '/usr/bin'), HOOT_CHAT_BRIDGE: '/elsewhere/bridge.json' }
+    const bridgeFile = '/data/chat-view-bridge.json'
+    const bridgeOf = async (more: Partial<LaunchContext>) => {
+      const launch = await resolveLaunch(
+        { ...context(loginEnv), agentVersion: async () => '2.1.339', ...more },
+        'claude',
+        project,
+      )
+      launch.cleanup?.()
+      return launch.env.HOOT_CHAT_BRIDGE
+    }
+    expect(await bridgeOf({ chatBridgeFile: bridgeFile })).toBe(bridgeFile)
+    // Only with the chat view's plugin, which it is for.
+    expect(
+      await bridgeOf({ chatBridgeFile: bridgeFile, agentVersion: async () => '2.1.338' }),
+    ).toBeUndefined()
+    expect(
+      await bridgeOf({ chatBridgeFile: bridgeFile, claudeCodePlugin: async () => null }),
+    ).toBeUndefined()
+    // Not one inherited from another session's.
+    expect(await bridgeOf({})).toBeUndefined()
   })
 
   it('tells the plugin the effort level Claude Code starts at, where Hoot picks one, and else none', async () => {

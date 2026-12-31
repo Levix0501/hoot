@@ -53,23 +53,31 @@ describe('shownSides', () => {
     expect(shown(sides, row({ zoomed: true }), 1)).toBe('left')
   })
 
-  it('gives the right side all the room in full view', () => {
+  it('gives the side the user is on all the room in full view', () => {
     const sides: RowSides = { onRight: true, full: true }
     expect(shown(sides, row(), 2)).toBe('full right')
     expect(shown(sides, row({ panes: 2 }), 3)).toBe('full right')
+    expect(shown({ ...sides, onRight: false }, row(), 2)).toBe('left full')
+  })
+
+  it('has no full view without tabs, or while the user has closed the right side', () => {
+    const sides: RowSides = { onRight: true, full: true }
     expect(shown(sides, row({ panes: 0 }), 3)).toBe('left')
     expect(shown({ ...sides, closed: true }, row(), 3)).toBe('left')
   })
 
-  it('gives a zoomed pane all the room', () => {
-    expect(shown(undefined, row({ zoomed: true }), 2)).toBe('full right')
-    expect(shown(undefined, row({ zoomed: true }), 1)).toBe('right')
-    expect(shown(undefined, row({ zoomed: true, panes: 2 }), 2)).toBe('right')
+  it('has a zoomed pane in full view', () => {
+    const onRight: RowSides = { onRight: true }
+    expect(shown(onRight, row({ zoomed: true }), 2)).toBe('full right')
+    expect(shown(undefined, row({ zoomed: true }), 2)).toBe('left full')
+    expect(shown(onRight, row({ zoomed: true }), 1)).toBe('right')
+    expect(shown(onRight, row({ zoomed: true, panes: 2 }), 2)).toBe('right')
   })
 
   it('has no full view where there is one column for the two sides', () => {
     const sides: RowSides = { onRight: true, full: true }
     expect(shown(sides, row(), 1)).toBe('right')
+    expect(shown({ ...sides, onRight: false }, row(), 1)).toBe('left')
     expect(shown(sides, row({ panes: 2 }), 2)).toBe('right')
   })
 

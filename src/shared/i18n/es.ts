@@ -150,6 +150,7 @@ export const es: Messages = {
     hideTabs: 'Ocultar pestañas',
     enterFullView: 'Cambiar a vista completa',
     exitFullView: 'Salir de la vista completa',
+    restoreSplitView: 'Restaurar la vista dividida',
     resizeRightPanel: 'Cambiar ancho del panel derecho',
     back: 'Atrás',
     forward: 'Adelante',

@@ -156,6 +156,7 @@ export const it: Messages = {
     hideTabs: 'Nascondi schede',
     enterFullView: 'Passa alla vista completa',
     exitFullView: 'Esci dalla vista completa',
+    restoreSplitView: 'Ripristina la vista affiancata',
     resizeRightPanel: 'Ridimensiona pannello destro',
     back: 'Indietro',
     forward: 'Avanti',

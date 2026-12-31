@@ -464,15 +464,19 @@ describe('the pane of the file tree', () => {
   })
 })
 
-/** What is on screen of the row of `folderA`: `split` for both sides, or the one there. */
+/** What is on screen of the row of `folderA`: `split` for both sides, or the one there, `full` in full view. */
 const onScreen = () => {
   const right = rightSideOf(layoutIn(app(), projectA.root))
   const row = { folder: true, ...right }
-  const sides = shownSides(app().rowSides[projectA.root], row, mainColumns(app()))
-  return sides.left && sides.right ? 'split' : sides.full ? 'full' : sides.left ? 'left' : 'right'
+  const {
+    left,
+    right: tabs,
+    full,
+  } = shownSides(app().rowSides[projectA.root], row, mainColumns(app()))
+  return left && tabs ? 'split' : `${full ? 'full ' : ''}${left ? 'left' : 'right'}`
 }
 
-describe('full view of the right side', () => {
+describe('full view', () => {
   const session = agentSession('s-1', folderA)
   const sessionPage = { kind: 'session', sessionId: session.id }
 
@@ -486,7 +490,7 @@ describe('full view of the right side', () => {
   it('takes a user on the left to the tab shown, who stays there as it ends', () => {
     expect(onScreen()).toBe('split')
     app().setFullView(true)
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
     expect(app().currentPage?.kind).toBe('file')
 
     app().setFullView(false)
@@ -497,66 +501,117 @@ describe('full view of the right side', () => {
   it('lasts while the user goes from tab to tab, and to another project and back', () => {
     app().setFullView(true)
     app().openNewTab(folderA)
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
     app().showSidebarProject(projectB.root)
     app().showSidebarProject(projectA.root)
     expect(app().currentPage?.kind).toBe('new-tab')
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
   })
 
-  it('ends as the user goes to the left, and leaves nothing of it behind', () => {
+  it('lasts while the user goes to the session and back to a tab, whichever way', () => {
     app().setFullView(true)
-    app().selectSession(session.id)
-    expect(onScreen()).toBe('split')
-
-    app().setFullView(true)
-    app().goBack()
-    expect(app().currentPage).toEqual(sessionPage)
-    expect(onScreen()).toBe('split')
-
-    app().setFullView(true)
-    app().toggleRightSide()
-    expect(onScreen()).toBe('left')
-    app().toggleRightSide()
-    expect(onScreen()).toBe('split')
+    const toSession = [
+      () => app().focusLeft(),
+      () => app().selectSession(session.id),
+      () => app().goBack(),
+      () => app().runShortcut({ kind: 'focus-pane', direction: 'left' }),
+      () => app().toggleRightSide(),
+    ]
+    const toTab = [
+      () => app().selectTab(projectA.root, shownTab(layoutA())!),
+      () => app().goBack(),
+      () => app().goForward(),
+      () => app().runShortcut({ kind: 'focus-pane', direction: 'right' }),
+      () => app().openNewTab(folderA),
+    ]
+    for (const [index, go] of toSession.entries()) {
+      go()
+      expect(app().currentPage).toEqual(sessionPage)
+      expect(onScreen()).toBe('full left')
+      toTab[index]!()
+      expect(app().currentPage).not.toEqual(sessionPage)
+      expect(onScreen()).toBe('full right')
+    }
   })
 
-  it('ends as the last tab closes', async () => {
+  it('leaves the user with the session as it ends there', () => {
     app().setFullView(true)
-    for (const tab of layoutTabs(layoutIn(app(), projectA.root)!))
-      app().closeTab(projectA.root, tab)
-    await vi.waitFor(() => expect(layoutIn(app(), projectA.root)).toBeNull())
-    expect(app().currentPage).toEqual(sessionPage)
-    app().openNewTab(folderA)
+    app().focusLeft()
+    app().setFullView(false)
     expect(onScreen()).toBe('split')
+    expect(app().currentPage).toEqual(sessionPage)
+
+    app().setFullView(true)
+    app().focusLeft()
+    app().runShortcut({ kind: 'zoom-pane' })
+    expect(onScreen()).toBe('split')
+    expect(app().currentPage).toEqual(sessionPage)
+  })
+
+  it('shows the session of the row, or the page one is started from, after another project', () => {
+    app().setFullView(true)
+    app().focusLeft()
+    app().showSidebarProject(projectB.root)
+    app().showSidebarProject(projectA.root)
+    expect(app().currentPage).toEqual(sessionPage)
+    expect(onScreen()).toBe('full left')
+    app().showStart(folderA)
+    expect(onScreen()).toBe('full left')
+  })
+
+  it('ends as the last tab closes, also beside the session', async () => {
+    for (const go of [() => {}, () => app().focusLeft()]) {
+      app().setFullView(true)
+      go()
+      for (const tab of layoutTabs(layoutA())) app().closeTab(projectA.root, tab)
+      await vi.waitFor(() => expect(layoutIn(app(), projectA.root)).toBeNull())
+      expect(app().currentPage).toEqual(sessionPage)
+      expect(onScreen()).toBe('left')
+      app().openNewTab(folderA)
+      expect(onScreen()).toBe('split')
+    }
   })
 
   it('leaves the user where they are while the edge is held', () => {
     app().setFullView(true, true)
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
     expect(app().currentPage).toEqual(sessionPage)
     app().setFullView(false, true)
     expect(onScreen()).toBe('split')
     expect(app().currentPage).toEqual(sessionPage)
   })
 
+  it('takes them to the tab shown once the edge is let go of', () => {
+    app().setFullView(true, true)
+    app().setFullView(true)
+    expect(onScreen()).toBe('full right')
+    expect(app().currentPage?.kind).toBe('file')
+  })
+
   it('ends the zoom of a pane too', () => {
     app().setFullView(true)
     app().splitFocusedPane('right')
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
     app().runShortcut({ kind: 'zoom-pane' })
-    expect(layoutIn(app(), projectA.root)?.zoomed).not.toBeNull()
-    expect(onScreen()).toBe('full')
+    const { zoomed } = layoutA()
+    expect(zoomed).not.toBeNull()
+    expect(onScreen()).toBe('full right')
+
+    // The pane stays zoomed while the user is with the session.
+    app().focusLeft()
+    expect(onScreen()).toBe('full left')
+    app().selectTab(projectA.root, shownTab(layoutA())!)
+    expect(layoutA().zoomed).toBe(zoomed)
 
     app().setFullView(false)
-    expect(layoutIn(app(), projectA.root)?.zoomed).toBeNull()
+    expect(layoutA().zoomed).toBeNull()
     expect(onScreen()).toBe('split')
   })
 
   it('is what zooming the only pane does', () => {
     app().focusPane(projectA.root, layoutIn(app(), projectA.root)!.recent[0]!)
     app().runShortcut({ kind: 'zoom-pane' })
-    expect(onScreen()).toBe('full')
+    expect(onScreen()).toBe('full right')
     expect(layoutIn(app(), projectA.root)?.zoomed).toBeNull()
     app().runShortcut({ kind: 'zoom-pane' })
     expect(onScreen()).toBe('split')

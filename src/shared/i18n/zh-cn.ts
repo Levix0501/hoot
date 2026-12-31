@@ -138,6 +138,7 @@ export const zhCN: Messages = {
     hideTabs: '隐藏标签页',
     enterFullView: '进入全屏视图',
     exitFullView: '退出全屏视图',
+    restoreSplitView: '恢复分屏视图',
     resizeRightPanel: '调整右侧面板宽度',
     back: '后退',
     forward: '前进',

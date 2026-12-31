@@ -157,6 +157,7 @@ export const tr: Messages = {
     hideTabs: 'Sekmeleri gizle',
     enterFullView: 'Tam görünüme geç',
     exitFullView: 'Tam görünümden çık',
+    restoreSplitView: 'Bölünmüş görünüme dön',
     resizeRightPanel: 'Sağ paneli yeniden boyutlandır',
     back: 'Geri',
     forward: 'İleri',

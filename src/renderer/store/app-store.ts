@@ -730,14 +730,15 @@ export interface AppState {
   /**
    * Closes the right side of the row shown, with its file tree, or shows it
    * again as it was; with nothing in it, with a new tab. Where the two sides
-   * take turns, it shows the other one.
+   * take turns, as in full view, it shows the other one.
    */
   toggleRightSide(): void
   /**
-   * Puts the right side of the row shown in full view, where it has the left
-   * one's room too, or ends that, with the zoom of a pane; a user who is on
-   * the left goes to the tab shown, unless the edge between the two sides is
-   * still `held`, as it is dragged there.
+   * Puts the row shown in full view, where the side the user is on has the
+   * other's room too, or ends that, with the zoom of a pane; they stay on
+   * their side then. A user who is on the left goes to the tab shown as it
+   * begins, unless the edge between the two sides is still `held`, as it is
+   * dragged there.
    */
   setFullView(full: boolean, held?: boolean): void
   /**
@@ -1602,9 +1603,9 @@ function withTabShown(
 /**
  * The rows with `page` shown on its side of its row, where the user is then:
  * on the right in its tab (see `withTabShown`), on the left in the place of
- * what was there, beside panes that are not in full view and of which none is
- * zoomed. The first time a folder's row shows without tabs, its right side
- * starts with a single new tab.
+ * what was there. In full view, its side takes the other's place, and full
+ * view goes on. The first time a folder's row shows without tabs, its right
+ * side starts with a single new tab.
  */
 function withPageShown(
   state: Pick<AppState, 'layouts' | 'rowSides' | 'sessions'>,
@@ -1622,13 +1623,9 @@ function withPageShown(
   }
   const session = state.sessions.find(({ id }) => page.kind === 'session' && id === page.sessionId)
   const folder = pageFolder(state, page)
-  const existing = layoutIn(state, strip)
   const firstShow = folder !== null && rowSides[strip]?.closed === undefined
   let nextLayouts = layouts
-  if (existing !== null) {
-    const raw = layouts[strip]
-    if (raw !== undefined) nextLayouts = withLayout(layouts, strip, stopZoom(raw))
-  } else if (firstShow) {
+  if (firstShow && layoutIn(state, strip) === null) {
     const tab = newTabTab(crypto.randomUUID(), folder.projectRoot)
     const pane = newPaneId()
     nextLayouts = withLayout(layouts, strip, openTab(newLayout(pane), tab, pane))
@@ -1638,7 +1635,6 @@ function withPageShown(
     rowSides: withSides(rowSides, strip, {
       left: session === undefined ? null : tabKey(session),
       onRight: false,
-      full: false,
       ...(firstShow ? { closed: false } : {}),
     }),
   }
@@ -2401,6 +2397,21 @@ function withoutLeft(
   return changed
 }
 
+/** The rows once tabs of the rows `strips` closed: full view ends as a row has none left in `layouts`. */
+function withoutFullView(
+  rowSides: AppState['rowSides'],
+  strips: Iterable<string>,
+  layouts: AppState['layouts'],
+): AppState['rowSides'] {
+  let changed = rowSides
+  for (const strip of strips) {
+    if (layouts[strip] === undefined && changed[strip]?.full === true) {
+      changed = withSides(changed, strip, { full: false })
+    }
+  }
+  return changed
+}
+
 function updateSession(
   sessions: UiSession[],
   id: string,
@@ -2729,14 +2740,19 @@ export const useAppStore = create<AppState>()((set, get) => {
       const closed = state.sessions.filter((session) => ids.has(session.id))
       const sessions = state.sessions.filter((session) => !ids.has(session.id))
       // The rows of the closed sessions lose them.
+      const strips = new Set(closed.map(tabStrip))
       let layouts = state.layouts
-      for (const strip of new Set(closed.map(tabStrip))) {
+      for (const strip of strips) {
         layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
       }
       for (const strip of rowsLeft({ projects: listed, layouts })) {
         layouts = withLayout(layouts, strip, null)
       }
-      const rowSides = withoutLeft(state.rowSides, closed, sessions, history)
+      const rowSides = withoutFullView(
+        withoutLeft(state.rowSides, closed, sessions, history),
+        strips,
+        layouts,
+      )
       const { currentPage } = state
       let shown: Shown = { currentPage, history, layouts, rowSides }
       if (currentPage !== null && gone(currentPage)) {
@@ -3321,14 +3337,15 @@ export const useAppStore = create<AppState>()((set, get) => {
           ? state.layouts
           : withLayout(state.layouts, strip, removeTab(before, tab))
       const layouts = withLayout(without, strip, layoutIn({ ...state, layouts: without }, strip))
+      const rowSides = withoutFullView(state.rowSides, [strip], layouts)
       const history = forget(state.history, gone)
       const { currentPage } = state
-      if (currentPage === null || !gone(currentPage)) return { layouts, history }
+      if (currentPage === null || !gone(currentPage)) return { layouts, rowSides, history }
       const closed = pageTab(state, currentPage)
-      if (closed === null) return { layouts, history }
+      if (closed === null) return { layouts, rowSides, history }
       changed = true
       return showingAfterClosing(
-        { ...state, layouts },
+        { ...state, layouts, rowSides },
         history,
         { folder, tab: closed.tab },
         before,
@@ -3486,13 +3503,14 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Zooms the focused pane of the row shown, or stops its zoom; the only pane
    * goes in or out of full view instead, which looks the same. On the left,
-   * closes the right side, or shows it again.
+   * ends full view, or else closes the right side, or shows it again.
    */
   const toggleZoomShown = () => {
     const row = currentRow()
     if (row === null) return
     const { strip, layout } = row
-    if (!row.onRight || layout === null) get().toggleRightSide()
+    if (!row.onRight && sidesOf(get(), strip).full) get().setFullView(false)
+    else if (!row.onRight || layout === null) get().toggleRightSide()
     else if (Object.keys(layout.panes).length === 1) {
       get().setFullView(get().rowSides[strip]?.full !== true && layout.zoomed === null)
     } else set((state) => ({ layouts: withLayout(state.layouts, strip, toggleZoom(layout)) }))
@@ -4847,14 +4865,17 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     setFullView(full, held = false) {
-      const row = currentRow()
-      if (row === null || row.folder === null || row.layout === null) return
-      const { strip, layout } = row
+      const row = shownRow(get())
+      const layout = row === null || row.folder === null ? null : layoutIn(get(), row.strip)
+      if (row === null || layout === null) return
+      const { strip } = row
+      const onRight = pageTab(get(), get().currentPage) !== null
       set((state) => ({
         layouts: full ? state.layouts : withLayout(state.layouts, strip, stopZoom(layout)),
-        rowSides: withSides(state.rowSides, strip, { full }),
+        // It begins on the right, also while the edge is held with the user on the left.
+        rowSides: withSides(state.rowSides, strip, { full, onRight: full || onRight }),
       }))
-      if (full && !held && !row.onRight) openRightSide(strip)
+      if (full && !held && !onRight) openRightSide(strip)
     },
 
     toggleFileTree(paneId) {

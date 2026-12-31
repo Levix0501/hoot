@@ -19,7 +19,7 @@ export interface RowSides {
   readonly left?: string | null
   /** Whether the user closed the right side, what is open in it staying open. */
   readonly closed?: boolean
-  /** Whether the user put the right side in full view: it has the left one's room too. */
+  /** Whether the user put the row in full view: the side they are on has the other's room too. */
   readonly full?: boolean
   /** Whether the user is on the right side, or was as they left the row. */
   readonly onRight?: boolean
@@ -29,7 +29,7 @@ export interface RowSides {
 export interface ShownSides {
   readonly left: boolean
   readonly right: boolean
-  /** Whether the right side has the left one's room too, though both have a column. */
+  /** Whether the one that is has the other's room too, though both have a column. */
   readonly full: boolean
 }
 
@@ -38,8 +38,8 @@ export interface ShownSides {
  * the window's (see `window-columns.ts`). The right side is while the user has
  * not closed it and there are panes in it. Each pane beside another takes a
  * column of its own. Where there are too few for the panes beside the left
- * side, the side the user is on shows alone. In full view, the right one does,
- * and with a zoomed pane, that pane of it.
+ * side, and in full view, which a zoomed pane is too, the side the user is on
+ * shows alone.
  */
 export function shownSides(
   sides: RowSides | undefined,
@@ -52,14 +52,13 @@ export function shownSides(
   },
   columns: number,
 ): ShownSides {
-  const onlyRight = { left: false, right: true, full: false }
-  if (!row.folder) return onlyRight
-  const onlyLeft = { left: true, right: false, full: false }
-  if (sides?.closed === true || row.panes === 0) return onlyLeft
+  if (!row.folder) return { left: false, right: true, full: false }
+  if (sides?.closed === true || row.panes === 0) return { left: true, right: false, full: false }
   const both = columns >= 1 + row.panes
-  if (sides?.full === true || row.zoomed) return { ...onlyRight, full: both }
-  if (both) return { left: true, right: true, full: false }
-  return sides?.onRight === true ? onlyRight : onlyLeft
+  const full = both && (sides?.full === true || row.zoomed)
+  if (both && !full) return { left: true, right: true, full }
+  const right = sides?.onRight === true
+  return { left: !right, right, full }
 }
 
 /** The rows with what `changes` says of the sides of the row `strip`; without the row's for `null`. */

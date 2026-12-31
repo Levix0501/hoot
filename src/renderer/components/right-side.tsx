@@ -26,9 +26,12 @@ import {
 import { ResizeHandle, type Hold } from './resize-handle'
 import { Workspace } from './workspace'
 
-/** Whether the right side slides in or out beside the left one as `before` gives way to `now`. */
+/**
+ * Whether the right side slides in or out beside the left one as `before`
+ * gives way to `now`: full view ends at once.
+ */
 function sideSlides(before: ShownSides, now: ShownSides): boolean {
-  return before.left && now.left && before.right !== now.right
+  return before.left && now.left && before.right !== now.right && !before.full
 }
 
 /**
@@ -45,7 +48,7 @@ function useSlides(now: ShownSides): {
     last: now,
     leaving: null,
   })
-  if (last.left !== now.left || last.right !== now.right) {
+  if (last.left !== now.left || last.right !== now.right || last.full !== now.full) {
     setView({ last: now, leaving: sideSlides(last, now) && !now.right ? last : null })
   }
 
@@ -90,10 +93,11 @@ function panesWidthStyle(share: number, least: number): string {
  * the row's folder next to its file, `tree`. Beside the left side it is as
  * wide as the handle between them last made it, in proportion to the main
  * area, or as much wider as the tree needs (see `panesLeast`), and alone, as in
- * full view, it has all the room. Opened, it slides in from the window's right
- * edge, and closed, back out, while the terminals keep their size. The buttons
- * that close it and put it in full view are in the window's top row (see
- * `MainHeader`).
+ * full view, it has all the room. Where the left side has that in full view,
+ * the tabs alone stay (see `Workspace`), above it. Opened, it slides in from
+ * the window's right edge, and closed, back out, while the terminals keep their
+ * size. The buttons that close it and put it in full view are in the window's
+ * top row (see `MainHeader`).
  */
 export function RightSide({
   strip,
@@ -126,7 +130,8 @@ export function RightSide({
   const panes = useRef<HTMLDivElement>(null)
   const { drawn, side } = useSlides(shown)
   useWidthChanges(panes, least, shown.left && shown.right)
-  if (!drawn.right) return null
+  const beside = drawn.left && drawn.right
+  if (!drawn.right && !drawn.full) return null
 
   /**
    * Takes hold of the edge between the two sides, which the panes follow.
@@ -184,7 +189,7 @@ export function RightSide({
       data-right-side=""
       data-testid="right-side"
     >
-      {(drawn.left || held) && (
+      {(beside || held) && (
         <ResizeHandle
           axis="row"
           label={t.window.resizeRightPanel}
@@ -192,23 +197,17 @@ export function RightSide({
           hold={hold}
           reset={reset}
           // Dragged into full view, it stays until it is let go of, beside the panes.
-          className={drawn.left ? undefined : 'absolute inset-y-0 right-full'}
+          className={beside ? undefined : 'absolute inset-y-0 right-full'}
           testId="right-side-resize"
         />
       )}
       <div
         ref={panes}
-        className={cn('flex min-w-0 flex-col', drawn.left ? 'shrink-0' : 'flex-1')}
-        style={{ width: drawn.left ? panesWidthStyle(share, least) : undefined }}
+        className={cn('flex min-w-0 flex-col', beside ? 'shrink-0' : 'flex-1')}
+        style={{ width: beside ? panesWidthStyle(share, least) : undefined }}
         data-right-panes=""
       >
-        <Workspace
-          strip={strip}
-          folder={folder}
-          layout={layout}
-          tree={tree}
-          besideLeft={drawn.left}
-        />
+        <Workspace strip={strip} folder={folder} layout={layout} tree={tree} shown={drawn} />
       </div>
     </div>
   )

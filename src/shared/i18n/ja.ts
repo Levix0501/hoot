@@ -142,6 +142,7 @@ export const ja: Messages = {
     hideTabs: 'タブを非表示',
     enterFullView: '全体表示にする',
     exitFullView: '全体表示を終了',
+    restoreSplitView: '分割表示に戻す',
     resizeRightPanel: '右パネルの幅を変更',
     back: '戻る',
     forward: '進む',

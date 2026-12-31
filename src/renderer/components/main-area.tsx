@@ -28,12 +28,14 @@ import { useMainRow, useShownRow, useTreePlace, type MainRow } from './use-main-
  * The two sides of a row of tabs: for a folder, the session of an agent there
  * on the left (see `LeftSide`), and on the right the row's panes, one of them
  * with the folder's file tree (see `RightSide`), as many of the two as there
- * are columns for (see `shownSides`); for no folder, its panes alone. While the
- * edge between the two sides is held, the left one stays also where that is
- * dragged past it, out of sight, so that it is there at once on the way back. The files
- * open in the row on screen are looked at again as the window gets the focus,
- * and followed on disk, also those of a folder on another computer, which that
- * computer follows.
+ * are columns for (see `shownSides`); for no folder, its panes alone. In full
+ * view, the tabs on the right stay above the left side, in a row of their own
+ * where the window's top row has no room for them. While the edge between the
+ * two sides is held, the left one stays also where that is dragged past it, out
+ * of sight, so that it is there at once on the way back. The files open in the
+ * row on screen are looked at again as the window gets the focus, and followed
+ * on disk, also those of a folder on another computer, which that computer
+ * follows.
  */
 function RowSidesPage({ strip, folder }: MainRow) {
   const { layout, shown } = useShownRow({ strip, folder })
@@ -50,7 +52,12 @@ function RowSidesPage({ strip, folder }: MainRow) {
   }, [folder, showFolder])
 
   return (
-    <>
+    <div
+      className={cn(
+        'relative flex min-h-0 min-w-0 flex-1',
+        shown.full && shown.left && 'flex-col-reverse',
+      )}
+    >
       {folder !== null && (shown.left || held !== null) && (
         <LeftSide folder={folder} hiddenWidth={shown.left ? null : held} />
       )}
@@ -63,7 +70,7 @@ function RowSidesPage({ strip, folder }: MainRow) {
         held={held !== null}
         onHeld={setHeld}
       />
-    </>
+    </div>
   )
 }
 

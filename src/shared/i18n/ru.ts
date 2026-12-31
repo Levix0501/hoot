@@ -162,6 +162,7 @@ export const ru: Messages = {
     hideTabs: 'Скрыть вкладки',
     enterFullView: 'Развернуть на всю область',
     exitFullView: 'Вернуться к прежнему виду',
+    restoreSplitView: 'Вернуть разделенный вид',
     resizeRightPanel: 'Изменить ширину правой панели',
     back: 'Назад',
     forward: 'Вперед',

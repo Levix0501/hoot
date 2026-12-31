@@ -138,6 +138,7 @@ export const zhTW: Messages = {
     hideTabs: '隱藏分頁',
     enterFullView: '進入全螢幕檢視',
     exitFullView: '結束全螢幕檢視',
+    restoreSplitView: '還原分割檢視',
     resizeRightPanel: '調整右側面板寬度',
     back: '上一頁',
     forward: '下一頁',

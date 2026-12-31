@@ -161,6 +161,7 @@ export const ptBR: Messages = {
     hideTabs: 'Ocultar abas',
     enterFullView: 'Abrir visualização completa',
     exitFullView: 'Sair da visualização completa',
+    restoreSplitView: 'Restaurar visualização dividida',
     resizeRightPanel: 'Redimensionar painel direito',
     back: 'Voltar',
     forward: 'Avançar',

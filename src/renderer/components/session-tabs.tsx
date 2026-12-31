@@ -659,8 +659,9 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
  * dragging them sets: those of a pane at the top of the main area in the
  * window's top row (`inWindowRow`), whose blank parts drag the window, while
  * there is room for them (see `useWindowRow`), and others in a row of their
- * own. The tab the pane shows is the current one. A thin line
- * sets off two tabs next to each other when neither is the current one. With
+ * own. The tab the pane shows is the current one; none is while the main
+ * area's left side shows in the pane's place, in full view. A thin line sets
+ * off two tabs next to each other when neither is the current one. With
  * something else beside it, the tabs of the pane the user is in tell so: its
  * current tab has a stronger shade, and the tabs of the others are paler.
  * Right after the last tab of a folder's row comes a `+`, unless the folder
@@ -686,6 +687,7 @@ export function PaneTabs({
   strip: string
   paneId: string
   tabs: readonly PaneTab[]
+  /** The current one. */
   active: PaneTab | null
   /** Whether the user is in the pane; `null` while nothing else shows beside it. */
   focused: boolean | null

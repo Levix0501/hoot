@@ -148,6 +148,7 @@ export const en = {
     hideTabs: 'Hide tabs',
     enterFullView: 'Enter full view',
     exitFullView: 'Exit full view',
+    restoreSplitView: 'Restore split view',
     resizeRightPanel: 'Resize right panel',
     back: 'Back',
     forward: 'Forward',

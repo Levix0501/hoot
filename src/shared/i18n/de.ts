@@ -147,6 +147,7 @@ export const de: Messages = {
     hideTabs: 'Tabs ausblenden',
     enterFullView: 'Vollansicht öffnen',
     exitFullView: 'Vollansicht beenden',
+    restoreSplitView: 'Geteilte Ansicht wiederherstellen',
     resizeRightPanel: 'Breite des rechten Bereichs ändern',
     back: 'Zurück',
     forward: 'Vorwärts',

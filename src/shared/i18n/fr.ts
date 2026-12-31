@@ -156,6 +156,7 @@ export const fr: Messages = {
     hideTabs: 'Masquer les onglets',
     enterFullView: 'Passer en vue complète',
     exitFullView: 'Quitter la vue complète',
+    restoreSplitView: 'Rétablir la vue divisée',
     resizeRightPanel: 'Redimensionner le panneau de droite',
     back: 'Précédent',
     forward: 'Suivant',

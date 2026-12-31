@@ -144,6 +144,7 @@ export const ko: Messages = {
     hideTabs: '탭 가리기',
     enterFullView: '전체 보기로 전환',
     exitFullView: '전체 보기 종료',
+    restoreSplitView: '분할 보기로 돌아가기',
     resizeRightPanel: '오른쪽 패널 크기 조절',
     back: '뒤로',
     forward: '앞으로',

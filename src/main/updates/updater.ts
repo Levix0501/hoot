@@ -10,7 +10,10 @@ export interface Updater {
    * 100. Settles once Hoot can restart into it; aborting `signal` ends it.
    */
   download(onProgress: (percent: number) => void, signal: AbortSignal): Promise<void>
-  /** Quits Hoot, installs the version downloaded, and opens Hoot again. */
+  /**
+   * Quits Hoot, installs the version downloaded without showing the installer,
+   * and opens Hoot again.
+   */
   restart(): void
   /** Reports every error, also those that come after `restart` returned. */
   onError(listener: (error: Error) => void): void
@@ -81,7 +84,9 @@ export function releaseUpdater(updater: ReleaseUpdater, squirrel: Squirrel | nul
         waiting?.stop()
       }
     },
-    restart: () => updater.quitAndInstall(),
+    // Silent, and opening Hoot again once installed: the installer on Windows
+    // runs without its pages, where the finish page would otherwise open Hoot.
+    restart: () => updater.quitAndInstall(true, true),
     onError: (listener) => void updater.on('error', listener),
   }
 }

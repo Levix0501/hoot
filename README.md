@@ -52,9 +52,10 @@ then on Hoot downloads new ones by itself, and restarts into them when you say s
 | macOS 13+, Intel           | `Hoot-<version>-x64.dmg`   |
 | Windows 10+, x64 (preview) | `Hoot-Setup-<version>.exe` |
 
-On Windows, Hoot needs [Git for Windows](https://git-scm.com/downloads/win). Hoot's installer is not
-signed yet, so SmartScreen may warn you: click **More info**, then **Run anyway**. With Smart App
-Control on, Windows blocks it.
+On Windows, Hoot needs [Git for Windows](https://git-scm.com/downloads/win). The installer lets you
+choose the folder Hoot goes in and installs it for your Windows account; start it as administrator
+to install it for all users. Hoot's installer is not signed yet, so SmartScreen may warn you: click
+**More info**, then **Run anyway**. With Smart App Control on, Windows blocks it.
 
 With Hoot for iOS and Android you look in on your agents, answer them and add tasks away from your
 desk. It is not in the app stores yet; for now you [build it yourself](CONTRIBUTING.md#phone-app).

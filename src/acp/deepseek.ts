@@ -216,7 +216,7 @@ export class DeepSeekSession implements Session {
     })
     await Promise.race([loaded, sleep(PLUGIN_MS)])
     await this.enter(given.conversation)
-    const isPicked = await this.pickModel(given.provider, given.model)
+    const isPicked = given.model === null ? true : await this.pickModel(given.provider, given.model)
     // How much it is to think is a level of that model's.
     if (isPicked && given.effort !== null) await this.pick(CHOICES.effort, given.effort)
     this.syncSettings()

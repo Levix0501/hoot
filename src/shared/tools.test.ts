@@ -32,7 +32,7 @@ describe('tools', () => {
       ['claude', '2.1.295'],
       ['codex', '0.163.0'],
       ['opencode', '2.1.0'],
-      ['antigravity', '1.4.0'],
+      ['antigravity', '1.5.1'],
       ['pi', '1.1.0'],
       ['deepseek', '0.4.0-rc.1'],
     ])

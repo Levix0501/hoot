@@ -23,12 +23,15 @@ export function SettingsColumn({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid={testId}>
+    <div
+      className="@container/page-pane flex min-w-0 flex-1 flex-col bg-background"
+      data-testid={testId}
+    >
       <div className="hidden h-13 shrink-0 items-center pl-3 @max-2xl/settings:flex">
         <SettingsNavToggle />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pl-12 scrollbar-pr-12 fade-y-5 @max-2xl/settings:pl-6 @max-2xl/settings:scrollbar-pr-6">
-        <div className="@container/page mx-auto w-full max-w-148 py-5 @max-2xl/settings:pt-0">
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable fade-y-5">
+        <div className="@container/page mx-auto w-full max-w-160 px-8 pt-10 pb-5 @max-[600px]/page-pane:px-4 @max-2xl/settings:pt-0">
           <div className="flex items-center justify-between gap-4">
             <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>
             {action}

@@ -90,13 +90,15 @@ export const TOOLS: readonly ToolDefinition[] = [
   },
   {
     // Only its latest version can be installed: its installer and its own
-    // `agy update` take no other.
+    // `agy update` take no other. Hoot runs it over the Agent Client Protocol
+    // (`agy acp`, see src/acp); 1.5.1 is the first version whose ACP server
+    // offers all of the account's models to every client.
     id: 'antigravity',
     label: 'Antigravity CLI',
     command: 'agy',
     npmPackage: null,
     versions: false,
-    minimumVersion: '1.4.0',
+    minimumVersion: '1.5.1',
   },
   {
     // Its official installer installs its latest version alone, and its own

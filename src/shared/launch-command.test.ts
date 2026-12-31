@@ -58,17 +58,13 @@ describe('extraArgumentKinds', () => {
       model: false,
       effort: false,
     })
-    expect(
-      extraArgumentKinds('antigravity', [
-        '--mode',
-        'plan',
-        '--model=gemini-4-neon',
-        '--effort',
-        'max',
-      ]),
-    ).toEqual({ permission: true, model: true, effort: true })
     expect(extraArgumentKinds('antigravity', ['--dangerously-skip-permissions'])).toEqual({
       permission: true,
+      model: false,
+      effort: false,
+    })
+    expect(extraArgumentKinds('antigravity', ['--sandbox'])).toEqual({
+      permission: false,
       model: false,
       effort: false,
     })
@@ -145,6 +141,23 @@ describe('commandSegments', () => {
     ])
     expect(segments.slice(1).every((segment) => segment.picked)).toBe(true)
     expect(displayCommand(segments)).toBe('dsh --profile acp')
+
+    const agy = commandSegments({
+      tool: 'antigravity',
+      program: 'agy',
+      yoloMode: true,
+      settings: settings({ model: 'gemini-4-neon', effort: 'high' }),
+      modelEfforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEfforts: [],
+    })
+    expect(agy.map((segment) => segment.text)).toEqual([
+      'agy acp',
+      '--dangerously-skip-permissions',
+      'gemini-4-neon',
+      'effort high',
+    ])
+    expect(agy.slice(2).every((segment) => segment.picked)).toBe(true)
+    expect(displayCommand(agy)).toBe('agy acp --dangerously-skip-permissions')
   })
 
   it('shows the chosen model and effort as their arguments', () => {

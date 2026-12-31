@@ -212,7 +212,7 @@ export function showsChat(state: ChatViewsState, sessionId: string): boolean {
 
 /** Whether a local session of `toolId` can open directly as a chat view when started with a first message. */
 export function canStartAsChat(toolId: ToolId, agents: AgentsState | null): toolId is ChatViewTool {
-  if (toolId === 'shell' || toolId === 'antigravity') return false
+  if (toolId === 'shell') return false
   if (toolId === 'claude') {
     const version = agents?.agents.find((a) => a.id === 'claude')?.installation?.version ?? null
     return claudeHasChatView(version)

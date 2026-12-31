@@ -4,6 +4,9 @@ import type { CodingToolId } from './tools'
 /** The arguments that have DeepSeek Harness be a server for the Agent Client Protocol, as Hoot's sessions run it. */
 export const DEEPSEEK_SERVER_ARGUMENTS = ['--profile', 'acp'] as const
 
+/** The arguments that have Antigravity CLI be a server for the Agent Client Protocol, as Hoot's sessions run it. */
+export const ANTIGRAVITY_SERVER_ARGUMENTS = ['acp'] as const
+
 /**
  * The arguments that make an agent act without asking for approval; none for
  * Pi, which never asks before it uses a tool, and for DeepSeek Harness, which
@@ -22,7 +25,11 @@ export const YOLO_ARGUMENTS: Readonly<Record<CodingToolId, readonly string[]>> =
  * The agents whose model and effort level go into their conversation, by
  * Hoot, rather than into their command.
  */
-const PICKED_WITHOUT_ARGUMENTS: ReadonlySet<CodingToolId> = new Set(['opencode', 'deepseek'])
+const PICKED_WITHOUT_ARGUMENTS: ReadonlySet<CodingToolId> = new Set([
+  'opencode',
+  'antigravity',
+  'deepseek',
+])
 
 /** Which of an agent's own launch settings its extra arguments already decide. */
 export interface ExtraArgumentKinds {
@@ -104,13 +111,7 @@ export function extraArgumentKinds(
         if (option === '--auto') kinds.permission = true
         break
       case 'antigravity':
-        if (option === '--dangerously-skip-permissions' || option === '--mode') {
-          kinds.permission = true
-        } else if (option === '--model') {
-          kinds.model = true
-        } else if (option === '--effort') {
-          kinds.effort = true
-        }
+        if (option === '--dangerously-skip-permissions') kinds.permission = true
         break
       case 'pi':
         if (option === '--model' || option === '--provider') kinds.model = true
@@ -133,13 +134,13 @@ export function modelArguments(tool: CodingToolId, model: string): string[] {
 export function effortArguments(tool: CodingToolId, effort: string): string[] {
   switch (tool) {
     case 'claude':
-    case 'antigravity':
       return ['--effort', effort]
     case 'codex':
       return ['-c', `model_reasoning_effort=${effort}`]
     case 'pi':
       return ['--thinking', effort]
     case 'opencode':
+    case 'antigravity':
     case 'deepseek':
       return []
   }
@@ -244,7 +245,14 @@ export function commandSegments(input: {
 }): CommandSegment[] {
   const { tool, program, yoloMode, settings } = input
   const kinds = extraArgumentKinds(tool, settings.extraArgs)
-  const runs = [program, ...(tool === 'deepseek' ? DEEPSEEK_SERVER_ARGUMENTS : [])]
+  const runs = [
+    program,
+    ...(tool === 'deepseek'
+      ? DEEPSEEK_SERVER_ARGUMENTS
+      : tool === 'antigravity'
+        ? ANTIGRAVITY_SERVER_ARGUMENTS
+        : []),
+  ]
   const segments: CommandSegment[] = [{ kind: 'program', args: runs, text: runs.join(' ') }]
   const picksWithoutArguments = PICKED_WITHOUT_ARGUMENTS.has(tool)
 

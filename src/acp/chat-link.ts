@@ -86,6 +86,7 @@ export class ChatLink {
     private readonly conversation: Conversation,
     private readonly session: Session,
     private readonly terminal: Terminal,
+    private readonly tool: 'deepseek' | 'antigravity' = 'deepseek',
   ) {}
 
   start(): void {
@@ -194,7 +195,7 @@ export class ChatLink {
       let next: ChatViewNextAnswer
       try {
         next = await this.hoot.nextInChatView({
-          tool: 'deepseek',
+          tool: this.tool,
           connection: this.connection?.id ?? null,
           view: this.feed?.view ?? null,
           ...(reply !== undefined && { reply }),
@@ -239,7 +240,9 @@ export class ChatLink {
     const { conversation, session, terminal } = this
     switch (command.do) {
       case 'send':
-        return session.send(command.text)
+        return command.pictures.length > 0
+          ? session.send(command.text, command.pictures)
+          : session.send(command.text)
       case 'retract':
         return session.retract(command.text)
       case 'stop': {
@@ -261,7 +264,7 @@ export class ChatLink {
       case 'picture':
         return session.picture(command.call, command.index)
       case 'rewind':
-        return session.rewind(command.before)
+        return (await session.rewind?.(command.before)) ?? false
       case 'pickModel':
         return (await session.setModel?.(command.provider, command.model)) ?? false
       case 'pickEffort':

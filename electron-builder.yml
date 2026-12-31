@@ -92,11 +92,16 @@ win:
   target:
     - target: nsis
       arch: [x64]
-# Installs Hoot for the current user only, in %LOCALAPPDATA%\Programs\Hoot, without
-# options to pick and without asking for administrator rights. It is not signed.
+# Asks where to install Hoot, for the current user only, in
+# %LOCALAPPDATA%\Programs\Hoot unless the user picks another folder, and without
+# requesting administrator rights: an all-users installation needs the installer
+# started as administrator. Hoot restarts into an update without showing these
+# pages (see releaseUpdater). It is not signed.
 nsis:
-  oneClick: true
+  oneClick: false
   perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: false
   artifactName: ${productName}-Setup-${version}.${ext}
 # Where releases go. electron-builder publishes nothing itself (the release workflow
 # drafts the release); this makes it write the files Hoot reads to update itself:

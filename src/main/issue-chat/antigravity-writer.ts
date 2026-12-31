@@ -4,7 +4,6 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity, ChatOutcome, ChatTurnAttachment } from '../../shared/issue-chat'
-import { effortArguments, modelArguments } from '../../shared/launch-command'
 import { setEnvVariable, type Env } from '../env/env'
 import {
   agentKeyOf,
@@ -135,8 +134,9 @@ export function antigravityWriterSettings(
  * The arguments of a run, after those that run Antigravity CLI (see
  * `AntigravityWriterOptions.command`): a message in and events out as JSON
  * lines, the agent of Hoot's for the job, slash commands taken as text, the
- * run's settings, the agent's model and effort level as its sessions take
- * them, and the conversation it goes on with, where it does.
+ * run's settings, the agent's model and effort level, which it takes as
+ * arguments here, unlike its sessions over the Agent Client Protocol (see
+ * `antigravityLaunch`), and the conversation it goes on with, where it does.
  */
 export function antigravityWriterArguments(run: {
   job: WriterJob
@@ -155,8 +155,8 @@ export function antigravityWriterArguments(run: {
     '--disable-slash-commands',
     '--settings',
     JSON.stringify(run.settings),
-    ...(run.model === null ? [] : modelArguments('antigravity', run.model)),
-    ...(run.effort === null ? [] : effortArguments('antigravity', run.effort)),
+    ...(run.model === null ? [] : ['--model', run.model]),
+    ...(run.effort === null ? [] : ['--effort', run.effort]),
     ...(run.conversation === null ? [] : [`--conversation=${run.conversation}`]),
   ]
 }

@@ -1,11 +1,22 @@
 import { PassThrough } from 'node:stream'
 import readline, { type Interface, type Key } from 'node:readline'
-import type { AskCard, ChatViewAsk, ChatViewRow, ToolPart } from '../shared/chat-view'
+import type { AskCard, ChatViewAsk, ChatViewItem, ChatViewRow, ToolPart } from '../shared/chat-view'
 import type { AcpWords } from '../shared/acp-session'
 import { deepSeekAskCard, deepSeekItems } from '../shared/deepseek-conversation'
 import { firstLine, perFile, plain } from '../shared/conversation-parts'
 import type { Conversation } from './conversation'
 import type { Session } from './session'
+
+/** How an ACP agent's rows and asks are formatted for the fallback terminal view. */
+export interface TerminalReader {
+  items(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[]
+  askCard(ask: ChatViewAsk): AskCard
+}
+
+const DEFAULT_READER: TerminalReader = {
+  items: deepSeekItems,
+  askCard: deepSeekAskCard,
+}
 
 /** What stands for a line break in what the user writes, which is one line to the terminal. */
 const LINE_BREAK = '⏎'
@@ -80,6 +91,7 @@ export class Terminal {
     private readonly session: Session,
     private readonly words: AcpWords,
     private readonly tty: Pick<NodeJS.Process, 'stdin' | 'stdout'> = process,
+    private readonly reader: TerminalReader = DEFAULT_READER,
   ) {
     const { stdin, stdout } = tty
     // The keys come from `press`, which knows of a paste and takes some for itself.
@@ -226,7 +238,7 @@ export class Terminal {
     }
     const [ask] = asks
     if (ask?.id !== this.asking?.ask.id) {
-      this.asking = ask === undefined ? null : { ask, card: deepSeekAskCard(ask), answers: {} }
+      this.asking = ask === undefined ? null : { ask, card: this.reader.askCard(ask), answers: {} }
       if (this.asking !== null) text += this.askText(this.asking.card)
     }
     const prompt = this.promptText()
@@ -246,7 +258,7 @@ export class Terminal {
         return `${text === '' ? '' : `\n${bold(`> ${text}`)}\n`}${errors.join('')}`
       }
       case 'assistant': {
-        const calls = deepSeekItems([row], true).flatMap((item) => {
+        const calls = this.reader.items([row], true).flatMap((item) => {
           if (item.kind === 'plan') return [{ name: 'Plan', subject: firstLine(item.text) }]
           if (item.kind === 'questions') {
             return item.questions.map(({ question }) => ({

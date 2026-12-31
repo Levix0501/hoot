@@ -21,10 +21,12 @@ import type {
 import {
   callOfChanges,
   changedFile,
+  changedLines,
   commandParts,
   exitIn,
   type Fields,
   fieldsOf,
+  type FileEdits,
   firstLine,
   foundPage,
   inputPart,
@@ -61,14 +63,6 @@ export interface DeepSeekEvent {
   rewinds?: boolean
 }
 
-/** What a tool did to a file: the places it changed, as they were and as they are. */
-interface FileEdits {
-  path: string
-  added: number
-  removed: number
-  places: { before: string; after: string }[]
-}
-
 /** What the harness tells the model of work that ended on its own, which the user is told too. */
 const ENDED_WORK = new Set(['tool-jobs', 'subagent-settled'])
 
@@ -87,33 +81,6 @@ function givenTo(written: unknown): Fields {
       typeof value === 'string' && value.length > MAX_CHANGE ? '' : value,
     ]),
   )
-}
-
-/** How many lines `after` has that `before` has not, and the other way round, each in its place. */
-function changedLines(before: string, after: string): { added: number; removed: number } {
-  const [old, now] = [before, after].map((text) => (text === '' ? [] : text.split('\n'))) as [
-    string[],
-    string[],
-  ]
-  while (old.length > 0 && now.length > 0 && old.at(-1) === now.at(-1)) {
-    old.pop()
-    now.pop()
-  }
-  let start = 0
-  while (start < old.length && start < now.length && old[start] === now[start]) start += 1
-  const [gone, come] = [old.slice(start), now.slice(start)]
-  // The most lines the two have in common, one after the other; not worked out of very many.
-  let common = Array.from({ length: come.length + 1 }, () => 0)
-  if (gone.length * come.length <= 1_000_000) {
-    for (const line of gone) {
-      const next = [0]
-      come.forEach((other, at) => {
-        next.push(line === other ? common[at]! + 1 : Math.max(common[at + 1]!, next[at]!))
-      })
-      common = next
-    }
-  }
-  return { added: come.length - common.at(-1)!, removed: gone.length - common.at(-1)! }
 }
 
 /** What a tool did to each file, by the places it recorded. */

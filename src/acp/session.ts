@@ -8,8 +8,8 @@ export interface Picture {
 
 /** A session with an agent, as its terminal and Hoot's chat view work with it. */
 export interface Session {
-  /** Gives the agent a message, or a command to run; tells whether it took it. */
-  send(text: string): Promise<boolean>
+  /** Gives the agent a message, or a command to run, with any attached picture paths; tells whether it took it. */
+  send(text: string, pictures?: readonly string[]): Promise<boolean>
   /** Takes back a message the agent has yet to read, by what it says: the last of those that say the same. Tells whether it did. */
   retract(text: string): Promise<boolean>
   /** Stops the turn that runs, and gives the messages the agent had yet to read. */
@@ -23,7 +23,7 @@ export interface Session {
   /** The picture at `index` of those a call of a tool gave back; `null` where it cannot be had. */
   picture(call: string, index: number): Promise<Picture | null>
   /** Has the conversation, at rest, go on from before a message of the user's; tells whether it does. */
-  rewind(before: string): Promise<boolean>
+  rewind?(before: string): Promise<boolean>
   /** Switches the session's model from the chat view. */
   setModel?(provider: string | null, model: string): Promise<boolean>
   /** Switches the session's effort level from the chat view. */

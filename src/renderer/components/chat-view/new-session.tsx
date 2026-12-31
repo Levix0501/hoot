@@ -740,10 +740,7 @@ export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focus
     !isRemotePath(folder.projectRoot) &&
     !agentsChecking(tools, providersState) &&
     projectAgents?.length === 0
-  const takesAllCommands =
-    picked !== null && picked.harness !== 'antigravity'
-      ? CHAT_READERS[picked.harness].takesAllCommands
-      : false
+  const takesAllCommands = picked !== null ? CHAT_READERS[picked.harness].takesAllCommands : false
 
   return (
     <div

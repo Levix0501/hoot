@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
-import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, NewSessionOptions, SavedSessionInfo } from '../../shared/chats'
 import {
   isEntryPath,
   isFolderPath,
@@ -172,6 +172,7 @@ export interface HostFunctions {
     root: string,
     worktreePath: string | null,
     agentId: string,
+    options?: NewSessionOptions,
   ): Promise<CreateSavedSessionResult>
   renameSavedSession(id: string, name: string): void
   setSavedSessionTitle(id: string, title: string): void
@@ -656,6 +657,7 @@ const chatInfo = {
   lastOpenedAt: time,
   providerId: z.string().max(1_000).nullable(),
   model: z.string().max(1_000).nullable(),
+  effort: z.string().max(100).nullable().default(null),
   agentId: z.string().max(1_000).nullable(),
 } satisfies { [K in Exclude<keyof SavedSessionInfo, 'projectRoot' | 'worktreePath'>]: z.ZodType }
 

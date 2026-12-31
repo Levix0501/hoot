@@ -11,6 +11,8 @@ export interface ContextFill {
   percent: number
   /** The tokens in it: those its last answer was answered over. */
   tokens: number
+  /** How many tokens the part of the window has that it is in percent of; `null` where that is not told. */
+  window: number | null
 }
 
 /** What the info bar of a Claude Code session shows, as far as the session goes. */
@@ -51,7 +53,8 @@ function contextFill(value: unknown): ContextFill | null {
   const tokens = fields?.tokens
   if (typeof percent !== 'number' || !Number.isFinite(percent)) return null
   if (typeof tokens !== 'number' || !Number.isInteger(tokens) || tokens < 0) return null
-  return { percent: Math.min(100, Math.max(0, percent)), tokens }
+  const window = Number.isInteger(fields?.window) ? (fields!.window as number) : null
+  return { percent: Math.min(100, Math.max(0, percent)), tokens, window }
 }
 
 /**

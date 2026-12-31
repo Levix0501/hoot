@@ -17,6 +17,7 @@ import {
   chatName,
   usableChatAgents,
   type ArchivedSessionInfo,
+  type NewSessionOptions,
   type SavedSessionInfo,
 } from '../../shared/chats'
 import type {
@@ -101,7 +102,14 @@ import { focusBeforeOverlays, focusUnderOverlay, overlayHasFocus } from '../lib/
 import { listedProject, projectShown, type SidebarProject } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
-import { chatField, forgetChat, toggleChat, watchTerminal } from './chat-view-store'
+import {
+  canStartAsChat,
+  chatField,
+  forgetChat,
+  seedStartingChat,
+  toggleChat,
+  watchTerminal,
+} from './chat-view-store'
 import { useRemoteStore } from './remote-store'
 import { ProgramStatusRecords, type ProgramState } from '../../shared/program-status'
 import {
@@ -618,7 +626,7 @@ export interface AppState {
    * page does not show, and the agent starts once a terminal view shows the
    * session, as the one the Tasks page has with its issue does.
    */
-  openSavedSession(id: string, options?: { show?: boolean }): void
+  openSavedSession(id: string, options?: { show?: boolean }): string | null
   /**
    * Continues a saved session whose agent ended unexpectedly, as its Resume
    * button does, with its page shown unless `show` is false (see `openSavedSession`).
@@ -636,7 +644,8 @@ export interface AppState {
     projectRoot: string,
     worktreePath: string | null,
     agentId?: string,
-  ): Promise<void>
+    options?: NewSessionOptions & { railSentAt?: number },
+  ): Promise<string | null>
   /**
    * Starts a Terminal session in a worktree, or with `null` for the worktree,
    * in the project's own folder, and shows it: the user's default shell, in a
@@ -650,7 +659,10 @@ export interface AppState {
    * Opens a saved session the main process just made, as for the New Worktree
    * dialog, showing its page, or with `show: false`, starting its agent alone.
    */
-  openCreatedSession(session: SavedSessionInfo, options?: { show?: boolean }): void
+  openCreatedSession(
+    session: SavedSessionInfo,
+    options?: { show?: boolean; firstMessage?: string; railSentAt?: number },
+  ): string | null
   /**
    * Closes a saved session's open session, as its × does. The saved session
    * stays, to continue later.
@@ -2446,7 +2458,8 @@ function shownOffers(id: string): HTMLElement | null {
 export function focusOffers(id: string): void {
   const shown = shownOffers(id)
   if (shown === null || shown.contains(document.activeElement) || overlayHasFocus()) return
-  shown.focus({ preventScroll: true })
+  const target = shown.querySelector<HTMLElement>('[data-chat-field]') ?? shown
+  target.focus({ preventScroll: true })
 }
 
 /** What can be out over the page: the sidebar, or the list of the settings' pages, and the file tree. */
@@ -2507,8 +2520,9 @@ export function focusAfterOverlay(): HTMLElement | boolean {
     const before = focusBeforeOverlays()
     // The pill that opened it, if one did.
     if (before !== false && before !== page && page?.contains(before)) return before
-    // Given the page, Base UI would move the focus to its first pill.
-    page?.focus({ preventScroll: true })
+    // Focus the message box if the page has one, otherwise the page itself.
+    const target = page?.querySelector<HTMLElement>('[data-chat-field]') ?? page
+    target?.focus({ preventScroll: true })
     return false
   }
   const id = currentSessionId(useAppStore.getState())
@@ -4427,16 +4441,16 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     openSavedSession(id, { show = true } = {}) {
       const saved = get().savedSessions.find((candidate) => candidate.id === id)
-      if (!saved) return
+      if (!saved) return null
       const running = get().sessions.find(
         (session) => session.savedSessionId === id && isSessionRunning(session),
       )
       if (running) {
         // A session that is running only shows its page, without another process.
         if (show) showPage(sessionPage(running.id))
-        return
+        return running.id
       }
-      if (refusedWhileDeleting(saved.worktreePath, messages().sessions.couldNotOpen)) return
+      if (refusedWhileDeleting(saved.worktreePath, messages().sessions.couldNotOpen)) return null
       // Hoot starts nothing in a worktree or project folder that is gone, and
       // says why; the session stays below its row. One that went since Hoot
       // last looked does not start either: the main process says why then.
@@ -4445,7 +4459,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error(messages().sessions.couldNotOpen, {
             description: messages().projects.folderMissing(saved.projectRoot),
           })
-          return
+          return null
         }
       } else {
         const worktree = projectWorktreeRows(get(), saved.projectRoot).find(
@@ -4455,7 +4469,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error(messages().sessions.couldNotOpen, {
             description: messages().worktrees.folderMissingAt(saved.worktreePath),
           })
-          return
+          return null
         }
       }
       // An agent that ended unexpectedly leaves its page with the last output
@@ -4473,7 +4487,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         setTimeout(() => disposeTerminal(ended.id), 0)
       }
       // Continuing the session, it takes the place of the tab of the one that ended.
-      addSession(
+      return addSession(
         saved.projectRoot,
         saved.toolId,
         saved.worktreePath,
@@ -4488,40 +4502,39 @@ export const useAppStore = create<AppState>()((set, get) => {
       get().openSavedSession(id, options)
     },
 
-    async newWorktreeSession(projectRoot, worktreePath, agentId) {
-      if (refusedWhileDeleting(worktreePath, messages().common.couldNotStartSession)) return
+    async newWorktreeSession(projectRoot, worktreePath, agentId, options) {
+      if (refusedWhileDeleting(worktreePath, messages().common.couldNotStartSession)) return null
       let id: string
       if (isRemotePath(projectRoot)) {
         // One of the agents of the other computer, as its menus list them.
-        if (agentId === undefined) return
+        if (agentId === undefined) return null
         id = agentId
       } else {
         const { tools, providers } = get()
-        if (agentsChecking(tools, providers)) return
+        if (agentsChecking(tools, providers)) return null
         const agent = chatAgent(tools, providers, agentId ?? null)
         if (agent === null || (agentId !== undefined && agent.id !== agentId)) {
           toast.error(messages().common.couldNotStartSession, {
             description: messages().common.setUpAgentFirst,
           })
           get().showAgentSetup()
-          return
+          return null
         }
         id = agent.id
       }
+      const { railSentAt, ...sessionOptions } = options ?? {}
+      const hasOptions = Object.keys(sessionOptions).length > 0
       const result = await api
-        .createSavedSession(projectRoot, worktreePath, id)
+        .createSavedSession(projectRoot, worktreePath, id, hasOptions ? sessionOptions : undefined)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
         toast.error(messages().common.couldNotStartSession, { description: result.message })
-        return
+        return null
       }
-      // The change event may have shown it already.
-      set((state) => ({
-        savedSessions: state.savedSessions.some((saved) => saved.id === result.session.id)
-          ? state.savedSessions
-          : [...state.savedSessions, result.session].toSorted((a, b) => a.createdAt - b.createdAt),
-      }))
-      get().openSavedSession(result.session.id)
+      return get().openCreatedSession(result.session, {
+        firstMessage: sessionOptions.firstMessage,
+        railSentAt,
+      })
     },
 
     newTerminalSession(projectRoot, worktreePath) {
@@ -4560,17 +4573,27 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
     },
 
-    openCreatedSession(session, { show = true } = {}) {
+    openCreatedSession(session, { show = true, firstMessage, railSentAt } = {}) {
       if (!show) {
         startUnseen(session)
-        return
+        return null
       }
       set((state) => ({
         savedSessions: state.savedSessions.some((saved) => saved.id === session.id)
           ? state.savedSessions
           : [...state.savedSessions, session].toSorted((a, b) => a.createdAt - b.createdAt),
       }))
-      get().openSavedSession(session.id)
+      const sessionId = get().openSavedSession(session.id)
+      if (
+        sessionId !== null &&
+        firstMessage !== undefined &&
+        firstMessage !== '' &&
+        !isRemotePath(session.projectRoot) &&
+        canStartAsChat(session.toolId, get().agents)
+      ) {
+        seedStartingChat(sessionId, session.toolId, firstMessage, railSentAt ?? Date.now())
+      }
+      return sessionId
     },
 
     closeSavedSession(id) {

@@ -43,7 +43,11 @@ interface Terminal {
 }
 
 /** Hoot as it runs: its chat views, with the window they tell. */
-function startHoot(terminal: () => Terminal | null = () => null, transcript: string | null = null) {
+function startHoot(
+  terminal: () => Terminal | null = () => null,
+  transcript: string | null = null,
+  extra: Partial<ConstructorParameters<typeof ChatViews>[0]> = {},
+) {
   let content: ChatViewContent = EMPTY_CHAT_VIEW
   const told: ChatViewEvent[] = []
   const frames: ChatViewContent[] = []
@@ -57,6 +61,7 @@ function startHoot(terminal: () => Terminal | null = () => null, transcript: str
       frames.push(content)
     },
     transcriptOf: () => transcript,
+    ...extra,
   })
   const quit = new AbortController()
   hoots.push(() => views.forget(SESSION))
@@ -129,6 +134,9 @@ async function startClaudeCode(
   let requests = 0
   let lost = 0
   const box = { text: '', cursor: 0, aside: '', takesText: true, sendsOnEnter: true }
+  /** What waits for the turn that runs to read it, the first first, and what was sent before. */
+  const waiting: string[] = []
+  const history: string[] = []
   const conversation = {
     id: 'conversation-1',
     lists: true,
@@ -141,8 +149,13 @@ async function startClaudeCode(
   let status = 'idle'
   /** The turn of the session's own agent that runs. */
   let turn: string | null = null
-  /** The permission mode the session is in. */
+  /** The permission mode the session is in, and which modes Shift+Tab cycles through. */
   let mode = 'plan'
+  let model = 'claude-opus-5-5'
+  const cycle = ['default', 'acceptEdits', 'plan', 'auto']
+  const commandsRun: Array<{ command: string; args?: string }> = []
+  let compacted = 0
+  let usageResponse: unknown = { startedAt: 0, context: {}, rateLimits: [] }
   const aborted: string[] = []
   const $ = {
     env: { get: async (name: string) => env[name] },
@@ -178,6 +191,12 @@ async function startClaudeCode(
         await appendUnlisted('notice', message, `hoot-chat: ${done} the conversation`)
         return { id: conversation.id }
       },
+      model: async () => model,
+      usage: async () => usageResponse,
+      compact: async () => {
+        compacted += 1
+        return {}
+      },
     },
     state: { get: async () => ({ value: mode }) },
     prompt: {
@@ -189,7 +208,14 @@ async function startClaudeCode(
       },
     },
     turn: { abort: async ({ turnId }: { turnId: string }) => aborted.push(turnId) },
-    command: { list: async () => [{ name: 'compact', description: 'Sums up' }, { name: 'clear' }] },
+    command: {
+      list: async () => [{ name: 'compact', description: 'Sums up' }, { name: 'clear' }],
+      run: async (args: { command: string; args?: string }) => {
+        commandsRun.push(args)
+        if (args.command === 'model' && args.args) model = args.args
+        return {}
+      },
+    },
   }
   /** What a turn's hook asks for is called off as the user stops the turn, so nothing may be. */
   const calledOff = new Proxy(
@@ -241,11 +267,27 @@ async function startClaudeCode(
       door,
       message: { ...message, content: [{ type: 'text', text: content }] },
     })
+  /** Takes what was in the input box: a message at once, or, during a turn, as one that waits, as a command does. */
+  const take = async (text: string) => {
+    history.push(text)
+    const isCommand = text.startsWith('/')
+    if (turn !== null) waiting.push(text)
+    if (isCommand) return
+    const during = turn === null ? {} : { turnId: turn }
+    await fire('prompt.submit', { text, ...during, origin: { kind: 'composer' } })
+    if (turn !== null) await append('user', text, 'queue')
+  }
   return {
     box,
+    waiting,
     /** Whether the rows that join the conversation are listed. */
     conversation,
     aborted,
+    commandsRun,
+    compacted: () => compacted,
+    setUsage: (next: unknown) => {
+      usageResponse = next
+    },
     requests: () => requests,
     /** Loses the next request that tells Hoot something. */
     loseNext: () => void (lost = 1),
@@ -290,11 +332,9 @@ async function startClaudeCode(
       await append('user', '<command-name>/clear</command-name>', 'command')
     },
     /** Sends a message while a turn runs, which waits for the agent to read it. */
-    async queue(text: string) {
-      await fire('prompt.submit', { text, turnId: 't1', origin: { kind: 'composer' } })
-      await append('user', text, 'queue')
-    },
+    queue: take,
     async readQueued(text: string) {
+      if (waiting.includes(text)) waiting.splice(waiting.indexOf(text), 1)
       const message = { type: 'attachment', name: 'queued_command' }
       await appendUnlisted('delivery', message, `The user sent a message:\n${text}`)
       await append('user', text, 'queue')
@@ -397,6 +437,20 @@ async function startClaudeCode(
         yield { kind: 'stop' }
       }),
     type(data: string) {
+      if (data === '\x1b[Z') {
+        const at = cycle.indexOf(mode)
+        mode = cycle[(at + 1) % cycle.length]!
+        void fire('state.set', { value: mode })
+        return
+      }
+      if (data === '\x1b[A') {
+        // What waits comes back into the box, before what is written there; else the last of what was sent does.
+        const back = waiting.splice(0)
+        box.text = back.length > 0 ? [...back, box.text].join('\n') : (history.at(-1) ?? box.text)
+        for (const text of back) if (!text.startsWith('/')) void append('user', text, 'queue')
+        return
+      }
+      if (data === '\x1b[B') box.text = ''
       if (data !== '\r') return
       const { text, aside } = box
       const before = text.slice(0, box.cursor)
@@ -407,9 +461,7 @@ async function startClaudeCode(
       }
       // What the user put aside comes back once a message is sent.
       Object.assign(box, { text: aside, cursor: aside.length, aside: '' })
-      if (!text.startsWith('/')) {
-        void fire('prompt.submit', { text, origin: { kind: 'composer' } })
-      }
+      void take(text)
     },
   }
 }
@@ -417,9 +469,9 @@ async function startClaudeCode(
 type ClaudeCode = Awaited<ReturnType<typeof startClaudeCode>>
 
 /** A session in a Hoot, with its plugin connected. */
-async function startSession() {
+async function startSession(extra: Partial<ConstructorParameters<typeof ChatViews>[0]> = {}) {
   let claude: ClaudeCode | null = null
-  const hoot = startHoot(() => claude)
+  const hoot = startHoot(() => claude, null, extra)
   claude = await startClaudeCode(() => hoot)
   await claude.start()
   await expect.poll(hoot.available).toBe(true)
@@ -438,7 +490,11 @@ describe('the conversation', () => {
     await claude.says('three')
     await claude.state('busy')
     await expect.poll(() => views.list()[SESSION]?.status).toBe('busy')
-    expect(hoot.told.filter(({ type }) => type !== 'state' && type !== 'available')).toEqual([])
+    expect(
+      hoot.told.filter(
+        ({ type }) => type !== 'state' && type !== 'available' && type !== 'settings',
+      ),
+    ).toEqual([])
 
     views.open(SESSION, 2)
     await expect.poll(hoot.texts).toEqual(['assistant: two', 'user: three'])
@@ -1113,6 +1169,95 @@ describe('a message', () => {
   })
 })
 
+/** A session at a turn, with messages that wait for it to read them. */
+async function waitsWith(...texts: string[]) {
+  const session = await startSession()
+  const { hoot, claude, views } = session
+  views.open(SESSION, 400)
+  await claude.says('Start')
+  await claude.startTurn()
+  await claude.state('busy')
+  for (const text of texts) await claude.queue(text)
+  const messages = texts.filter((text) => !text.startsWith('/'))
+  await expect.poll(() => hoot.content().queued).toEqual(messages)
+  return session
+}
+
+describe('a message that waits', () => {
+  it('is taken back, and the others wait on, in their order, with the input box as it was', async () => {
+    const { hoot, claude, views } = await waitsWith('one', 'two\nand more', 'three')
+    expect(hoot.content().retractable).toBe(3)
+    claude.box.text = 'half a thought'
+    const before = hoot.frames.length
+    expect(await views.retract(SESSION, 'two\nand more')).toEqual({ isBack: true, rest: '' })
+    expect(claude).toMatchObject({ waiting: ['one', 'three'], box: { text: 'half a thought' } })
+    expect(hoot.content()).toMatchObject({ queued: ['one', 'three'], retractable: 2 })
+    // That the others were gone meanwhile does not show.
+    const shown = hoot.frames.slice(before).map(({ queued }) => queued)
+    expect(shown.filter((queued) => !queued.includes('one') || !queued.includes('three'))).toEqual(
+      [],
+    )
+    await claude.readQueued('one')
+    await expect.poll(() => hoot.content().queued).toEqual(['three'])
+    expect(hoot.texts().at(-1)).toBe('user: one')
+  })
+
+  it('is the last of those that say the same', async () => {
+    const { claude, views } = await waitsWith('again', 'one', 'again')
+    expect(await views.retract(SESSION, 'again')).toMatchObject({ isBack: true })
+    expect(claude.waiting).toEqual(['again', 'one'])
+  })
+
+  it('goes with no command that waits beside it', async () => {
+    const { claude, views } = await waitsWith('one', '/compact', 'two')
+    expect(await views.retract(SESSION, 'one')).toEqual({ isBack: true, rest: '' })
+    expect(claude.waiting).toEqual(['/compact', 'two'])
+  })
+
+  it('is not back where it was read by then', async () => {
+    const { claude, views } = await waitsWith('one', 'two')
+    claude.waiting.shift()
+    expect(await views.retract(SESSION, 'one')).toEqual({ isBack: false, rest: '' })
+    expect(claude.waiting).toEqual(['two'])
+    // Where none waits any more, the key brings back what was sent last.
+    claude.waiting.length = 0
+    claude.box.text = 'half a thought'
+    expect(await views.retract(SESSION, 'two')).toEqual({ isBack: false, rest: '' })
+    expect(claude.box.text).toBe('half a thought')
+    expect(await views.retract(SESSION, 'three')).toEqual({ isBack: false, rest: '' })
+  })
+
+  it('gives back the others too where Claude Code does not take them again', async () => {
+    const { claude, views } = await waitsWith('one', 'two', 'three')
+    const type = claude.type.bind(claude)
+    vi.spyOn(claude, 'type').mockImplementation((data) => {
+      type(data)
+      if (data === '\r') claude.box.takesText = false
+    })
+    expect(await views.retract(SESSION, 'one')).toEqual({ isBack: true, rest: 'three' })
+    expect(claude.waiting).toEqual(['two'])
+  })
+
+  it('cannot be taken back while that would lose something, or is not to be had', async () => {
+    const pasted = '<pasted_content id="1">\na\n</pasted_content>'
+    const { hoot, claude, views } = await waitsWith('one')
+    const typed = vi.spyOn(claude, 'type')
+    // What was pasted there is a mark in the input box, which another would not have.
+    await claude.queue(pasted)
+    await expect.poll(() => hoot.content().retractable).toBe(0)
+    await claude.readQueued(pasted)
+    await expect.poll(() => hoot.content().retractable).toBe(1)
+    claude.box.text = 'Look at [Image #1]'
+    expect(await views.retract(SESSION, 'one')).toMatchObject({ isBack: false })
+    // Its box takes nothing while it asks something.
+    await claude.state('waiting', 'permission')
+    await expect.poll(() => hoot.content().retractable).toBe(0)
+    await claude.state('busy')
+    await expect.poll(() => hoot.content().retractable).toBe(1)
+    expect(typed).not.toHaveBeenCalled()
+  })
+})
+
 describe('stopping', () => {
   it('presses Escape, and ends a turn that goes on all the same', async () => {
     const { hoot, claude, views } = await startSession()
@@ -1398,5 +1543,94 @@ describe('what Claude Code asks', () => {
     session.views.forget(SESSION)
     expect(await decision).toBeNull()
     expect(session.hoot.available()).toBe(false)
+  })
+})
+
+describe('settings, usage and compact', () => {
+  it('changes model, effort and mode, compacts, and parses usage details', async () => {
+    let preserved = 0
+    const { hoot, claude, views } = await startSession({
+      resolveModel: (_id, _providerId, model) =>
+        model === null ? null : { tool: 'claude', model },
+      preserveClaudeSettings: async (_id, run) => {
+        preserved += 1
+        return run()
+      },
+    })
+    await expect.poll(() => hoot.content().settings?.model?.id).toBe('claude-opus-5-5')
+
+    expect(
+      await views.change(SESSION, {
+        providerId: 'claude-subscription',
+        model: 'claude-sonnet-4-6',
+      }),
+    ).toBe(true)
+    expect(preserved).toBe(1)
+    expect(claude.commandsRun).toContainEqual({ command: 'model', args: 'claude-sonnet-4-6' })
+    await expect.poll(() => hoot.content().settings?.model?.id).toBe('claude-sonnet-4-6')
+
+    expect(await views.change(SESSION, { effort: 'max' })).toBe(true)
+    expect(preserved).toBe(2)
+    expect(claude.commandsRun).toContainEqual({ command: 'effort', args: 'max' })
+    await expect.poll(() => hoot.content().settings?.effort).toBe('max')
+
+    expect(await views.change(SESSION, { mode: 'auto' })).toBe(true)
+    await expect.poll(() => hoot.content().settings?.mode).toBe('auto')
+
+    // Requesting a mode not in the Shift+Tab cycle returns false and prunes it from modes.
+    expect(await views.change(SESSION, { mode: 'bypassPermissions' })).toBe(false)
+    expect(hoot.content().settings?.modes).not.toContain('bypassPermissions')
+
+    // Compacting calls session.compact.
+    expect(await views.compact(SESSION)).toBe(true)
+    expect(claude.compacted()).toBe(1)
+
+    // Changing model while busy shows optimistically and applies once idle.
+    await claude.state('busy')
+    await expect.poll(() => views.list()[SESSION]?.status).toBe('busy')
+    expect(
+      await views.change(SESSION, { providerId: 'claude-subscription', model: 'claude-opus-5-5' }),
+    ).toBe(true)
+    expect(hoot.content().settings?.model?.id).toBe('claude-opus-5-5')
+    expect(claude.commandsRun.filter((c) => c.args === 'claude-opus-5-5')).toHaveLength(0)
+    await claude.state('idle')
+    await expect
+      .poll(() => claude.commandsRun.filter((c) => c.args === 'claude-opus-5-5').length)
+      .toBe(1)
+
+    // Usage breakdown, rate limits, and cost.
+    const resetsFive = Date.parse('2026-12-31T10:00:00.000Z')
+    const resetsSeven = Date.parse('2027-01-05T10:00:00.000Z')
+    claude.setUsage({
+      startedAt: 1000,
+      cost: { usd: 1.25 },
+      context: {
+        breakdown: {
+          categories: [
+            { id: 'system_prompt', tokens: 6_000, kind: 'used' },
+            { id: 'system_tools', tokens: 10_000, kind: 'used' },
+            { id: 'memory_files', tokens: 4_000, kind: 'used' },
+            { id: 'messages', tokens: 30_000, kind: 'used' },
+          ],
+        },
+      },
+      rateLimits: [
+        { kind: 'five_hour', percentUsed: 40, resetsAt: '2026-12-31T10:00:00.000Z' },
+        { kind: 'seven_day', percentUsed: 15, resetsAt: '2027-01-05T10:00:00.000Z' },
+      ],
+    })
+    expect(await views.usage(SESSION)).toEqual({
+      parts: [
+        { kind: 'messages', tokens: 30_000 },
+        { kind: 'tools', tokens: 10_000 },
+        { kind: 'system', tokens: 6_000 },
+        { kind: 'memory', tokens: 4_000 },
+      ],
+      limits: [
+        { minutes: 300, percent: 40, resets: resetsFive },
+        { minutes: 10_080, percent: 15, resets: resetsSeven },
+      ],
+      cost: 1.25,
+    })
   })
 })

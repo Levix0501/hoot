@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react'
-import type { InfoBarReport } from '../../shared/info-bar'
 import type { ToolId } from '../../shared/tools'
-import type { SystemMemory } from '../../shared/usage'
-import { api } from '../lib/api'
 import {
   CONTEXT_LEVELS,
   formatTokens,
@@ -15,77 +11,11 @@ import {
 } from '../lib/info-bar'
 import { useMessages } from '../lib/messages'
 import { formatGigabytes, formatPercent } from '../lib/usage'
+import { cn } from '../lib/utils'
 import { hasChat, showChat, showsChat, useChatViews } from '../store/chat-view-store'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-
-/** How often the bar reads its session's report again. */
-const REPORT_INTERVAL_MS = 500
-/** How often the bar looks at the computer's memory again. */
-const MEMORY_INTERVAL_MS = 2_000
-
-/**
- * Gives `got` what `read` gives, again and again while the window shows: at
- * once, as it shows again, and `interval` milliseconds after each read.
- * Returns what stops it.
- */
-function poll<T>(read: () => Promise<T>, interval: number, got: (value: T) => void): () => void {
-  let stopped = false
-  let busy = false
-  let timer: number | undefined
-  const look = async () => {
-    window.clearTimeout(timer)
-    if (stopped || busy || document.visibilityState === 'hidden') return
-    busy = true
-    try {
-      const value = await read()
-      if (!stopped) got(value)
-    } catch {
-      // The next look tries again.
-    } finally {
-      busy = false
-    }
-    if (!stopped) timer = window.setTimeout(() => void look(), interval)
-  }
-  const shown = () => {
-    if (document.visibilityState === 'visible') void look()
-  }
-  void look()
-  document.addEventListener('visibilitychange', shown)
-  return () => {
-    stopped = true
-    window.clearTimeout(timer)
-    document.removeEventListener('visibilitychange', shown)
-  }
-}
-
-/**
- * What the plugin of a session last reported; `null` before it reported
- * anything. A read that finds none once one was found, as of the file while
- * the plugin writes it, keeps the report found last.
- */
-function useInfoBarReport(sessionId: string): InfoBarReport | null {
-  const [report, setReport] = useState<InfoBarReport | null>(null)
-  useEffect(
-    () =>
-      poll(
-        () => api.getInfoBarReport(sessionId),
-        REPORT_INTERVAL_MS,
-        (found) => {
-          if (found !== null) setReport(found)
-        },
-      ),
-    [sessionId],
-  )
-  return report
-}
-
-/** The computer's memory; `null` before Hoot looked. */
-function useSystemMemory(): SystemMemory | null {
-  const [memory, setMemory] = useState<SystemMemory | null>(null)
-  useEffect(() => poll(() => api.getSystemMemory(), MEMORY_INTERVAL_MS, setMemory), [])
-  return memory
-}
+import { useInfoBarReport, useSystemMemory } from './use-usage'
 
 /** The color of a ring's arc at each level. */
 const ARC_COLORS: Record<MeterLevel, string> = {
@@ -223,19 +153,35 @@ function ViewSwitch({ sessionId }: { sessionId: string }) {
   )
 }
 
+/** How high the bar is. */
+const BAR_HEIGHT = 'h-11.5 shrink-0'
+
 /**
- * The bar under a session's terminal, or its chat: for Claude Code the model
- * the session runs and its effort level, how full its context window is, and
- * the memory in use (see `Report`), lined up with the terminal's text; at
- * the bar's end what switches between the two (see `ViewSwitch`). It is as
- * high as the sidebar's footer, so that at the window's bottom it lines up
- * with Settings. Shown for one session only: a bar for another session is
- * another bar, keyed by it.
+ * The bar under a session's terminal: for Claude Code the model the session
+ * runs and its effort level, how full its context window is, and the memory in
+ * use (see `Report`), lined up with the terminal's text; at the bar's end what
+ * shows the session as a chat (see `ViewSwitch`). It is as high as the
+ * sidebar's footer, so that at the window's bottom it lines up with Settings.
+ * Shown for one session only: a bar for another session is another bar, keyed
+ * by it. While a chat has `covered` it, only its room is there, so that the
+ * terminal keeps its size.
  */
-export function InfoBar({ sessionId, toolId }: { sessionId: string; toolId: ToolId }) {
+export function InfoBar({
+  sessionId,
+  toolId,
+  covered,
+}: {
+  sessionId: string
+  toolId: ToolId
+  covered: boolean
+}) {
+  if (covered) return <div className={BAR_HEIGHT} />
   return (
     <div
-      className="flex h-11.5 shrink-0 items-center gap-4 bg-background pr-2 pl-3.5 text-[0.8125rem] text-muted-foreground"
+      className={cn(
+        BAR_HEIGHT,
+        'flex items-center gap-4 bg-background pr-2 pl-3.5 text-[0.8125rem] text-muted-foreground',
+      )}
       data-testid="info-bar"
     >
       {/* One line high: what has no room on it goes to the next, out of sight, so none is cut. */}

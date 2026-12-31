@@ -322,12 +322,29 @@ export function claudeCodeSettings(
           },
         ]
   return {
-    hooks: Object.fromEntries(
-      [...HOOK_EVENTS, MODEL_SWITCH_EVENT].map((event) => [
-        event,
-        [{ hooks: event === 'PermissionRequest' ? [hook, ...asks] : [hook] }],
-      ]),
-    ),
+    hooks: {
+      ...Object.fromEntries(
+        [...HOOK_EVENTS, MODEL_SWITCH_EVENT].map((event) => [
+          event,
+          [{ hooks: event === 'PermissionRequest' ? [hook, ...asks] : [hook] }],
+        ]),
+      ),
+      ...(chat === null
+        ? {}
+        : {
+            PreModelSwitch: [
+              {
+                hooks: [
+                  {
+                    type: 'command',
+                    command: quote([hoot, 'hook', '--allow', 'PreModelSwitch']),
+                    timeout: 30,
+                  },
+                ],
+              },
+            ],
+          }),
+    },
     ...(chat?.thoughts === true && { showThinkingSummaries: true }),
     ...(env === null
       ? {}

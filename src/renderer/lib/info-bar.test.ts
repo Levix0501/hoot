@@ -48,12 +48,11 @@ describe('infoBarContents', () => {
     expect(infoBarContents(report({ effort: 'high' }), memory)).toEqual({
       model: 'Opus 5.5',
       effort: 'high',
-      context: { percent: 0, tokens: 0 },
+      context: { percent: 0, tokens: 0, window: null },
       memory: { percent: 75, used: 18 * GB },
     })
-    expect(
-      infoBarContents(report({ context: { percent: 16, tokens: 156_000 } }), memory)?.context,
-    ).toEqual({ percent: 16, tokens: 156_000 })
+    const context = { percent: 16, tokens: 156_000, window: 1_000_000 }
+    expect(infoBarContents(report({ context }), memory)?.context).toEqual(context)
   })
 
   it('shows nothing while any of it is unknown', () => {

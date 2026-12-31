@@ -12,6 +12,7 @@
  */
 
 import { lt, valid } from 'semver'
+import type { ContextFill } from './info-bar'
 import type { CodingToolId } from './tools'
 
 /** The tools whose sessions can have a chat view. */
@@ -154,6 +155,61 @@ export function isPlanMode(name: unknown): name is PlanMode {
   return PLAN_MODES.some((mode) => mode === name)
 }
 
+/**
+ * What a session's agent goes on with, by the names its tool has for that, as
+ * far as the tool tells.
+ */
+export interface ChatViewSettings {
+  /** The model, with the provider it runs at where the tool knows several; `null` before it says. */
+  model: { provider: string | null; id: string } | null
+  /** How hard it thinks; `null` for a model's own way, and where the tool does not say. */
+  effort: string | null
+  /**
+   * What it may do without asking, by Claude Code's names for that, with
+   * `plan` for an agent that only plans, or, in OpenCode, the agent it is;
+   * `null` where the tool has nothing of that kind, or something else.
+   */
+  mode: string | null
+  /** Those there are to pick from, in the order its terminal goes through them; empty where none can be picked. */
+  modes: string[]
+}
+
+/**
+ * What a session's agent is to go on with from now on, one of those: a model
+ * by Hoot's names, of the provider of that id, `null` for the one that has by
+ * default.
+ */
+export type ChatViewChange =
+  | { model: string | null; providerId: string }
+  | { effort: string }
+  | { mode: string }
+
+/** A part of what fills a context window. */
+export interface ChatViewUsagePart {
+  kind: 'messages' | 'system' | 'tools' | 'memory' | 'skills'
+  tokens: number
+}
+
+/** A limit of what the account of a session's agent may use. */
+export interface ChatViewLimit {
+  /** How long it counts for, in minutes; `null` for one of what is spent. */
+  minutes: number | null
+  /** How much of it is used, in percent. */
+  percent: number
+  /** When it starts anew, in milliseconds since the Unix epoch; `null` where that is not told. */
+  resets: number | null
+}
+
+/** What a session's agent used, as far as its tool tells. */
+export interface ChatViewUsage {
+  parts: ChatViewUsagePart[]
+  limits: ChatViewLimit[]
+  /** What the conversation cost, in US dollars; `null` where that is not told. */
+  cost: number | null
+}
+
+export const NO_USAGE: ChatViewUsage = { parts: [], limits: [], cost: null }
+
 /** What the user answers. */
 export type ChatViewAnswer =
   | { allow: false }
@@ -222,8 +278,11 @@ export type ChatViewEvent =
    * unless it is among the rows.
    */
   | { type: 'calls'; uses: ChatViewToolUse[] }
-  /** The messages sent during the turn that the agent has not read yet. */
-  | { type: 'queued'; texts: string[] }
+  /**
+   * The messages sent during the turn that the agent has not read yet, and
+   * how many of them, the last ones, can still be taken back from it.
+   */
+  | { type: 'queued'; texts: string[]; retractable?: number }
   /** What the agent asks now, the first first. */
   | { type: 'asks'; asks: ChatViewAsk[] }
   /**
@@ -237,6 +296,18 @@ export type ChatViewEvent =
   | { type: 'written'; tokens: number }
   /** The modes its terminal offers now to go by its plan in (see `ChatViewContent.offered`). */
   | { type: 'offered'; modes: PlanMode[] }
+  /** What the agent goes on with; never told by a tool that takes no change of that. */
+  | { type: 'settings'; settings: ChatViewSettings }
+  /** How full its context window is; `null` before the conversation's first answer. */
+  | { type: 'context'; context: ContextFill | null }
+
+/** What came of taking back a message that the agent had yet to read. */
+export interface ChatViewRetraction {
+  /** Whether it was taken back; not one the agent has read by then. */
+  isBack: boolean
+  /** Those that waited with it and could not be given to the agent again, as one text; empty for none. */
+  rest: string
+}
 
 /** What came of a message sent from the chat view. */
 export type ChatViewSendResult =
@@ -282,6 +353,8 @@ export interface ChatViewContent {
   answer: { id: number; text: string } | null
   calls: readonly ChatViewToolUse[]
   queued: readonly string[]
+  /** How many of those, the last ones, can still be taken back from it. */
+  retractable: number
   status: ChatViewStatus
   /** Since when, in milliseconds since the Unix epoch; `null` where that is not known. */
   since: number | null
@@ -312,6 +385,10 @@ export interface ChatViewContent {
   written: number
   /** How many of them came before its last thought in the turn, with the id of that; `null` before the first. Several in a row in one step count as one. */
   beforeThought: { id: string; written: number } | null
+  /** What the agent goes on with; `null` where the user can change none of that from here. */
+  settings: ChatViewSettings | null
+  /** How full its context window is; `null` where its tool does not tell that here. */
+  context: ContextFill | null
 }
 
 /** What a chat view knows beside the rows it is told, before it is told more. */
@@ -320,6 +397,7 @@ export const ROWS_ALONE = {
   answer: null,
   calls: [],
   queued: [],
+  retractable: 0,
 } satisfies Partial<ChatViewContent>
 
 export const EMPTY_CHAT_VIEW: ChatViewContent = {
@@ -339,6 +417,8 @@ export const EMPTY_CHAT_VIEW: ChatViewContent = {
   now: [],
   written: 0,
   beforeThought: null,
+  settings: null,
+  context: null,
 }
 
 /** How long an agent has worked once it does `next` (see `ChatViewContent.worked`). */
@@ -398,7 +478,7 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
     case 'calls':
       return { ...content, calls: event.uses }
     case 'queued':
-      return { ...content, queued: event.texts }
+      return { ...content, queued: event.texts, retractable: event.retractable ?? 0 }
     case 'asks':
       return { ...content, asks: event.asks }
     case 'notices':
@@ -409,6 +489,10 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return { ...content, rows: [...(content.rows ?? []), event.row] }
     case 'written':
       return { ...content, written: event.tokens }
+    case 'settings':
+      return { ...content, settings: event.settings }
+    case 'context':
+      return { ...content, context: event.context }
   }
 }
 

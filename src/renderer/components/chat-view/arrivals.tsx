@@ -12,9 +12,23 @@ import {
 import { reducedMotion } from '../tasks/fly'
 import { goOnIn, unroll, unrollIn } from './unroll'
 
-/** How whatever comes into a chat moves to its place. */
-const MOVE = { opacity: [0, 1], transform: ['translateY(4px)', 'none'] }
-const TIMING = { duration: 200, easing: 'cubic-bezier(0, 0, 0.2, 1)' }
+/** How something moves to its place. */
+interface Move {
+  frames: PropertyIndexedKeyframes
+  timing: KeyframeAnimationOptions
+}
+
+/** How whatever comes into a chat does. */
+const COMES: Move = {
+  frames: { opacity: [0, 1], transform: ['translateY(4px)', 'none'] },
+  timing: { duration: 200, easing: 'cubic-bezier(0, 0, 0.2, 1)' },
+}
+
+/** How what stands behind something comes up from there. */
+export const COMES_UP: Move = {
+  frames: { transform: ['translateY(100%)', 'none'] },
+  timing: { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+}
 
 /** Whether what is around something was drawn before that came. */
 const Around = createContext({ wasThere: false })
@@ -54,12 +68,13 @@ const moves = new WeakMap<Element, Animation>()
 
 /**
  * The ref of something that comes into a chat by itself, all of which moves to
- * its place in the same way. Where something leaves by the same `name` at the
- * same time, it is that one in another place, where it goes on as it was, as a
- * message does that was on its way into the conversation. What goes by another
- * name from then on, as it says something else, comes anew.
+ * its place in the same way, unless it is given another. Where something
+ * leaves by the same `name` at the same time, it is that one in another place,
+ * where it goes on as it was, as a message does that was on its way into the
+ * conversation. What goes by another name from then on, as it says something
+ * else, comes anew.
  */
-export function useArrival(name: string): RefCallback<HTMLElement> {
+export function useArrival(name: string, comes: Move = COMES): RefCallback<HTMLElement> {
   const around = use(Around)
   return useCallback(
     (element) => {
@@ -67,7 +82,7 @@ export function useArrival(name: string): RefCallback<HTMLElement> {
       const before = left.get(name)?.shift()
       if (before === undefined) {
         const isNew = around.wasThere && !reducedMotion()
-        if (isNew) moves.set(element, element.animate(MOVE, TIMING))
+        if (isNew) moves.set(element, element.animate(comes.frames, comes.timing))
       } else {
         const move = moves.get(before)
         if (move !== undefined) moves.set(element, move)
@@ -76,7 +91,7 @@ export function useArrival(name: string): RefCallback<HTMLElement> {
       }
       return () => leave(name, element)
     },
-    [around, name],
+    [around, name, comes],
   )
 }
 

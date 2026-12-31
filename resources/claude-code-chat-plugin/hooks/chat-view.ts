@@ -30,6 +30,10 @@ export type ViewCommand = { id: number } & (
   | { do: 'commands' }
   | { do: 'picture'; call: string; index: number }
   | { do: 'rewind'; before: string }
+  /** Runs /model or /effort, which wait for the end of a turn: Hoot asks for it between turns alone. */
+  | { do: 'pick'; what: 'model' | 'effort'; value: string }
+  | { do: 'compact' }
+  | { do: 'usage' }
 )
 
 /** What Hoot answers. */
@@ -126,6 +130,18 @@ export type ViewEvent =
   | { type: 'calls'; uses: ToolUse[] }
   /** The messages sent during the turn that it has not read yet. */
   | { type: 'queued'; texts: string[] }
+  /** What it goes on with (see `ChatViewSettings` in Hoot). */
+  | {
+      type: 'settings'
+      settings: {
+        model: { provider: null; id: string } | null
+        effort: string | null
+        mode: string | null
+        modes: string[]
+      }
+    }
+  /** What Hoot has it do asks, in its terminal, whether to go on, which Enter says. */
+  | { type: 'confirm' }
 
 /** The longest message told, in UTF-16 code units; a longer one is cut. */
 const MAX_MESSAGE = 200_000
@@ -151,6 +167,11 @@ const NOTE_MS = 250
 const ROW_PAUSE_MS = 10
 /** How many times to look for one, which may be listed nowhere. */
 const ROW_LOOKS = 20
+/** How often to look whether a command of Hoot's asks something, and how long to give that to close once it was confirmed. */
+const ASKS_PAUSE_MS = 80
+const CONFIRMED_MS = 600
+/** The permission modes of a session, in the order Shift+Tab goes through them; not every account has the last. */
+const MODES = ['default', 'acceptEdits', 'plan', 'auto']
 
 /** What Claude Code lists of a row of the conversation. */
 interface SessionMessage {
@@ -205,14 +226,25 @@ interface Api {
     ): Promise<readonly SessionMessage[] | { deny: string }>
     /** Has the session go on with these rows of it alone, or, without its id, with a new conversation. */
     load(args: { id?: string; messages: readonly SessionMessage[] }): Promise<{ id?: string }>
+    /** The model it runs, by its id. */
+    model(): Promise<string>
+    usage(args: { breakdown: 'summary' }): Promise<unknown>
+    compact(): Promise<unknown>
   }
   state: { get(value: { plugin: 'engine'; key: 'mode' }): Promise<{ value?: unknown } | undefined> }
   prompt: {
     read(): Promise<object>
-    fill(args: { text: string; mode: 'replace'; cursor?: number }): Promise<object>
+    fill(args: {
+      text: string
+      mode: 'replace' | 'append'
+      cursor?: number
+    }): Promise<{ isFilled?: boolean }>
   }
   turn: { abort(args: { turnId: string }): Promise<unknown> }
-  command: { list(): Promise<unknown> }
+  command: {
+    list(): Promise<unknown>
+    run(args: { command: string; args: string }): Promise<unknown>
+  }
 }
 
 type Next<E, R> = (event: E) => R
@@ -259,6 +291,12 @@ interface TurnEvent {
   agentId?: string
 }
 
+interface StepEvent extends TurnEvent {
+  model: string
+  /** Left out for a model that takes none. */
+  effort?: string | number
+}
+
 interface CompactEvent {
   /** Set for the conversation of a subagent. */
   agentId?: string
@@ -302,11 +340,18 @@ interface Written {
   calls: Array<{ id: string; name: string; json: string }>
 }
 
+interface CommandRunEvent {
+  command: string
+  args: string
+  origin?: { kind?: string }
+}
+
 interface On {
   (event: 'session.start', hook: Hook<unknown>): void
   (event: 'session.state', hook: Hook<StateEvent>): void
   (event: 'session.append', hook: Hook<AppendEvent>): void
   (event: 'prompt.submit', hook: Hook<SubmitEvent>): void
+  (event: 'command.run', hook: Hook<CommandRunEvent>): void
   (event: 'turn.start', hook: Hook<TurnEvent>): void
   (event: 'turn.complete', hook: Hook<TurnEvent>): void
   (event: 'session.compact', hook: Hook<CompactEvent>): void
@@ -315,8 +360,8 @@ interface On {
     event: 'turn.step',
     hook: (
       $: Api,
-      event: TurnEvent,
-      next: Next<TurnEvent, AsyncIterable<unknown>>,
+      event: StepEvent,
+      next: Next<StepEvent, AsyncIterable<unknown>>,
     ) => AsyncGenerator<unknown, unknown, unknown>,
   ): void
 }
@@ -348,6 +393,7 @@ const ROWS_ALONE = { thought: null, answer: null, calls: '[]', queued: '[]' } as
 interface Connection {
   id: number
   state: string
+  settings: string
 }
 
 // What the plugin knows of the session it runs in. Claude Code takes `$` only
@@ -375,8 +421,16 @@ let turn: string | null = null
 let spent = 0
 /** Whether the conversation is being written down in short, which the agent waits for. */
 let compacting = false
-/** The permission mode it is in, once that is known. */
+/** The permission mode it is in, once that is known, and whether it was in the one that skips permissions, which only a session begun so has. */
 let mode: string | undefined
+let skips = false
+/** The model it runs, and how hard that thinks; `null` before that is known, and for one that does not say. */
+let model: string | null = null
+let effort: string | null = null
+/** Set while a command of Hoot's own runs, with the rows that left: the user did not write them. */
+let picking: { rows: string[] } | null = null
+/** The rows of the conversation that are told to nobody. */
+const hidden = new Set<string>()
 /** The last row of the conversation Claude Code lists. */
 let lastListed: string | null = null
 /** What the model writes now. */
@@ -542,7 +596,23 @@ function timeCalls(content: readonly Block[]): void {
 
 /** Takes in the permission mode the session is in from now on. */
 function enter(name: unknown): void {
-  if (typeof name === 'string') mode = name
+  if (typeof name !== 'string') return
+  mode = name
+  if (mode === 'bypassPermissions') skips = true
+  look()
+}
+
+/** What the session goes on with, as it is told. */
+function settingsNow(): ViewEvent {
+  return {
+    type: 'settings',
+    settings: {
+      model: model === null ? null : { provider: null, id: model },
+      effort,
+      mode: mode ?? null,
+      modes: skips ? [...MODES, 'bypassPermissions'] : MODES,
+    },
+  }
 }
 
 /** The parts of a row being appended. */
@@ -699,7 +769,8 @@ async function newRows(
   if (!reset) add(to.last)
   else if (!earlier) add(null)
   for (const message of earlier ? found.slice(1) : found) {
-    rows.push(thoughts.get(message.uuid ?? '') ?? rowOf(message))
+    const { uuid = '' } = message
+    if (!hidden.has(uuid)) rows.push(thoughts.get(uuid) ?? rowOf(message))
     add(message.uuid ?? null)
   }
   to.last = found.at(-1)?.uuid ?? (reset ? null : to.last)
@@ -769,6 +840,9 @@ async function news($: Api, to: Connection, view: Feed | null): Promise<ViewEven
   }
   if (to.state !== JSON.stringify(now)) events.push(now)
   to.state = JSON.stringify(now)
+  const settings = settingsNow()
+  if (to.settings !== JSON.stringify(settings)) events.push(settings)
+  to.settings = JSON.stringify(settings)
   // What is not a long run of rows goes with the last of them.
   if (events.length > 0) {
     const last = requests.at(-1)
@@ -818,7 +892,7 @@ async function tell($: Api): Promise<void> {
       failures = 0
     } catch {
       // All of it anew, unless Hoot has quit (see `run`).
-      to.state = ''
+      Object.assign(to, { state: '', settings: '' })
       if (view !== null) Object.assign(view, { last: null, behind: true })
       untold = true
       failures += 1
@@ -866,6 +940,60 @@ async function rewind($: Api, before: string): Promise<boolean> {
   return true
 }
 
+/** Takes in the model the session runs now. */
+async function readModel($: Api): Promise<void> {
+  if (typeof $.session.model !== 'function') return
+  model = await $.session.model().catch(() => model)
+  look()
+}
+
+/** Whether something in the terminal holds its keys, so that the input box takes none. */
+async function isAsking($: Api): Promise<boolean> {
+  // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
+  return (await $.prompt.fill({ text: '', mode: 'append' })).isFilled === false
+}
+
+/** Has Hoot confirm what a command of its own asks before it goes on, for as long as it does. */
+async function confirm($: Api): Promise<void> {
+  for (;;) {
+    if (picking === null) return
+    await $.clock.sleep(ASKS_PAUSE_MS)
+    const to = connection
+    if (picking === null) return
+    if (to === null || !(await isAsking($)) || picking === null) continue
+    const events: ViewEvent[] = [{ type: 'confirm' }]
+    await ask($, 'events', { connection: to.id, view: null, events }, 5_000)
+    await $.clock.sleep(CONFIRMED_MS)
+  }
+}
+
+/**
+ * Has the session go on with another model, or effort level, as /model and
+ * /effort do, and tells whether it does. What these say of it is left out of
+ * the conversation, unless that is why it does not.
+ */
+async function pick($: Api, what: 'model' | 'effort', value: string): Promise<boolean> {
+  const before = model
+  const own = { rows: [] as string[] }
+  picking = own
+  void confirm($).catch(() => {})
+  try {
+    await $.command.run({ command: what, args: value })
+  } finally {
+    picking = null
+  }
+  await readModel($)
+  const alias = value.replace(/\[[^\]]*\]$/, '').toLowerCase()
+  const isPicked =
+    what === 'effort' ||
+    model !== before ||
+    (model !== null && (model.startsWith(value) || model.toLowerCase().includes(alias)))
+  if (isPicked) for (const row of own.rows) hidden.add(row)
+  if (isPicked && what === 'effort') effort = value
+  changed()
+  return isPicked
+}
+
 /** Does what Hoot asked for, and gives what came of it; `null` where it could not be done. */
 async function act($: Api, command: ViewCommand): Promise<unknown> {
   try {
@@ -890,6 +1018,14 @@ async function act($: Api, command: ViewCommand): Promise<unknown> {
         return await pictureOf($, command.call, command.index)
       case 'rewind':
         return await rewind($, command.before)
+      case 'pick':
+        return await pick($, command.what, command.value)
+      case 'compact':
+        // It takes as long as an answer.
+        void $.session.compact().catch(() => {})
+        return true
+      case 'usage':
+        return await $.session.usage({ breakdown: 'summary' })
     }
   } catch {
     return null
@@ -928,7 +1064,9 @@ async function run($: Api): Promise<void> {
       connection = null
       return
     }
-    if (connection?.id !== next.connection) connection = { id: next.connection, state: '' }
+    if (connection?.id !== next.connection) {
+      connection = { id: next.connection, state: '', settings: '' }
+    }
     if ((next.view?.id ?? null) !== (feed?.view ?? null)) {
       feed =
         next.view === null
@@ -991,9 +1129,10 @@ function appending(event: AppendEvent): void {
   const text = content.map((block) => (block.type === 'text' ? block.text : '')).join('')
   if (door === 'queue') {
     // The queue says the text of a message as it takes it, and again as it lets go of it.
-    const sent = queued.find((entry) => entry.text === text)
-    if (sent?.kept === true) queued = queued.filter((entry) => entry !== sent)
-    else if (sent !== undefined) sent.kept = true
+    const same = queued.filter((entry) => entry.text === text)
+    const taken = same.find(({ kept }) => !kept)
+    if (taken !== undefined) taken.kept = true
+    else queued = queued.filter((entry) => entry !== same[0])
     return
   }
   if (door === 'response') {
@@ -1006,6 +1145,7 @@ function appending(event: AppendEvent): void {
     lastListed = uuid
     if (message.type === 'user' && text !== '') sentAt.set(uuid, Date.now())
     if (text.startsWith('<command-name>/clear<')) startOver()
+    if (door === 'command') picking?.rows.push(uuid)
     return
   }
   const row = unlistedRow(event, text)
@@ -1024,8 +1164,30 @@ export function register(on: On): void {
     if (!running && (await startedByHoot($))) {
       running = true
       enter((await $.state.get({ plugin: 'engine', key: 'mode' }))?.value)
+      const initialEffort =
+        (await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')) || (await $.env.get('HOOT_INFO_BAR_EFFORT'))
+      if (initialEffort !== undefined && initialEffort.trim() !== '') {
+        effort = initialEffort.trim().toLowerCase()
+      }
+      await readModel($)
       void run($)
       void tell($)
+    }
+    return done
+  })
+
+  on('command.run', async ($, event, next) => {
+    const done = await next(event)
+    if (event.origin?.kind === 'composer') {
+      if (event.command === 'effort') {
+        const picked = event.args.trim().toLowerCase()
+        if (picked !== '') {
+          effort = picked
+          look()
+        }
+      } else if (event.command === 'model') {
+        void readModel($)
+      }
     }
     return done
   })
@@ -1103,6 +1265,8 @@ export function register(on: On): void {
   on('turn.step', async function* (_$, event, next) {
     const step = next(event) as AsyncGenerator<unknown, unknown>
     if (event.agentId !== undefined) return yield* step
+    if (typeof event.model === 'string' && event.model !== '') model = event.model
+    if (event.effort !== undefined) effort = String(event.effort)
     // The agent goes on meanwhile, where that is done ahead.
     compacting = false
     let result: unknown

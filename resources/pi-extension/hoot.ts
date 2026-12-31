@@ -129,7 +129,7 @@ export interface SessionProvider {
 export function modelReport(
   event: PiModelEvent,
   context: PiContext,
-  session: SessionProvider | null = null,
+  session: SessionProvider | ReadonlyMap<string, string> | null = null,
 ): ModelReport | null {
   const id = context.sessionManager.getSessionId()
   const provider = event.model?.provider
@@ -137,10 +137,18 @@ export function modelReport(
   if (typeof id !== 'string' || id === '') return null
   if (typeof provider !== 'string' || provider === '') return null
   if (typeof model !== 'string' || model === '') return null
+  const mapped =
+    session === null
+      ? undefined
+      : 'get' in session
+        ? session.get(provider)
+        : provider === session.name
+          ? session.reportedAs
+          : undefined
   return {
     hook_event_name: 'ModelSelected',
     session_id: id,
-    provider_id: session !== null && provider === session.name ? session.reportedAs : provider,
+    provider_id: mapped ?? provider,
     model_id: model,
   }
 }
@@ -303,6 +311,8 @@ export function toolBlock(
 export default function hoot(pi: PiApi & PiChatApi): void {
   const env = process.env
   const session = registerSessionProvider(pi, env[HOOT_PI_PROVIDER])
+  const providers = new Map<string, string>()
+  if (session !== null) providers.set(session.name, session.reportedAs)
   // A run that writes an issue, which is no session to report.
   const readable = env[HOOT_PI_READABLE]
   if (readable !== undefined) {
@@ -318,7 +328,7 @@ export default function hoot(pi: PiApi & PiChatApi): void {
   }
   const { HOOT_NODE: node, HOOT_CLI: cli, HOOT_SOCKET: socket, HOOT_SESSION_ID: id } = env
   if (!node || !cli || !socket || !id) return
-  followChat(pi, socket, id)
+  followChat(pi, socket, id, providers)
   pi.on('agent_start', (_event, context) => {
     try {
       const report = messageReport(context)
@@ -329,7 +339,7 @@ export default function hoot(pi: PiApi & PiChatApi): void {
   })
   pi.on('model_select', (event, context) => {
     try {
-      const report = modelReport(event, context, session)
+      const report = modelReport(event, context, providers)
       if (report !== null) send(node, cli, report)
     } catch {
       // The chat goes on with the model it had.

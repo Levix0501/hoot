@@ -18,9 +18,9 @@ import {
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { lowestEffortOf } from '../shared/agent-models'
+import { hootModelOf, lowestEffortOf } from '../shared/agent-models'
 import { agentsMayBrowse } from '../shared/browser'
-import type { ChatViewEvent } from '../shared/chat-view'
+import type { ChatViewChange, ChatViewEvent } from '../shared/chat-view'
 import { toolPictureOf } from '../shared/chat-view-pictures'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ShownPanels, type ToolsState } from '../shared/ipc'
@@ -34,14 +34,16 @@ import { ProgramStatusRecords } from '../shared/program-status'
 import {
   agentName,
   bareModel,
+  canRun,
   catalogModelOf,
-  deepSeekOwnModel,
+  DEEPSEEK_DEFAULT_MODEL,
+  deepSeekModelOf,
+  deepSeekRoute,
   issueAgent,
   openCodeSessionEffort,
   OWN_PROVIDER_IDS,
+  providerFirstModel,
   providerFormat,
-  providerOfOpenCodeId,
-  providerOfReport,
 } from '../shared/providers'
 import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
@@ -105,6 +107,9 @@ import { ProjectStore } from './projects/project-store'
 import { RemoteService } from './remote/remote-service'
 import {
   claudeConfigDirectory,
+  claudeModel,
+  claudeSessionModel,
+  claudeSettingsFile,
   claudeUserPicksThoughts,
   claudeUserVariables,
 } from './providers/claude-config'
@@ -158,7 +163,7 @@ import {
   type ChatLaunch,
 } from './session/launch'
 import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
-import { ChatViews } from './session/chat-views'
+import { ChatViews, type ResolvedPluginModel } from './session/chat-views'
 import { CodexChats } from './session/codex-chats'
 import { connectToCodex } from './session/codex-client'
 import {
@@ -178,7 +183,7 @@ import {
   readOpenCodeShown,
 } from './session/opencode-plugin'
 import { deepSeekModelsPatch, deepSeekPluginFolder } from './session/deepseek-session'
-import { piExtensionFile } from './session/pi-extension'
+import { piExtensionFile, piSessionProvider } from './session/pi-extension'
 import { allChats, pictureResponse } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
 import { builtInSkills, SessionSkills } from './session/session-skills'
@@ -1391,6 +1396,49 @@ if (!app.requestSingleInstanceLock()) {
   else startWithoutDatabase(databasePath, opened.message)
 }
 
+/** Restores Claude Code's settings file `model` and `modelSettings` keys written by `/model` or `/effort`. */
+async function preserveClaudeSettings<T>(_id: string, run: () => Promise<T>): Promise<T> {
+  const file = claudeSettingsFile(os.homedir(), baseEnv)
+  let existed = false
+  let before: Record<string, unknown> | null = null
+  try {
+    const parsed: unknown = JSON.parse(await fs.promises.readFile(file, 'utf8'))
+    existed = true
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      before = parsed as Record<string, unknown>
+    }
+  } catch {
+    // File missing or unreadable.
+  }
+  try {
+    return await run()
+  } finally {
+    try {
+      const parsed: unknown = JSON.parse(await fs.promises.readFile(file, 'utf8'))
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        const next = { ...(parsed as Record<string, unknown>) }
+        if (!existed) {
+          delete next.model
+          delete next.modelSettings
+          if (Object.keys(next).length === 0) {
+            await fs.promises.rm(file, { force: true })
+          } else {
+            await fs.promises.writeFile(file, `${JSON.stringify(next, null, 2)}\n`)
+          }
+        } else if (before !== null) {
+          if ('model' in before) next.model = before.model
+          else delete next.model
+          if ('modelSettings' in before) next.modelSettings = before.modelSettings
+          else delete next.modelSettings
+          await fs.promises.writeFile(file, `${JSON.stringify(next, null, 2)}\n`)
+        }
+      }
+    } catch {
+      // Leave settings alone if removed or unreadable.
+    }
+  }
+}
+
 /** Starts Hoot with its projects, sessions and issues. */
 function startWithDatabase(database: DatabaseSync): void {
   const projects = new ProjectStore(database)
@@ -1603,24 +1651,18 @@ function startWithDatabase(database: DatabaseSync): void {
     }
     // A model picked in an OpenCode, Pi or DeepSeek Harness session, as with
     // `/models` or `/model`: the session and its chat go on with its
-    // provider, when it is one of Hoot's. Pi names a model of its own
-    // providers with its provider, as its `--model` takes it, and so does
-    // Hoot one of DeepSeek Harness's own (see `deepSeekOwnModel`).
+    // provider, when it is one of Hoot's.
     if (report.event === MODEL_EVENT && typeof report.provider === 'string') {
       const toolId = sessions.toolIdOf(id)
-      const providerId =
-        toolId === 'pi' || toolId === 'deepseek'
-          ? providerOfReport(report.provider, toolId)
-          : providerOfOpenCodeId(report.provider)
+      if (toolId === null || toolId === 'shell') return
+      const { providerId, model } = hootModelOf(
+        toolId,
+        { provider: report.provider, id: report.model ?? '' },
+        sessions.providerIdOf(id),
+      )
       if (providerId === null || providers.provider(providerId) === undefined) return
-      let model = report.model ?? null
-      if (model !== null && providerId === OWN_PROVIDER_IDS.pi) {
-        model = `${report.provider}/${model}`
-      } else if (model !== null && providerId === OWN_PROVIDER_IDS.deepseek) {
-        model = deepSeekOwnModel(report.provider, model)
-      }
       sessions.setProvider(id, providerId)
-      if (chatId !== null) chats.setProvider(chatId, providerId, model)
+      if (chatId !== null) chats.setProvider(chatId, providerId, report.model ? model : null)
     }
   })
   // The commands that leave a conversation for another, such as `/new`, for
@@ -1635,6 +1677,86 @@ function startWithDatabase(database: DatabaseSync): void {
   // each has, and OpenCode's by the server they share.
   const tellChatView = (id: string, events: ChatViewEvent[]) =>
     getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
+  const recordChatChange = (id: string, change: ChatViewChange) => {
+    const chatId = sessions.savedSessionIdOf(id)
+    if ('model' in change) {
+      sessions.setProvider(id, change.providerId)
+      if (chatId !== null) chats.setProvider(chatId, change.providerId, change.model)
+    } else if ('effort' in change && chatId !== null) {
+      chats.setEffort(chatId, change.effort)
+    }
+  }
+  const resolvePluginModel = (
+    id: string,
+    providerId: string,
+    model: string | null,
+  ): ResolvedPluginModel | null => {
+    const tool = sessions.toolIdOf(id)
+    const catalogs = modelsDev.catalogs()
+    const provider = providers.provider(providerId)
+    if (provider === undefined || tool === null || tool === 'shell' || !canRun(provider, tool)) {
+      return null
+    }
+    if (tool === 'claude') {
+      const sessionProvider = sessions.providerIdOf(id) ?? OWN_PROVIDER_IDS.claude
+      if (providerId !== sessionProvider) return null
+      if (provider.own !== null) return { tool: 'claude', model: model ?? 'default' }
+      const picked = claudeSessionModel(provider, model, {}, false) ?? model
+      if (picked === null) return null
+      const listed = catalogModelOf(catalogs, 'claude', provider, picked)
+      return { tool: 'claude', model: claudeModel(picked, listed?.context ?? null) }
+    }
+    if (tool === 'pi') {
+      if (provider.own !== null) {
+        if (model === null) return null
+        const slash = model.indexOf('/')
+        if (slash <= 0) return null
+        return { tool: 'pi', provider: model.slice(0, slash), model: model.slice(slash + 1) }
+      }
+      const picked = bareModel(model ?? providerFirstModel('pi', provider, catalogs) ?? '')
+      if (picked === '') return null
+      const register = piSessionProvider(provider, catalogs, picked)
+      if (register === null) return null
+      return { tool: 'pi', provider: register.name, model: picked, register }
+    }
+    if (tool === 'deepseek') {
+      const sessionProvider = sessions.providerIdOf(id) ?? OWN_PROVIDER_IDS.deepseek
+      if (providerId !== OWN_PROVIDER_IDS.deepseek && providerId !== sessionProvider) return null
+      if (provider.own !== null) {
+        const parsed = deepSeekModelOf(model ?? DEEPSEEK_DEFAULT_MODEL)
+        return { tool: 'deepseek', provider: parsed.route, model: bareModel(parsed.id) }
+      }
+      const picked = bareModel(model ?? providerFirstModel('deepseek', provider, catalogs) ?? '')
+      if (picked === '') return null
+      return { tool: 'deepseek', provider: deepSeekRoute(provider), model: picked }
+    }
+    return null
+  }
+  const resolveCodexModel = (
+    id: string,
+    providerId: string,
+    model: string | null,
+  ): string | null => {
+    const sessionProvider = sessions.providerIdOf(id) ?? OWN_PROVIDER_IDS.codex
+    if (providerId !== sessionProvider) return null
+    const provider = providers.provider(providerId)
+    if (provider === undefined || !canRun(provider, 'codex')) return null
+    const picked =
+      model ??
+      (provider.own === null ? providerFirstModel('codex', provider, modelsDev.catalogs()) : null)
+    return picked === null ? null : bareModel(picked)
+  }
+  const resolveOpenCodeModel = (
+    _id: string,
+    providerId: string,
+    model: string | null,
+  ): { providerID: string; id: string } | null => {
+    const provider = providers.provider(providerId)
+    if (provider === undefined || !canRun(provider, 'opencode')) return null
+    const ref = openCodeModelRef(provider, model, modelsDev.catalogs())
+    const slash = ref.indexOf('/')
+    return slash <= 0 ? null : { providerID: ref.slice(0, slash), id: ref.slice(slash + 1) }
+  }
   const pluginChats = new ChatViews({
     write: (id, data) => sessions.write(id, data, false),
     typed: (id, text) => {
@@ -1649,6 +1771,9 @@ function startWithDatabase(database: DatabaseSync): void {
         ? null
         : claudeTranscriptFile(os.homedir(), folder, conversation)
     },
+    resolveModel: resolvePluginModel,
+    onChanged: recordChatChange,
+    preserveClaudeSettings,
   })
   const terminals = {
     write: (id: string, data: string) => sessions.write(id, data, false),
@@ -1661,12 +1786,16 @@ function startWithDatabase(database: DatabaseSync): void {
     connect: (socket, listener) => connectToCodex(socket, listener, app.getVersion()),
     ...terminals,
     tell: tellChatView,
+    resolveModel: resolveCodexModel,
+    onChanged: recordChatChange,
   })
   const openCodeChats = new OpenCodeChats({
     connect: connectToOpenCode,
     shown: (id) => readOpenCodeShown(openCodeShownFilePath(sessionSettingsFolder, id)),
     ...terminals,
     tell: tellChatView,
+    resolveModel: resolveOpenCodeModel,
+    onChanged: recordChatChange,
   })
   const chatViews = allChats(pluginChats, [codexChats, openCodeChats])
   const followChat = (id: string, found: boolean) => {

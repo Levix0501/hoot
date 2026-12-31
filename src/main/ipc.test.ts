@@ -10,7 +10,7 @@ import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
-import type { ThoughtTranslation } from '../shared/chat-view'
+import type { ChatViewRetraction, ThoughtTranslation } from '../shared/chat-view'
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import { DEFAULT_FONT_SETTINGS, type FontSettings, type FontSettingsChange } from '../shared/fonts'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
@@ -260,6 +260,7 @@ const saved: SavedSessionInfo = {
   lastOpenedAt: 2_000,
   providerId: OWN_PROVIDER_IDS.claude,
   model: null,
+  effort: null,
   agentId: 'claude',
 }
 /** A saved session in the project's own folder. */
@@ -277,6 +278,7 @@ const local: SavedSessionInfo = {
   lastOpenedAt: 3_000,
   providerId: OWN_PROVIDER_IDS.claude,
   model: null,
+  effort: null,
   agentId: 'claude',
 }
 const chats = Object.assign(emitter(), {
@@ -680,7 +682,7 @@ const infoBarReport: InfoBarReport = {
   model: 'claude-opus-5-5',
   modelLabel: 'Opus 5.5',
   effort: 'high',
-  context: { percent: 26, tokens: 104_000 },
+  context: { percent: 26, tokens: 104_000, window: 400_000 },
 }
 const readInfoBar = vi.fn<(sessionId: string) => Promise<InfoBarReport | null>>(
   async () => infoBarReport,
@@ -815,6 +817,10 @@ const chatViews = {
   draft: vi.fn<(id: string) => Promise<string | null>>(async () => 'half'),
   setDraft: vi.fn<(id: string, text: string) => Promise<boolean>>(async () => true),
   send: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
+  retract: vi.fn<(id: string, text: string) => Promise<ChatViewRetraction>>(async () => ({
+    isBack: true,
+    rest: '',
+  })),
   stop: vi.fn<(id: string) => Promise<string>>(async () => 'unread'),
   answer: vi.fn<(id: string, askId: number, answer: unknown) => void>(),
   commands: vi.fn<(id: string) => Promise<unknown[]>>(async () => [{ name: 'compact' }]),
@@ -1500,6 +1506,10 @@ describe('the sessions shown as a chat', () => {
     expect(await invoke(IpcChannel.getChatViewDraft, 's1')).toBe('half')
     expect(await invoke(IpcChannel.setChatViewDraft, 's1', 'more')).toBe(true)
     expect(await invoke(IpcChannel.sendChatViewMessage, 's1', 'Hello')).toBe('sent')
+    expect(await invoke(IpcChannel.retractChatViewMessage, 's1', 'Later')).toEqual({
+      isBack: true,
+      rest: '',
+    })
     expect(await invoke(IpcChannel.stopChatView, 's1')).toBe('unread')
     say(IpcChannel.answerChatView, 's1', 3, { allow: true, answers: { 'Which?': 'This' } })
     expect(await invoke(IpcChannel.listChatViewCommands, 's1')).toEqual([{ name: 'compact' }])
@@ -1507,6 +1517,7 @@ describe('the sessions shown as a chat', () => {
     expect(chatViews.close).toHaveBeenCalledExactlyOnceWith('s1')
     expect(chatViews.setDraft).toHaveBeenCalledExactlyOnceWith('s1', 'more')
     expect(chatViews.send).toHaveBeenCalledExactlyOnceWith('s1', 'Hello')
+    expect(chatViews.retract).toHaveBeenCalledExactlyOnceWith('s1', 'Later')
     expect(chatViews.stop).toHaveBeenCalledExactlyOnceWith('s1')
     expect(chatViews.answer).toHaveBeenCalledExactlyOnceWith('s1', 3, {
       allow: true,

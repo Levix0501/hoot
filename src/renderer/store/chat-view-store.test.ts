@@ -4,6 +4,7 @@ import type {
   ChatViewAnswer,
   ChatViewEvent,
   ChatViewNotice,
+  ChatViewRetraction,
   ChatViewRow,
   ChatViewSendResult,
   ChatViewStatus,
@@ -49,6 +50,9 @@ const api = {
   sendChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewSendResult>>(
     async () => box.sends,
   ),
+  retractChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewRetraction>>(
+    async () => ({ isBack: true, rest: '' }),
+  ),
   stopChatView: vi.fn<(sessionId: string) => Promise<string>>(async () => {
     box.stops()
     return box.unread
@@ -91,6 +95,7 @@ const {
   keptChats,
   planDraft,
   rewindChat,
+  seedStartingChat,
   sendChatMessage,
   setChatDraft,
   showChat,
@@ -99,9 +104,11 @@ const {
   showsChat,
   startChatViews,
   stopChatTurn,
+  takeBackMessage,
   toggleChat,
   undoRewind,
   useChatViews,
+  waitingMessages,
   watchTerminal,
 } = await import('./chat-view-store')
 
@@ -938,6 +945,90 @@ describe('a chat the user takes back', () => {
   })
 })
 
+/** Has these wait for the agent, of which the last `retractable` can be taken back. */
+const waitFor = (items: string[], retractable = items.length) =>
+  tell(ID, [{ type: 'queued', texts: items, retractable }])
+const waitingTexts = () => waitingMessages(view()).map(({ text }) => text)
+const retractReturns = (isBack: boolean, rest = '') =>
+  api.retractChatViewMessage.mockResolvedValueOnce({ isBack, rest })
+
+describe('a message that waits', () => {
+  it('is told with whether it can be taken back, which one on its way cannot', async () => {
+    await shownAsChat()
+    tell(ID, [{ type: 'state', since: null, waitingFor: null, turn: 't1', status: 'busy' }])
+    waitFor(['First', 'Second'], 1)
+    setChatDraft(ID, 'Third')
+    sendChatMessage(ID)
+    expect(waitingMessages(view())).toEqual([
+      { text: 'First', canGo: false },
+      { text: 'Second', canGo: true },
+      { text: 'Third', canGo: false },
+    ])
+    await settled()
+  })
+
+  it('goes at once as the user takes it back, the last of those that say the same', async () => {
+    await shownAsChat()
+    waitFor(['Same', 'Other', 'Same'])
+    setChatDraft(ID, 'Half')
+    takeBackMessage(ID, 'Same')
+    expect([waitingTexts(), draft()]).toEqual([['Same', 'Other'], 'Half'])
+    takeBackMessage(ID, 'Same')
+    expect(waitingTexts()).toEqual(['Other'])
+    // Until the agent has told that they are gone.
+    waitFor(['Same', 'Other'])
+    expect(waitingTexts()).toEqual(['Other'])
+    api.retractChatViewMessage.mockImplementationOnce(async () => {
+      waitFor(['Same', 'Other'])
+      return { isBack: true, rest: '' }
+    })
+    await settled()
+    expect(api.retractChatViewMessage.mock.calls).toEqual([
+      [ID, 'Same'],
+      [ID, 'Same'],
+    ])
+    waitFor(['Other'])
+    expect([waitingTexts(), view().retracted, draft()]).toEqual([['Other'], [], 'Half'])
+  })
+
+  it('goes to the message box where the user edits it, above what is there', async () => {
+    await shownAsChat()
+    waitFor(['First', 'Second'])
+    setChatDraft(ID, 'Half')
+    retractReturns(true)
+    takeBackMessage(ID, 'First', true)
+    expect([waitingTexts(), draft()]).toEqual([['Second'], 'First\n\nHalf'])
+    await settled()
+    expect(draft()).toBe('First\n\nHalf')
+  })
+
+  it('is there again where the agent read it by then, and no longer in the message box', async () => {
+    await shownAsChat()
+    waitFor(['First'])
+    setChatDraft(ID, 'Half')
+    for (const comes of [
+      async () => ({ isBack: false, rest: '' }),
+      () => Promise.reject(Error()),
+    ]) {
+      api.retractChatViewMessage.mockImplementationOnce(comes)
+      takeBackMessage(ID, 'First', true)
+      expect([waitingTexts(), draft()]).toEqual([[], 'First\n\nHalf'])
+      await settled()
+      expect([waitingTexts(), draft()]).toEqual([['First'], 'Half'])
+    }
+  })
+
+  it('has the others the agent did not take again go to the message box', async () => {
+    await shownAsChat()
+    waitFor(['First', 'Second'])
+    setChatDraft(ID, 'Half')
+    retractReturns(true, 'Second')
+    takeBackMessage(ID, 'First')
+    await settled()
+    expect(draft()).toBe('Second\n\nHalf')
+  })
+})
+
 describe('a plan the user is asked about', () => {
   const input = { plan: '# Plan' }
   const ask = { id: 1, tool: 'ExitPlanMode', input, agent: null, suggestions: [] }
@@ -1068,5 +1159,67 @@ describe('stopping', () => {
     box.unread = 'First\n\nSecond @/me/a.png'
     await stopChatTurn(ID)
     expect(draft()).toBe('First\n\nSecond\n\nThird @/me/a.png')
+  })
+})
+
+describe('settings, context and starting from the new-session box', () => {
+  it('restores settings and context from listChatViews and preserves them in shownChat', async () => {
+    const settings = {
+      model: { provider: null, id: 'claude-opus-4-6' },
+      effort: 'high',
+      mode: 'plan',
+      modes: ['default', 'plan', 'auto'],
+    }
+    const context = { percent: 42, tokens: 84_000, window: 200_000 }
+    listed = Promise.resolve({
+      [ID]: {
+        tool: 'claude',
+        status: 'idle',
+        since: null,
+        waitingFor: null,
+        turn: null,
+        asks: [],
+        settings,
+        context,
+      },
+    })
+    startChatViews()
+    await settled()
+    expect(view().content.settings).toEqual(settings)
+    expect(view().content.context).toEqual(context)
+    expect(shown().content.settings).toEqual(settings)
+    expect(shown().content.context).toEqual(context)
+  })
+
+  it('seeds a starting chat with the first message and closes its rail when available arrives', async () => {
+    vi.useFakeTimers()
+    try {
+      seedStartingChat(ID, 'claude', 'Build the feature', 12345)
+      expect(shows()).toBe(true)
+      expect(sending()).toEqual(['Build the feature'])
+      expect(view().railClosingAt).toBe(12345)
+
+      tell(ID, [available(true)])
+      expect(view().tool).toBe('claude')
+      expect(sending()).toEqual(['Build the feature'])
+      expect(view().railClosingAt).toBe(12345)
+      // Once available arrived, the 3s fallback timer must not switch to terminal.
+      vi.advanceTimersByTime(4_000)
+      expect(shows()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('falls back to the terminal if a seeded starting chat never becomes available', () => {
+    vi.useFakeTimers()
+    try {
+      seedStartingChat(ID, 'claude', 'Hello', 5000)
+      expect(shows()).toBe(true)
+      vi.advanceTimersByTime(3_100)
+      expect(shows()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

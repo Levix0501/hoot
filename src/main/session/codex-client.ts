@@ -42,7 +42,6 @@ const UNHEARD = [
   'item/fileChange/outputDelta',
   'item/fileChange/patchUpdated',
   'item/mcpToolCall/progress',
-  'thread/tokenUsage/updated',
   'turn/diff/updated',
 ]
 

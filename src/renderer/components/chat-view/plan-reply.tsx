@@ -45,7 +45,7 @@ export interface PlanAsk {
   onEdit: (text: string) => void
 }
 
-const MODE_ICONS: Readonly<Record<PlanMode, IconSvgElement>> = {
+export const MODE_ICONS: Readonly<Record<PlanMode, IconSvgElement>> = {
   default: Shield01Icon,
   acceptEdits: PencilEdit02Icon,
   auto: MagicWand01Icon,

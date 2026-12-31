@@ -448,6 +448,7 @@ describe('ChatManager', () => {
       // Made before providers.
       providerId: null,
       model: null,
+      effort: null,
       agentId: null,
     }
     store.insert(chat)

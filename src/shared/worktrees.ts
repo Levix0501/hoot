@@ -1,4 +1,4 @@
-import type { SavedSessionInfo } from './chats'
+import type { NewSessionOptions, SavedSessionInfo } from './chats'
 
 /**
  * A worktree of a project: a linked worktree of the project's repository (its
@@ -245,6 +245,8 @@ export interface CreateWorktreeRequest {
   base: string
   /** The inner repositories to include, each with the local branch to start from. */
   nested: Array<{ relativePath: string; base: string }>
+  /** Optional first message and model/effort overrides for the session created in the worktree. */
+  session?: NewSessionOptions
 }
 
 /** What creating the members of a worktree in their repositories came to. */

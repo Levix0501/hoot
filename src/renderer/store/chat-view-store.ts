@@ -2,6 +2,8 @@ import type { Terminal } from '@xterm/xterm'
 import { create } from 'zustand'
 import {
   CHAT_VIEW_ROWS,
+  claudeHasChatView,
+  codexHasChatView,
   EMPTY_CHAT_VIEW,
   MAX_CHAT_VIEW_ROWS,
   ROWS_ALONE,
@@ -16,6 +18,7 @@ import {
   type ChatViewRow,
   type ChatViewTool,
 } from '../../shared/chat-view'
+import type { AgentsState } from '../../shared/agents'
 import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
 import { namesPastedPicture } from '../../shared/claude-conversation'
 import { perFile } from '../../shared/conversation-parts'
@@ -36,6 +39,13 @@ export interface SendingMessage {
   text: string
   /** Whether the agent was at something else as it was sent, which it reads it after. */
   waits: boolean
+}
+
+/** A message that waits for the agent of a chat to read it, as it shows. */
+export interface WaitingMessage {
+  text: string
+  /** Whether it can be taken back. */
+  canGo: boolean
 }
 
 /** A row of the conversation that its agent does not keep. */
@@ -61,11 +71,21 @@ export interface Rewind {
 export interface ChatView {
   /** The tool of the session, while it can be shown as a chat; `null` while it cannot. */
   tool: ChatViewTool | null
+  /**
+   * Present while a session started from the new-session composer is launching
+   * and waiting for its chat plugin/server to connect; cleared once connected
+   * or after the startup fallback timeout.
+   */
+  starting: { tool: ChatViewTool; sentAt: number } | null
+  /** When the new-session layer began sliding down behind the box, for animation hand-over. */
+  railClosingAt: number | null
   content: ChatViewContent
   /** How many of the conversation's last rows it was asked for. */
   rows: number
   /** The messages sent that are not in the conversation yet, the first first. */
   sending: readonly SendingMessage[]
+  /** The messages being taken back, by what they say, which the agent has until it is done (see `takeBackMessage`). */
+  retracted: readonly string[]
   /** What the agent warned of in the conversation, what else it asked there, and where it was done, which it does not keep: the rows have it, also once they are told anew. */
   added: readonly AddedRow[]
   /** What it warned of since the user's last message, in its terminal alone, before the conversation came. */
@@ -105,14 +125,20 @@ const ARRIVAL_MS = { command: 1_500, message: 15_000 }
 
 const NEW_VIEW: ChatView = {
   tool: null,
+  starting: null,
+  railClosingAt: null,
   content: EMPTY_CHAT_VIEW,
   rows: CHAT_VIEW_ROWS,
   sending: [],
+  retracted: [],
   added: [],
   said: [],
   answered: null,
   replaced: null,
 }
+
+/** How long a seeded chat waits for its plugin/server before falling back to the terminal. */
+const STARTING_FALLBACK_MS = 3_000
 
 /** The ids in what was kept of a list of them. */
 function idsOf(kept: unknown): string[] {
@@ -165,7 +191,8 @@ export function planDraft(sessionId: string): string {
 
 /** Whether a session can be shown as a chat now. */
 export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
-  return (views[sessionId]?.tool ?? null) !== null
+  const view = views[sessionId]
+  return (view?.tool ?? view?.starting?.tool ?? null) !== null
 }
 
 /**
@@ -174,11 +201,59 @@ export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
  * not pick the terminal.
  */
 export function showsChat(state: ChatViewsState, sessionId: string): boolean {
-  const tool = state.views[sessionId]?.tool ?? null
+  const view = state.views[sessionId]
+  if (view?.starting != null) return !state.terminals.includes(sessionId)
+  const tool = view?.tool ?? null
   if (tool === null) return false
   return CHAT_READERS[tool].showsFirst
     ? !state.terminals.includes(sessionId)
     : state.shown.includes(sessionId)
+}
+
+/** Whether a local session of `toolId` can open directly as a chat view when started with a first message. */
+export function canStartAsChat(toolId: ToolId, agents: AgentsState | null): toolId is ChatViewTool {
+  if (toolId === 'shell' || toolId === 'antigravity') return false
+  if (toolId === 'claude') {
+    const version = agents?.agents.find((a) => a.id === 'claude')?.installation?.version ?? null
+    return claudeHasChatView(version)
+  }
+  if (toolId === 'codex') {
+    const version = agents?.agents.find((a) => a.id === 'codex')?.installation?.version ?? null
+    return codexHasChatView(version)
+  }
+  return true
+}
+
+/**
+ * Seeds a newly started session so it shows as a chat immediately with its
+ * first message on its way, keeping the composer stationary and handing over
+ * the closing animation of the new-session layer. Falls back to the terminal
+ * if nothing connects within `STARTING_FALLBACK_MS`.
+ */
+export function seedStartingChat(
+  sessionId: string,
+  tool: ChatViewTool,
+  firstMessage: string,
+  sentAt: number = Date.now(),
+): void {
+  const id = (lastMessage += 1)
+  keep(({ shown, terminals, ...kept }) => ({
+    ...kept,
+    shown: [sessionId, ...shown.filter((other) => other !== sessionId)],
+    terminals: terminals.filter((other) => other !== sessionId),
+  }))
+  changeView(sessionId, (view) => ({
+    ...view,
+    starting: { tool, sentAt },
+    railClosingAt: sentAt,
+    sending: [...view.sending, { id, text: firstMessage, waits: false }],
+  }))
+  setTimeout(() => {
+    const current = useChatViews.getState().views[sessionId]
+    if (current?.starting != null && current.tool === null) {
+      changeView(sessionId, (view) => ({ ...view, starting: null }))
+    }
+  }, STARTING_FALLBACK_MS)
 }
 
 /**
@@ -421,7 +496,18 @@ function withLate(view: ChatView, event: ChatViewEvent): ChatView | null {
 
 /** What the window has of a chat once `event` is told. */
 export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
-  if (event.type === 'available') return { ...NEW_VIEW, tool: event.tool, rows: view.rows }
+  if (event.type === 'available') {
+    if (event.tool !== null && view.tool === null && view.starting !== null) {
+      return {
+        ...NEW_VIEW,
+        tool: event.tool,
+        rows: view.rows,
+        sending: view.sending,
+        railClosingAt: view.railClosingAt,
+      }
+    }
+    return { ...NEW_VIEW, tool: event.tool, rows: view.rows }
+  }
   if (event.type === 'state' && wasDone(view.content, event)) {
     const done = { ...event, status: 'idle', turn: null } as const
     return [done, event].reduce(withEvent, view)
@@ -457,14 +543,30 @@ export function shownChat(view: ChatView, rewind?: Rewind): ChatView {
   const from = rewind?.id ?? replaced
   const at = from === null ? -1 : (content.rows ?? []).findIndex(({ id }) => id === from)
   if (at === -1) return view
-  const { earlier, began, now } = content
+  const { earlier, began, now, settings, context } = content
   const rows = content.rows!.slice(0, at)
   return {
     ...view,
-    content: { ...EMPTY_CHAT_VIEW, rows, earlier, began, now },
+    content: { ...EMPTY_CHAT_VIEW, rows, earlier, began, now, settings, context },
     // What was on its way as the user took it back goes as well.
     sending: rewind === undefined ? view.sending : [],
   }
+}
+
+/** The messages that wait for the agent of a chat to read them, the next one first. */
+export function waitingMessages({ content, sending, retracted }: ChatView): WaitingMessage[] {
+  const { queued, retractable } = content
+  const waiting = queued.map((text, index) => ({
+    text,
+    canGo: index >= queued.length - retractable,
+  }))
+  for (const text of retracted) {
+    const at = waiting.findLastIndex((message) => message.canGo && message.text === text)
+    if (at !== -1) waiting.splice(at, 1)
+  }
+  // Those on their way to the others.
+  const next = sending.filter(({ waits }) => waits)
+  return [...waiting, ...next.map(({ text }) => ({ text, canGo: false }))]
 }
 
 /**
@@ -550,12 +652,17 @@ export function startChatViews(): void {
   void api
     .listChatViews()
     .then((views) => {
-      for (const [sessionId, { tool, asks, ...state }] of Object.entries(views)) {
-        takeEvents(sessionId, [
+      for (const [sessionId, { tool, asks, settings, context, ...state }] of Object.entries(
+        views,
+      )) {
+        const events: ChatViewEvent[] = [
           { type: 'available', tool },
           { type: 'state', ...state },
           { type: 'asks', asks },
-        ])
+        ]
+        if (settings != null) events.push({ type: 'settings', settings })
+        if (context !== undefined) events.push({ type: 'context', context })
+        takeEvents(sessionId, events)
       }
     })
     .catch((error: unknown) => console.error('Could not list the chats of the sessions:', error))
@@ -796,6 +903,35 @@ function sendFrom(
     if (isBack) return deliver(sessionId, { id, text })
     setRewind(sessionId, rewind)
     notSent(sessionId, { id, text })
+  })
+}
+
+/** Puts a message into the message box of a session's chat, above what is there. */
+function putFirst(sessionId: string, text: string): void {
+  setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n\n'))
+}
+
+/**
+ * Takes back a message that waits for a session's agent to read it: for good,
+ * or, where the user `edits` it, to the message box. It goes at once; one the
+ * agent reads just then is there again.
+ */
+export function takeBackMessage(sessionId: string, text: string, edits = false): void {
+  changeView(sessionId, (view) => ({ ...view, retracted: [...view.retracted, text] }))
+  if (edits) putFirst(sessionId, text)
+  withBox(sessionId, async () => {
+    const { isBack, rest: others } = await api
+      .retractChatViewMessage(sessionId, text)
+      .catch(() => ({ isBack: false, rest: '' }))
+    changeView(sessionId, (view) => {
+      const at = view.retracted.indexOf(text)
+      return at === -1 ? view : { ...view, retracted: view.retracted.toSpliced(at, 1) }
+    })
+    if (edits && !isBack) {
+      const draft = useChatViews.getState().drafts[sessionId] ?? ''
+      setChatDraft(sessionId, draftWithout(draft, text))
+    }
+    if (others !== '') putFirst(sessionId, others)
   })
 }
 

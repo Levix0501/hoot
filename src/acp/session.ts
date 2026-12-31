@@ -10,6 +10,8 @@ export interface Picture {
 export interface Session {
   /** Gives the agent a message, or a command to run; tells whether it took it. */
   send(text: string): Promise<boolean>
+  /** Takes back a message the agent has yet to read, by what it says: the last of those that say the same. Tells whether it did. */
+  retract(text: string): Promise<boolean>
   /** Stops the turn that runs, and gives the messages the agent had yet to read. */
   stop(): Promise<string[]>
   /** Gives the agent the user's answer to what it asks. */
@@ -22,6 +24,14 @@ export interface Session {
   picture(call: string, index: number): Promise<Picture | null>
   /** Has the conversation, at rest, go on from before a message of the user's; tells whether it does. */
   rewind(before: string): Promise<boolean>
+  /** Switches the session's model from the chat view. */
+  setModel?(provider: string | null, model: string): Promise<boolean>
+  /** Switches the session's effort level from the chat view. */
+  setEffort?(effort: string): Promise<boolean>
+  /** Switches the session's permission preset or plan mode from the chat view. */
+  setMode?(mode: string): Promise<boolean>
+  /** Starts context compaction from the chat view. */
+  compact?(): Promise<boolean>
   /** Ends the agent, and the session with it. */
   quit(): void
 }

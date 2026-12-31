@@ -14,14 +14,18 @@ import type { Builtins, PromptId, SkillText } from './builtins'
 import type {
   ChatViewAnswer,
   ChatViewAsk,
+  ChatViewChange,
   ChatViewCommand,
   ChatViewEvent,
+  ChatViewRetraction,
   ChatViewSendResult,
+  ChatViewSettings,
   ChatViewStatus,
   ChatViewTool,
+  ChatViewUsage,
   ThoughtTranslation,
 } from './chat-view'
-import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
+import type { ArchivedSessionInfo, NewSessionOptions, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
@@ -79,7 +83,7 @@ import type { QuitReason, SessionInfo } from './session'
 import type { FoundSkills, SkillFolder, SkillPlace, SkillRef, SkillsChange } from './skills'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
-import type { InfoBarReport } from './info-bar'
+import type { ContextFill, InfoBarReport } from './info-bar'
 import type { SystemMemory } from './usage'
 import type { WindowControls } from './window-controls'
 import type { WindowsPty } from './windows-pty'
@@ -444,12 +448,16 @@ export const IpcChannel = {
   getChatViewDraft: 'chat-view:draft',
   setChatViewDraft: 'chat-view:set-draft',
   sendChatViewMessage: 'chat-view:send',
+  retractChatViewMessage: 'chat-view:retract',
   addChatViewPicture: 'chat-view:add-picture',
   stopChatView: 'chat-view:stop',
   rewindChatView: 'chat-view:rewind',
   answerChatView: 'chat-view:answer',
   editChatViewPlan: 'chat-view:edit-plan',
   listChatViewCommands: 'chat-view:commands',
+  changeChatViewSettings: 'chat-view:change-settings',
+  getChatViewUsage: 'chat-view:usage',
+  compactChatView: 'chat-view:compact',
   translateThought: 'chat-view:translate',
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
@@ -592,6 +600,8 @@ export interface ChatViewState {
   turn: string | null
   compacting?: boolean
   asks: ChatViewAsk[]
+  settings?: ChatViewSettings | null
+  context?: ContextFill | null
 }
 
 /** API exposed to the renderer by the preload script as `window.hoot`. */
@@ -822,6 +832,7 @@ export interface HootApi {
     projectRoot: string,
     worktreePath: string | null,
     agentId: string,
+    options?: NewSessionOptions,
   ): Promise<CreateSavedSessionResult>
   /** Gives a saved session another name; an empty name gives it its default name again. */
   renameSavedSession(id: string, name: string): void
@@ -987,6 +998,8 @@ export interface HootApi {
   /** Puts a text there in place of what it has, and tells whether the agent took it. */
   setChatViewDraft(sessionId: string, text: string): Promise<boolean>
   sendChatViewMessage(sessionId: string, text: string): Promise<ChatViewSendResult>
+  /** Takes back a message that the session's agent has yet to read, by what it says (see `SessionChats.retract`). */
+  retractChatViewMessage(sessionId: string, text: string): Promise<ChatViewRetraction>
   /**
    * Saves a picture of this type that is in no file, as one pasted from the
    * clipboard, where the session's agent can look at it, and gives its path;
@@ -1010,6 +1023,12 @@ export interface HootApi {
   editChatViewPlan(sessionId: string, askId: number, plan: string): void
   /** The commands the session's agent takes as messages that start with a slash. */
   listChatViewCommands(sessionId: string): Promise<ChatViewCommand[]>
+  /** Has the session's agent go on with another model, effort or mode (see `SessionChats.change`). */
+  changeChatViewSettings(sessionId: string, change: ChatViewChange): Promise<boolean>
+  /** What the session's agent used so far, as far as its tool tells; `null` where it tells nothing. */
+  getChatViewUsage(sessionId: string): Promise<ChatViewUsage | null>
+  /** Has the session's agent write the conversation down in short, and tells whether that began. */
+  compactChatView(sessionId: string): Promise<boolean>
   /**
    * What the session's agent thought in the language of the interface, as an
    * agent like it says that, asked beside the session (see `ThoughtTranslator`).

@@ -4,14 +4,15 @@ const GIB = 1_024 ** 3
 
 /**
  * Memory in bytes, in GB with a decimal, as Activity Monitor and Task Manager
- * count GB: `12.3GB`, or as the interface's language writes that.
+ * count GB: `12.3GB`, or as the interface's language writes that. What does
+ * not change does without the decimal where that is none (`isFixed`): `24GB`.
  */
-export function formatGigabytes(bytes: number): string {
+export function formatGigabytes(bytes: number, isFixed = false): string {
   return new Intl.NumberFormat(currentLanguage(), {
     style: 'unit',
     unit: 'gigabyte',
     unitDisplay: 'narrow',
-    minimumFractionDigits: 1,
+    minimumFractionDigits: isFixed ? 0 : 1,
     maximumFractionDigits: 1,
   }).format(bytes / GIB)
 }

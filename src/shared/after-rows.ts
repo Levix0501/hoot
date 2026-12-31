@@ -5,7 +5,10 @@ import { ROWS_ALONE, type ChatViewContent, type ChatViewEvent } from './chat-vie
  * and calls, each until it is among the rows, and the messages that wait to
  * be read.
  */
-export interface AfterRows extends Pick<ChatViewContent, 'thought' | 'calls' | 'queued'> {
+export interface AfterRows extends Pick<
+  ChatViewContent,
+  'thought' | 'calls' | 'queued' | 'retractable'
+> {
   /** The answer being written, by what it goes by until then, such as the row it is to be. */
   answer: { key: string; text: string } | null
 }
@@ -34,7 +37,7 @@ function isSame(one: unknown, other: unknown): boolean {
 /** What a chat view has yet to be told of what comes after the rows, once it was told `told`, which is brought up to date. */
 export function eventsAfterRows(
   told: ToldAfterRows,
-  { thought, answer, calls, queued }: AfterRows,
+  { thought, answer, calls, queued, retractable }: AfterRows,
 ): AfterRowsEvent[] {
   const events: AfterRowsEvent[] = []
   const thinks = told.thought?.id === thought?.id ? told.thought : null
@@ -51,7 +54,9 @@ export function eventsAfterRows(
     events.push({ type: 'answer', id: told.answers, ...news(writes?.text ?? '', answer.text) })
   }
   if (!isSame(told.calls, calls)) events.push({ type: 'calls', uses: [...calls] })
-  if (!isSame(told.queued, queued)) events.push({ type: 'queued', texts: [...queued] })
-  Object.assign(told, { thought, answer, calls, queued })
+  if (!isSame(told.queued, queued) || told.retractable !== retractable) {
+    events.push({ type: 'queued', texts: [...queued], retractable })
+  }
+  Object.assign(told, { thought, answer, calls, queued, retractable })
   return events
 }

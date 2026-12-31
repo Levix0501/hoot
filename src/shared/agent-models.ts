@@ -7,12 +7,16 @@ import {
   claudeEffortsOf,
   codexDefaultEffort,
   codexEffortsOf,
+  deepSeekOwnModel,
   namesClaudeModel,
   openCodeDefaultEffort,
   openCodeEffortsOf,
+  OWN_PROVIDER_IDS,
   piEffortsOf,
   providerFirstModel,
   providerFormat,
+  providerOfOpenCodeId,
+  providerOfReport,
   type Agent,
   type ModelCatalogs,
   type Provider,
@@ -245,4 +249,32 @@ export function agentTitleParts(
 export function agentTitleText(parts: AgentTitleParts, fallback: string): string {
   if (parts.model === null) return fallback
   return parts.effort === null ? parts.model : `${parts.model} · ${parts.effort}`
+}
+
+/**
+ * The provider and model in Hoot's own names for a model reported by `tool`
+ * (`{ provider, id }`), given the session's provider for tools that do not
+ * report one (Claude Code and Codex). `providerId` is `null` when OpenCode
+ * reports a provider Hoot does not manage.
+ */
+export function hootModelOf(
+  tool: CodingToolId,
+  reported: { provider: string | null; id: string },
+  sessionProviderId: string | null = null,
+): { providerId: string | null; model: string } {
+  const { provider, id } = reported
+  if (tool === 'claude' || tool === 'codex' || provider === null) {
+    return { providerId: sessionProviderId ?? OWN_PROVIDER_IDS[tool], model: id }
+  }
+  if (tool === 'opencode') {
+    return { providerId: providerOfOpenCodeId(provider), model: id }
+  }
+  const providerId = providerOfReport(provider, tool)
+  if (tool === 'pi' && providerId === OWN_PROVIDER_IDS.pi) {
+    return { providerId, model: `${provider}/${id}` }
+  }
+  if (tool === 'deepseek' && providerId === OWN_PROVIDER_IDS.deepseek) {
+    return { providerId, model: deepSeekOwnModel(provider, id) }
+  }
+  return { providerId, model: id }
 }

@@ -11,14 +11,20 @@ import {
 import type {
   ChatViewAnswer,
   ChatViewAsk,
+  ChatViewChange,
   ChatViewCommand,
   ChatViewEvent,
+  ChatViewLimit,
   ChatViewNotice,
   ChatViewRow,
+  ChatViewRetraction,
   ChatViewSendResult,
+  ChatViewSettings,
   ChatViewStatus,
+  ChatViewUsage,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
+import type { ContextFill } from '../../shared/info-bar'
 import {
   asksUser,
   codexAgentName,
@@ -50,8 +56,9 @@ import { pastedRequest } from '../worktrees/worktree-merges'
 import type { CodexConnection, CodexListener, RequestId } from './codex-client'
 import {
   commandOf,
+  NOT_BACK,
+  waitWhile,
   pictureIn,
-  turnEnded,
   type ChatPicture,
   type SessionChats,
 } from './session-chats'
@@ -174,6 +181,9 @@ interface Page {
 type Notices = Omit<Extract<ChatViewEvent, { type: 'notices' }>, 'type'>
 
 const NO_NOTICES: Notices = { began: [], now: [] }
+/** Modes Hoot offers for Codex, in the menu's order. */
+const CODEX_MODES = ['acceptEdits', 'plan', 'auto', 'bypassPermissions']
+
 const NOTHING_TOLD: Link['told'] = {
   status: 'idle',
   since: null,
@@ -181,6 +191,8 @@ const NOTHING_TOLD: Link['told'] = {
   compacting: false,
   asks: [],
   notices: NO_NOTICES,
+  settings: null,
+  context: null,
 }
 
 /** A session whose terminal is attached to an app server of its own. */
@@ -227,9 +239,15 @@ interface Link {
   page: Page | null
   /** What the window is to be told of what happens now. */
   events: ChatViewEvent[]
+  /** Current model, effort and permission mode reported by Codex. */
+  settings: ChatViewSettings | null
+  /** Latest context window fill reported by Codex. */
+  context: ContextFill | null
   told: Pick<ChatViewState, 'status' | 'since' | 'turn' | 'compacting'> & {
     asks: readonly Pending[]
     notices: Notices
+    settings: ChatViewSettings | null
+    context: ContextFill | null
   }
 }
 
@@ -241,6 +259,67 @@ export interface CodexChatsOptions {
   programState(sessionId: string): Promise<ProgramState | null>
   /** Tells the window of a session's chat view, what happened at once in one go. */
   tell(sessionId: string, events: ChatViewEvent[]): void
+  /** Resolves a model pick in Hoot's names to Codex's model id; `null` when it belongs to another provider. */
+  resolveModel?(sessionId: string, providerId: string, model: string | null): string | null
+  /** Records a model or effort change made from the chat view. */
+  onChanged?(sessionId: string, change: ChatViewChange): void
+}
+
+/** Maps Codex's collaboration mode, approval policy, reviewer and sandbox to Hoot's mode names. */
+function codexModeOf(source: Fields): string {
+  if (fieldsOf(source.collaborationMode).mode === 'plan') return 'plan'
+  const sandbox = fieldsOf(source.sandboxPolicy ?? source.sandbox).type
+  if (source.approvalPolicy === 'never' && sandbox === 'dangerFullAccess') {
+    return 'bypassPermissions'
+  }
+  if (
+    source.approvalsReviewer === 'auto_review' ||
+    source.approvalsReviewer === 'guardian_subagent'
+  ) {
+    return 'auto'
+  }
+  if (sandbox === 'workspaceWrite') return 'acceptEdits'
+  return 'default'
+}
+
+/** Extracts `ChatViewSettings` from a `thread/resume` answer or `thread/settings/updated` payload. */
+function codexSettingsOf(source: Fields): ChatViewSettings | null {
+  const model = textOf(source.model)
+  if (model === '') return null
+  const effort = textOf(source.effort ?? source.reasoningEffort) || null
+  return {
+    model: { provider: null, id: model },
+    effort,
+    mode: codexModeOf(source),
+    modes: CODEX_MODES,
+  }
+}
+
+/** Extracts `ContextFill` from a `thread/tokenUsage/updated` notification. */
+function codexContextOf(params: Fields): ContextFill | null {
+  const usage = fieldsOf(params.tokenUsage)
+  const last = fieldsOf(usage.last)
+  const tokens = typeof last.totalTokens === 'number' ? last.totalTokens : null
+  if (tokens === null) return null
+  const window = typeof usage.modelContextWindow === 'number' ? usage.modelContextWindow : null
+  const percent = window !== null && window > 0 ? Math.min(100, (tokens / window) * 100) : 0
+  return { percent, tokens, window }
+}
+
+/** Extracts rate limits from `account/rateLimits/read`. */
+function codexLimitsOf(response: Fields | null): ChatViewLimit[] {
+  const snap = fieldsOf(response?.rateLimits)
+  const limits: ChatViewLimit[] = []
+  for (const key of ['primary', 'secondary'] as const) {
+    const win = fieldsOf(snap[key])
+    if (typeof win.usedPercent !== 'number') continue
+    const minutes = typeof win.windowDurationMins === 'number' ? win.windowDurationMins : null
+    const rawReset = typeof win.resetsAt === 'number' ? win.resetsAt : null
+    // Codex reports Unix timestamps in seconds.
+    const resets = rawReset === null ? null : rawReset < 1e12 ? rawReset * 1_000 : rawReset
+    limits.push({ minutes, percent: win.usedPercent, resets })
+  }
+  return limits
 }
 
 /** Whether a conversation is one the user has, rather than a subagent's, or one Codex keeps for itself. */
@@ -294,6 +373,8 @@ export class CodexChats implements SessionChats {
             turn: link.page?.turn ?? null,
             compacting: link.page?.compacting ?? false,
             asks: shown(link.page?.asks ?? []),
+            ...(link.settings !== null && { settings: link.settings }),
+            ...(link.context !== null && { context: link.context }),
           },
         ]),
     )
@@ -330,6 +411,8 @@ export class CodexChats implements SessionChats {
       rows: null,
       page: null,
       events: [],
+      settings: null,
+      context: null,
       told: NOTHING_TOLD,
     }
     this.links.set(sessionId, link)
@@ -368,7 +451,7 @@ export class CodexChats implements SessionChats {
     const link = this.links.get(sessionId)
     if (link === undefined) return
     link.rows = null
-    this.change(link, () => this.leavePage(link))
+    this.update(link, () => this.leavePage(link))
   }
 
   /** Its terminal keeps what is written there to itself. */
@@ -423,6 +506,17 @@ export class CodexChats implements SessionChats {
     return done === null ? 'refused' : 'sent'
   }
 
+  /** What Codex has, it does not give back. */
+  async retract(sessionId: string, text: string): Promise<ChatViewRetraction> {
+    const link = this.links.get(sessionId)
+    const message = link?.messages.findLast((each) => each.state === 'kept' && each.text === text)
+    if (link === undefined || message === undefined) return NOT_BACK
+    this.update(link, () => {
+      link.messages = link.messages.filter((other) => other !== message)
+    })
+    return { isBack: true, rest: '' }
+  }
+
   async stop(sessionId: string): Promise<string> {
     const link = this.links.get(sessionId)
     const page = link?.page
@@ -457,7 +551,7 @@ export class CodexChats implements SessionChats {
     const page = link?.page
     const pending = page?.asks.find(({ ask }) => ask?.id === askId)
     if (link === undefined || page == null || pending?.ask == null) return
-    this.change(link, () => {
+    this.update(link, () => {
       page.asks = page.asks.filter((other) => other !== pending)
     })
     const { ask, by } = pending
@@ -517,6 +611,105 @@ export class CodexChats implements SessionChats {
     return 'uri' in picture ? pictureIn(picture.uri) : pictureAt(picture.path, picture.at)
   }
 
+  async change(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    const threadId = link?.conversation?.id
+    if (link === undefined || threadId === undefined) return false
+    if ('model' in change) {
+      const model = this.options.resolveModel?.(sessionId, change.providerId, change.model) ?? null
+      if (model === null) return false
+      const updated = await this.request(link, 'thread/settings/update', { threadId, model })
+      if (updated === null) return false
+      this.update(link, () => {
+        if (link.settings !== null) {
+          link.settings = { ...link.settings, model: { provider: null, id: model } }
+        }
+      })
+      this.options.onChanged?.(sessionId, change)
+      return true
+    }
+    if ('effort' in change) {
+      const updated = await this.request(link, 'thread/settings/update', {
+        threadId,
+        effort: change.effort,
+      })
+      if (updated === null) return false
+      this.update(link, () => {
+        if (link.settings !== null) link.settings = { ...link.settings, effort: change.effort }
+      })
+      this.options.onChanged?.(sessionId, change)
+      return true
+    }
+    const model = link.settings?.model?.id ?? ''
+    const effort = link.settings?.effort ?? null
+    const collaboration = (mode: 'plan' | 'default') =>
+      model === ''
+        ? undefined
+        : { mode, settings: { model, reasoning_effort: effort, developer_instructions: null } }
+    const workspaceWrite = {
+      type: 'workspaceWrite',
+      writableRoots: [],
+      excludeTmpdirEnvVar: false,
+      excludeSlashTmp: false,
+      networkAccess: false,
+    }
+    let params: Record<string, unknown>
+    switch (change.mode) {
+      case 'plan':
+        params = { threadId, collaborationMode: collaboration('plan') }
+        break
+      case 'acceptEdits':
+        params = {
+          threadId,
+          collaborationMode: collaboration('default'),
+          approvalPolicy: 'on-request',
+          approvalsReviewer: 'user',
+          sandboxPolicy: workspaceWrite,
+        }
+        break
+      case 'auto':
+        params = {
+          threadId,
+          collaborationMode: collaboration('default'),
+          approvalPolicy: 'on-request',
+          approvalsReviewer: 'auto_review',
+          sandboxPolicy: workspaceWrite,
+        }
+        break
+      case 'bypassPermissions':
+        params = {
+          threadId,
+          collaborationMode: collaboration('default'),
+          approvalPolicy: 'never',
+          sandboxPolicy: { type: 'dangerFullAccess' },
+        }
+        break
+      default:
+        return false
+    }
+    const updated = await this.request(link, 'thread/settings/update', params)
+    if (updated === null) return false
+    this.update(link, () => {
+      if (link.settings !== null) link.settings = { ...link.settings, mode: change.mode }
+    })
+    return true
+  }
+
+  async compact(sessionId: string): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    const threadId = link?.conversation?.id
+    if (link === undefined || threadId === undefined) return false
+    return (await this.request(link, 'thread/compact/start', { threadId })) !== null
+  }
+
+  async usage(sessionId: string): Promise<ChatViewUsage | null> {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return null
+    const response = await this.request(link, 'account/rateLimits/read', {})
+    const limits = codexLimitsOf(response)
+    return { parts: [], limits, cost: null }
+  }
+
   forget(sessionId: string): void {
     const link = this.links.get(sessionId)
     if (link === undefined) return
@@ -529,10 +722,10 @@ export class CodexChats implements SessionChats {
   }
 
   /** Does something with a session, and tells the window in one go what came of it. */
-  private change(link: Link, act: () => void): void {
+  private update(link: Link, act: () => void): void {
     act()
     if (link.conversation === null) return
-    const { page, events, told, since } = link
+    const { page, events, told, since, settings, context } = link
     link.events = []
     if (page?.held === null) {
       events.push(...eventsAfterRows(page.told, afterRows(page, link.messages)))
@@ -550,7 +743,13 @@ export class CodexChats implements SessionChats {
     }
     const notices = noticesOf(link)
     if (!isDeepStrictEqual(notices, told.notices)) events.push({ type: 'notices', ...notices })
-    link.told = { status, since, turn, compacting, asks, notices }
+    if (settings !== null && !isDeepStrictEqual(settings, told.settings)) {
+      events.push({ type: 'settings', settings })
+    }
+    if (!isDeepStrictEqual(context, told.context)) {
+      events.push({ type: 'context', context })
+    }
+    link.told = { status, since, turn, compacting, asks, notices, settings, context }
     if (events.length > 0) this.options.tell(link.sessionId, events)
   }
 
@@ -610,7 +809,14 @@ export class CodexChats implements SessionChats {
     Object.assign(link, { connection: null, conversation: null, found: true })
     Object.assign(link, { status: 'idle', since: null })
     Object.assign(link, { page: null, rows: null, messages: [], review: null, events: [] })
-    Object.assign(link, { warnings: [], failedServers: null, warned: new Set(), retry: null })
+    Object.assign(link, {
+      warnings: [],
+      failedServers: null,
+      warned: new Set(),
+      retry: null,
+      settings: null,
+      context: null,
+    })
     link.told = NOTHING_TOLD
     if (had) this.options.tell(link.sessionId, [{ type: 'available', tool: null }])
   }
@@ -642,7 +848,7 @@ export class CodexChats implements SessionChats {
     const before = link.conversation
     const conversation = { id: textOf(thread.id), folder: textOf(thread.cwd) }
     if (before?.id === conversation.id) return
-    this.change(link, () => {
+    this.update(link, () => {
       this.leavePage(link)
       link.conversation = conversation
       link.status = statusOf(thread.status)
@@ -650,10 +856,31 @@ export class CodexChats implements SessionChats {
       link.messages = []
       link.review = null
       link.warned = new Set()
+      link.context = null
       if (before === null) link.events.push({ type: 'available', tool: 'codex' })
     })
     if (began && link.skips) void this.skipPermissions(link, before, conversation)
+    void this.readSettings(link, conversation)
     void this.read(link)
+  }
+
+  /** Reads initial settings for a new or idle thread where `readTurns` may not run yet. */
+  private async readSettings(link: Link, conversation: Conversation): Promise<void> {
+    const read = await this.request(link, 'config/read', {
+      cwd: conversation.folder,
+      includeLayers: false,
+    })
+    if (link.conversation !== conversation || link.settings !== null || read === null) return
+    const config = fieldsOf(read.config)
+    const model = textOf(config.model)
+    if (model === '') return
+    const effort = textOf(config.model_reasoning_effort) || null
+    const mode = link.skips ? 'bypassPermissions' : 'acceptEdits'
+    this.update(link, () => {
+      if (link.settings === null) {
+        link.settings = { model: { provider: null, id: model }, effort, mode, modes: CODEX_MODES }
+      }
+    })
   }
 
   /**
@@ -761,7 +988,7 @@ export class CodexChats implements SessionChats {
       try {
         const { resumed, turns, earlier } = await this.readTurns(link, conversation.id, wanted)
         if (link.page !== page) return
-        this.change(link, () => this.show(link, page, resumed, turns, earlier))
+        this.update(link, () => this.show(link, page, resumed, turns, earlier))
         return
       } catch (error) {
         if (link.page !== page) return
@@ -769,7 +996,7 @@ export class CodexChats implements SessionChats {
         if (link.status === 'idle' || tries === READ.tries) {
           if (link.status !== 'idle')
             console.error('Could not read a conversation of Codex:', error)
-          this.change(link, () => {
+          this.update(link, () => {
             page.held = null
             page.turn = null
             link.events.push({ type: 'rows', rows: [], reset: true, earlier: false })
@@ -827,7 +1054,7 @@ export class CodexChats implements SessionChats {
       }),
     )
     if (link.conversation !== conversation) return
-    this.change(link, () => {
+    this.update(link, () => {
       link.failedServers = new Set(names.filter((_, index) => FAILED.has(states[index])))
     })
   }
@@ -838,6 +1065,8 @@ export class CodexChats implements SessionChats {
     page.held = null
     page.joined = true
     page.asks = page.asks.filter(({ by }) => by.kind === 'request')
+    const settings = codexSettingsOf(resumed)
+    if (settings !== null) link.settings = settings
     const { status, historyMode } = fieldsOf(resumed.thread)
     link.status = statusOf(status)
     page.rewinds = historyMode === 'paginated'
@@ -882,7 +1111,7 @@ export class CodexChats implements SessionChats {
     const isCurrent = id !== '' && id === link.conversation?.id
     // The turn goes on, or is over.
     if (link.retry !== null && isCurrent && /^(?:item|turn)\//.test(method)) {
-      this.change(link, () => (link.retry = null))
+      this.update(link, () => (link.retry = null))
     }
     switch (method) {
       case 'thread/started': {
@@ -899,7 +1128,7 @@ export class CodexChats implements SessionChats {
       }
       case 'thread/status/changed':
         if (!isCurrent) return
-        this.change(link, () => {
+        this.update(link, () => {
           const status = statusOf(params.status)
           if (status !== link.status) Object.assign(link, { status, since: Date.now() })
           if (status === 'idle') link.review = null
@@ -911,6 +1140,18 @@ export class CodexChats implements SessionChats {
       case 'thread/reverted':
         if (isCurrent && !link.rewinds) void this.read(link)
         return
+      case 'thread/settings/updated': {
+        if (!isCurrent) return
+        const settings = codexSettingsOf(fieldsOf(params.threadSettings))
+        if (settings !== null) this.update(link, () => (link.settings = settings))
+        return
+      }
+      case 'thread/tokenUsage/updated': {
+        if (!isCurrent) return
+        const context = codexContextOf(params)
+        if (context !== null) this.update(link, () => (link.context = context))
+        return
+      }
       case 'serverRequest/resolved':
         this.onPage(link, (page) => {
           const { requestId } = params
@@ -983,7 +1224,7 @@ export class CodexChats implements SessionChats {
       }
       case 'mcpServer/startupStatus/updated':
         if (!isCurrent) return
-        this.change(link, () => {
+        this.update(link, () => {
           const name = textOf(params.name)
           if (params.status === 'failed') link.failedServers?.add(name)
           else link.failedServers?.delete(name)
@@ -991,7 +1232,7 @@ export class CodexChats implements SessionChats {
         return
       case 'error':
         if (!isCurrent || params.willRetry !== true) return
-        this.change(link, () => {
+        this.update(link, () => {
           const { message, additionalDetails } = fieldsOf(params.error)
           link.retry = codexWarning(message, additionalDetails)
         })
@@ -1001,7 +1242,7 @@ export class CodexChats implements SessionChats {
   /** Takes in what Codex warns of that is about no conversation, once. */
   private warnBeside(link: Link, notice: ChatViewNotice): void {
     if (link.warnings.some((other) => isDeepStrictEqual(other, notice))) return
-    this.change(link, () => link.warnings.push(notice))
+    this.update(link, () => link.warnings.push(notice))
   }
 
   /**
@@ -1028,7 +1269,7 @@ export class CodexChats implements SessionChats {
   private onPage(link: Link, act: (page: Page) => void): void {
     const { page } = link
     if (page === null) return
-    if (page.held === null) this.change(link, () => act(page))
+    if (page.held === null) this.update(link, () => act(page))
     else page.held.push(act)
   }
 
@@ -1181,7 +1422,7 @@ export class CodexChats implements SessionChats {
     write(page)
     page.timer ??= setTimeout(() => {
       page.timer = null
-      if (link.page === page) this.change(link, () => {})
+      if (link.page === page) this.update(link, () => {})
     }, WRITTEN_MS)
   }
 
@@ -1262,7 +1503,7 @@ export class CodexChats implements SessionChats {
     const { connection, conversation } = link
     message.state = 'sending'
     const settle = (state: Message['state'] | null) =>
-      this.change(link, () => {
+      this.update(link, () => {
         if (state !== null) message.state = state
         else link.messages = link.messages.filter((other) => other !== message)
       })
@@ -1307,12 +1548,12 @@ export class CodexChats implements SessionChats {
     if (by.kind === 'request') {
       if (ask === null) return
       this.answer(link.sessionId, ask.id, { allow: false })
-      await turnEnded(() => page.turn !== null)
+      await waitWhile(() => page.turn !== null)
       return
     }
     if (by.kind !== 'plan') return
     link.asked.set(by.item, null)
-    this.change(link, () => {
+    this.update(link, () => {
       page.asks = page.asks.filter((other) => other !== pending)
     })
     await this.closePlan(link)
@@ -1434,11 +1675,17 @@ function writtenRow(piece: Piece): ChatViewRow {
   return { id, role: thought === null ? 'assistant' : 'thought', text, ...thoughtTimes(piece) }
 }
 
+/** The messages that wait for Codex to read them. */
+function unread(messages: readonly Message[]): Message[] {
+  return messages.filter(({ state }) => state !== 'sending')
+}
+
 /** What comes after the rows of a conversation: what is being written, and the messages that wait. */
 function afterRows({ pieces }: Page, messages: readonly Message[]): AfterRows {
   const thinks = pieces.findLast(({ rows, thought }) => rows === null && thought !== null)
   const written = pieces.filter(({ text, thought }) => thought === null && text.trim() !== '')
   const texts = written.filter(({ isPlan }) => !isPlan)
+  const waiting = unread(messages)
   return {
     thought:
       thinks === undefined
@@ -1450,6 +1697,7 @@ function afterRows({ pieces }: Page, messages: readonly Message[]): AfterRows {
         : { key: texts[0]!.row, text: texts.map(({ text }) => text).join('\n\n') },
     // Codex tells of no other before it runs.
     calls: written.filter(({ isPlan }) => isPlan).map(({ row, text }) => codexPlan(row, text)),
-    queued: messages.filter(({ state }) => state !== 'sending').map(({ text }) => text),
+    queued: waiting.map(({ text }) => text),
+    retractable: waiting.length - 1 - waiting.findLastIndex(({ state }) => state !== 'kept'),
   }
 }

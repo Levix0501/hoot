@@ -92,8 +92,11 @@ export interface PiChatContext {
   /** How Pi runs: `tui` in a terminal. */
   readonly mode: string
   readonly cwd: string
-  readonly model: object | undefined
-  readonly modelRegistry: { hasConfiguredAuth(model: object): boolean }
+  readonly model: { readonly provider?: string; readonly id?: string } | undefined
+  readonly modelRegistry: {
+    hasConfiguredAuth(model: object): boolean
+    find?(provider: string, id: string): object | undefined
+  }
   readonly sessionManager: {
     /** The last entry of the branch the conversation is on; `null` before the first. */
     getLeafId(): string | null
@@ -111,6 +114,9 @@ export interface PiChatContext {
   hasPendingMessages(): boolean
   abort(): void
   compact(options: { customInstructions?: string }): void
+  getContextUsage?():
+    | { tokens: number | null; contextWindow: number; percent: number | null }
+    | undefined
 }
 
 /** What the extension uses of the context Pi gives commands alone. */
@@ -148,6 +154,8 @@ interface PiChatEvents {
   session_compact: unknown
   session_compact_failed: { readonly errorMessage?: string }
   session_tree: unknown
+  model_select: unknown
+  thinking_level_select: unknown
 }
 
 /** A picture as Pi takes it. */
@@ -177,6 +185,10 @@ export interface PiChatApi {
     content: string | ({ type: 'text'; text: string } | PiPicture)[],
     options: { deliverAs: 'steer'; expandPromptTemplates: true },
   ): void
+  setModel?(model: object): Promise<boolean>
+  getThinkingLevel?(): string
+  setThinkingLevel?(level: string): void
+  registerProvider?(name: string, config: Record<string, unknown>): void
 }
 
 /** The longest message told, in UTF-16 code units; a longer one is cut. */
@@ -439,12 +451,14 @@ interface Thought {
 }
 
 /** What a view was told of what comes after the rows of a conversation, before it was told anything of that. */
-const NOTHING_WRITTEN = { thought: null, answer: null, calls: '[]', queued: '[]' }
+const NOTHING_WRITTEN = { thought: null, answer: null, calls: '[]', queued: '[[],0]' }
 
 /** What a connection to Hoot was told of the session itself. */
 interface Connection {
   id: number
   state: string
+  settings: string
+  context: string
 }
 
 /** A message as Pi is given it. */
@@ -519,6 +533,7 @@ class PiChat {
   private readonly context: PiChatContext
   private readonly socket: string
   private readonly session: string
+  private readonly providers: Map<string, string>
   private readonly closed = new AbortController()
   private connection: Connection | null = null
   private feed: Feed | null = null
@@ -563,11 +578,18 @@ class PiChat {
   private unread: Unread[] = []
   private releasing = false
 
-  constructor(pi: PiChatApi, context: PiChatContext, socket: string, session: string) {
+  constructor(
+    pi: PiChatApi,
+    context: PiChatContext,
+    socket: string,
+    session: string,
+    providers: Map<string, string>,
+  ) {
     this.pi = pi
     this.context = context
     this.socket = socket
     this.session = session
+    this.providers = providers
     // Pi takes back what it gave as it leaves the conversation, which ends them too.
     this.run().catch(() => {})
     this.tell().catch(() => {})
@@ -843,9 +865,12 @@ class PiChat {
     const calls = JSON.stringify(uses)
     if (view.calls !== calls) events.push({ type: 'calls', uses })
     view.calls = calls
-    const texts = this.unread.filter(({ shows }) => shows).map(({ text }) => cut(text, MAX_MESSAGE))
-    const queued = JSON.stringify(texts)
-    if (view.queued !== queued) events.push({ type: 'queued', texts })
+    const waiting = this.unread.filter(({ shows }) => shows)
+    const texts = waiting.map(({ text }) => cut(text, MAX_MESSAGE))
+    // Those Pi was given it gives back only as it is stopped, all at once.
+    const retractable = waiting.length - 1 - waiting.findLastIndex(({ stage }) => stage !== 'held')
+    const queued = JSON.stringify([texts, retractable])
+    if (view.queued !== queued) events.push({ type: 'queued', texts, retractable })
     view.queued = queued
     return requests
   }
@@ -881,15 +906,54 @@ class PiChat {
       if (sent.stage === 'begins' && hasPassed(sent)) sent.shows = true
   }
 
+  private settingsNow(): Extract<ViewEvent, { type: 'settings' }> {
+    const model = this.context.model
+    const provider = model?.provider
+    const reported = provider === undefined ? null : (this.providers.get(provider) ?? provider)
+    const hasModel =
+      Boolean(model?.id) && !(model?.id === 'unknown' && model?.provider === 'unknown')
+    const effort = this.pi.getThinkingLevel?.() ?? null
+    return {
+      type: 'settings',
+      settings: {
+        model: hasModel ? { provider: reported, id: model!.id! } : null,
+        effort: effort || null,
+        mode: null,
+        modes: [],
+      },
+    }
+  }
+
+  private contextNow(): Extract<ViewEvent, { type: 'context' }> {
+    const usage = this.context.getContextUsage?.()
+    if (usage === undefined || usage.tokens === null || usage.contextWindow <= 0) {
+      return { type: 'context', context: null }
+    }
+    const percent = usage.percent ?? Math.min(100, (usage.tokens / usage.contextWindow) * 100)
+    return {
+      type: 'context',
+      context: { percent, tokens: usage.tokens, window: usage.contextWindow },
+    }
+  }
+
   /** What Hoot was not told of yet; nothing in it waits, so that it all is from one moment. */
   private news(to: Connection, view: Feed | null): ViewEvent[][] {
     this.forgetGone()
     const requests = view === null ? [[]] : this.newsOf(view)
+    const events = requests.at(-1)!
     const state = this.state()
     const told = JSON.stringify(state)
-    if (to.state !== told) requests.at(-1)!.push(state)
+    if (to.state !== told) events.push(state)
     to.state = told
-    return requests.filter((events) => events.length > 0)
+    const settings = this.settingsNow()
+    const settingsJson = JSON.stringify(settings)
+    if (to.settings !== settingsJson) events.push(settings)
+    to.settings = settingsJson
+    const context = this.contextNow()
+    const contextJson = JSON.stringify(context)
+    if (to.context !== contextJson) events.push(context)
+    to.context = contextJson
+    return requests.filter((batch) => batch.length > 0)
   }
 
   /** Waits until something happens, and for a moment only where Pi may do something it tells nothing of. */
@@ -928,7 +992,7 @@ class PiChat {
         failures = 0
       } catch {
         // All of it anew, unless Hoot has quit (see `run`).
-        to.state = ''
+        Object.assign(to, { state: '', settings: '', context: '' })
         if (view !== null) view.last = undefined
         this.untold = true
         failures += 1
@@ -972,7 +1036,7 @@ class PiChat {
         return
       }
       if (this.connection?.id !== next.connection) {
-        this.connection = { id: next.connection, state: '' }
+        this.connection = { id: next.connection, state: '', settings: '', context: '' }
       }
       if ((next.view?.id ?? null) !== (this.feed?.view ?? null)) {
         this.notices = []
@@ -1001,6 +1065,8 @@ class PiChat {
     switch (command.do) {
       case 'send':
         return this.send(command.text, command.pictures)
+      case 'retract':
+        return this.retract(command.text)
       case 'stop':
         return this.stop(command.turn)
       // What an extension asks can take the place of Pi's input box, which has its text again after that.
@@ -1022,9 +1088,39 @@ class PiChat {
         return this.pictureOf(command.call, command.index)
       case 'rewind':
         return this.goBack(command.before)
+      case 'pickModel':
+        return this.pickModel(command.provider, command.model, command.register)
+      case 'pickEffort':
+        if (this.pi.setThinkingLevel === undefined) return false
+        this.pi.setThinkingLevel(command.effort)
+        this.look()
+        return true
+      case 'compact':
+        this.context.compact({})
+        return true
       default:
         return null
     }
+  }
+
+  private async pickModel(
+    provider: string | null,
+    model: string,
+    register?: { name: string; reportedAs: string; config: Record<string, unknown> },
+  ): Promise<boolean> {
+    if (this.pi.setModel === undefined || this.context.modelRegistry.find === undefined) {
+      return false
+    }
+    if (register !== undefined && this.pi.registerProvider !== undefined) {
+      this.pi.registerProvider(register.name, register.config)
+      this.providers.set(register.name, register.reportedAs)
+    }
+    if (provider === null) return false
+    const found = this.context.modelRegistry.find(provider, model)
+    if (found === undefined) return false
+    const ok = await this.pi.setModel(found)
+    if (ok) this.look()
+    return ok
   }
 
   /** The entries of the conversation, the last first. */
@@ -1129,6 +1225,15 @@ class PiChat {
     return true
   }
 
+  /** Takes back a message Pi was not given yet, by what it says, and tells whether it did. */
+  private retract(text: string): boolean {
+    const sent = this.unread.findLast((each) => each.stage === 'held' && each.text === text)
+    if (sent === undefined) return false
+    this.unread = this.unread.filter((other) => other !== sent)
+    this.look()
+    return true
+  }
+
   private give({ text, pictures }: Message): void {
     this.pi.sendUserMessage(pictures.length === 0 ? text : [{ type: 'text', text }, ...pictures], {
       deliverAs: 'steer',
@@ -1200,7 +1305,12 @@ class PiChat {
  * Has a session's chat view follow each conversation the session is in, for
  * the Hoot at `socket`, which knows the session by the id `session`.
  */
-export function followChat(pi: PiChatApi, socket: string, session: string): void {
+export function followChat(
+  pi: PiChatApi,
+  socket: string,
+  session: string,
+  providers: Map<string, string> = new Map(),
+): void {
   let current: PiChat | null = null
   const on = <Name extends keyof PiChatEvents>(
     name: Name,
@@ -1219,7 +1329,7 @@ export function followChat(pi: PiChatApi, socket: string, session: string): void
   pi.on('session_start', (_event, context) => {
     current?.close()
     // Only a terminal has a page laid over it.
-    current = context.mode === 'tui' ? new PiChat(pi, context, socket, session) : null
+    current = context.mode === 'tui' ? new PiChat(pi, context, socket, session, providers) : null
   })
   pi.on('session_shutdown', () => {
     current?.close()
@@ -1252,4 +1362,6 @@ export function followChat(pi: PiChatApi, socket: string, session: string): void
     if (errorMessage !== undefined) chat.noticeGiven(errorMessage)
   })
   on('session_tree')
+  on('model_select')
+  on('thinking_level_select')
 }

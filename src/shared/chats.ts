@@ -40,11 +40,25 @@ export interface SavedSessionInfo {
   providerId: string | null
   /** The model it started with; `null` for its agent's default. */
   model: string | null
+  /** The effort level it runs at; `null` for its agent's. */
+  effort: string | null
   /**
    * The agent it was made with, whose effort level and extra arguments its
    * sessions take while that agent is there; `null` for none.
    */
   agentId: string | null
+}
+
+/** Optional overrides and first message when creating a new session from the composer. */
+export interface NewSessionOptions {
+  /** First message sent as the agent starts. */
+  firstMessage?: string
+  /** Override the agent's provider, when compatible with its harness. */
+  providerId?: string
+  /** Override the agent's model. */
+  model?: string | null
+  /** Override the agent's effort level. */
+  effort?: string | null
 }
 
 /**

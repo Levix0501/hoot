@@ -1,5 +1,5 @@
 import './message.css'
-import { Clock01Icon, Redo03Icon, Undo03Icon } from '@hugeicons/core-free-icons'
+import { Redo03Icon, Undo03Icon } from '@hugeicons/core-free-icons'
 import { memo, useMemo } from 'react'
 import { picturesOf } from '../../../shared/chat-view-pictures'
 import { namesPastedPicture } from '../../../shared/claude-conversation'
@@ -119,16 +119,16 @@ function MessageButtons({
 }
 
 /**
- * A message of the user's: fainter while it is on its way, with a clock while
- * it waits for the agent to read it. One in the conversation can be copied,
- * and, where that can go back to before it, taken back to the message box.
+ * A message of the user's, fainter while it is on its way. One in the
+ * conversation can be copied, and, where that can go back to before it, taken
+ * back to the message box.
  */
 export function Message({
   id = null,
   text: message,
   at,
   rewinds = false,
-  state,
+  isSending = false,
 }: {
   /** Its id in the conversation, once it is there. */
   id?: string | null
@@ -136,10 +136,8 @@ export function Message({
   /** When it was sent, where that is known. */
   at?: number
   rewinds?: boolean
-  /** `null` for one that is in the conversation. */
-  state: 'sending' | 'queued' | null
+  isSending?: boolean
 }) {
-  const { chatView } = useMessages()
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
   const { lines, length } = LONG_MESSAGE
   const isLong = text.length > length || text.split('\n', lines + 1).length > lines
@@ -148,46 +146,36 @@ export function Message({
       ref={useArrival('message')}
       className={cn('group/message', MESSAGE_GAPS)}
       data-testid="chat-message"
-      data-state={state ?? undefined}
-      data-chat-message={state ?? 'read'}
+      data-chat-message={isSending ? 'sending' : 'read'}
     >
       <div className="relative flex flex-col items-end gap-2">
         {pictures.length > 0 && <MessagePictures paths={pictures} className="max-w-[85%]" />}
-        <div className="flex max-w-[85%] items-center gap-2">
-          {state === 'queued' && (
-            <Icon
-              icon={Clock01Icon}
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-label={chatView.queued}
-            />
-          )}
-          {text !== '' && (
+        {text !== '' && (
+          <div
+            className={cn(
+              'max-w-[85%] min-w-0 overflow-hidden rounded-2xl bg-muted',
+              TEXT,
+              isSending && 'text-muted-foreground',
+            )}
+            data-bubble=""
+          >
             <div
               className={cn(
-                'max-w-full min-w-0 overflow-hidden rounded-2xl bg-muted',
-                TEXT,
-                state !== null && 'text-muted-foreground',
+                'pl-3.5 wrap-anywhere whitespace-pre-wrap',
+                isLong
+                  ? [
+                      // The color of the bubble lets the page through, which what lies over its text is not to.
+                      'overflow-y-auto scrollbar-pr-3.5 fade-y-2 [--fade:color-mix(in_srgb,var(--foreground)_4%,var(--background))]!',
+                      LONG_HEIGHT,
+                    ]
+                  : 'py-2 pr-3.5',
               )}
-              data-bubble=""
+              data-user-text=""
             >
-              <div
-                className={cn(
-                  'pl-3.5 wrap-anywhere whitespace-pre-wrap',
-                  isLong
-                    ? [
-                        // The color of the bubble lets the page through, which what lies over its text is not to.
-                        'overflow-y-auto scrollbar-pr-3.5 fade-y-2 [--fade:color-mix(in_srgb,var(--foreground)_4%,var(--background))]!',
-                        LONG_HEIGHT,
-                      ]
-                    : 'py-2 pr-3.5',
-                )}
-                data-user-text=""
-              >
-                <Words text={text} />
-              </div>
+              <Words text={text} />
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {id !== null && (
           <MessageButtons
             id={id}

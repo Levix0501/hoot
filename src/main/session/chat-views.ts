@@ -5,16 +5,34 @@ import { z } from 'zod'
 import type {
   ChatViewAnswer,
   ChatViewAsk,
+  ChatViewChange,
   ChatViewCommand,
   ChatViewEvent,
+  ChatViewLimit,
+  ChatViewRetraction,
   ChatViewSendResult,
+  ChatViewSettings,
+  ChatViewUsage,
+  ChatViewUsagePart,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
-import { claudeDecision, claudeWords, claudePlanFile } from '../../shared/claude-conversation'
+import {
+  claudeDecision,
+  claudePlanFile,
+  claudeWords,
+  namesPastedPicture,
+} from '../../shared/claude-conversation'
+import type { ContextFill } from '../../shared/info-bar'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
 import { ClaudeTranscript } from './claude-transcript'
-import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
+import {
+  commandOf,
+  NOT_BACK,
+  waitWhile,
+  type ChatPicture,
+  type SessionChats,
+} from './session-chats'
 
 /**
  * What the plugin of a session's chat view asks for: Claude Code's (see
@@ -123,9 +141,35 @@ export const chatViewReport = z.object({
         text: z.string(),
       }),
       z.object({ type: z.literal('calls'), uses }),
-      z.object({ type: z.literal('queued'), texts: z.array(z.string()) }),
+      z.object({
+        type: z.literal('queued'),
+        texts: z.array(z.string()),
+        // Of Pi and DeepSeek Harness: Hoot itself takes those of Claude Code back.
+        retractable: z.number().int().nonnegative().optional(),
+      }),
       // For DeepSeek Harness alone: all it asks now.
       z.object({ type: z.literal('asks'), asks: z.array(chatViewAsk) }),
+      z.object({
+        type: z.literal('settings'),
+        settings: z.object({
+          model: z.object({ provider: z.string().nullable(), id: z.string() }).nullable(),
+          effort: z.string().nullable(),
+          mode: z.string().nullable(),
+          modes: z.array(z.string()),
+        }),
+      }),
+      z.object({
+        type: z.literal('context'),
+        context: z
+          .object({
+            percent: z.number(),
+            tokens: z.number(),
+            window: z.number().nullable(),
+          })
+          .nullable(),
+      }),
+      // Claude Code alone: its own command asks for Enter in the terminal.
+      z.object({ type: z.literal('confirm') }),
     ]),
   ),
 })
@@ -161,10 +205,29 @@ type Command = { id: number } & (
   | { do: 'abort'; turn: string }
   /** For Pi and DeepSeek Harness: gives it a message, with the pictures at these paths, which only Pi takes apart from it. */
   | { do: 'send'; text: string; pictures: string[] }
+  /** For Pi and DeepSeek Harness: takes back a message it has yet to read, the last that says this, and tells whether that was done. */
+  | { do: 'retract'; text: string }
   /** For Pi and DeepSeek Harness: stops the turn, and gives the messages it had yet to read. */
   | { do: 'stop'; turn: string }
   /** For DeepSeek Harness alone: gives it the user's answer to what it asks. */
   | { do: 'answer'; ask: number; answer: ChatViewAnswer }
+  /** For Claude Code: runs `/model` or `/effort` between turns. */
+  | { do: 'pick'; what: 'model' | 'effort'; value: string }
+  /** For Pi and DeepSeek Harness: switches the model, optionally registering a provider in Pi first. */
+  | {
+      do: 'pickModel'
+      provider: string | null
+      model: string
+      register?: { name: string; reportedAs: string; config: Record<string, unknown> }
+    }
+  /** For Pi and DeepSeek Harness: changes the effort / thinking level. */
+  | { do: 'pickEffort'; effort: string }
+  /** For DeepSeek Harness: switches permission preset or plan mode. */
+  | { do: 'pickMode'; mode: string }
+  /** Has the agent compact the conversation context. */
+  | { do: 'compact' }
+  /** For Claude Code: reads context breakdown, rate limits, and cost. */
+  | { do: 'usage' }
 )
 
 /** What the plugin is answered. */
@@ -186,6 +249,10 @@ const COMMAND_MS = 8_000
 const ENTER_DELAY_MS = 50
 /** When to look whether Claude Code sent the text, after the Enter. */
 const SENT_CHECKS_MS = [100, 200, 400, 800]
+/** What is in the input box as the messages that wait are taken back into it, before it: they come with a line break. */
+const MARK = ' '
+/** When to look whether they are there. */
+const BACK_CHECKS_MS = [10, 20, 40, 80, 160]
 /** How long a turn may take to stop on Escape. */
 const STOP_MS = 400
 /** How long an agent may take to come to rest before its conversation goes back, and how often to look whether it has. */
@@ -196,6 +263,26 @@ const ESCAPE_MS = 600
 const ANSWERED_CHECKS_MS = [30, 50, 100, 200, 400, 800]
 /** How often to look whether a plan was edited elsewhere, as from the terminal. */
 const PLAN_CHECK_MS = 500
+/** How long Shift+Tab may take to move Claude Code to the next mode, and how often to look. */
+const MODE_STEP = { mostMs: 500, checkMs: 25, maxSteps: 6 }
+
+/** A model choice translated for the tool a session runs. */
+export type ResolvedPluginModel =
+  | { tool: 'claude'; model: string }
+  | {
+      tool: 'pi'
+      provider: string
+      model: string
+      register?: { name: string; reportedAs: string; config: Record<string, unknown> }
+    }
+  | { tool: 'deepseek'; provider: string | null; model: string }
+
+/** Pending setting changes queued while Claude Code is busy or waiting. */
+interface PendingClaude {
+  model?: { value: string; change: Extract<ChatViewChange, { model: string | null }> }
+  effort?: { value: string; change: Extract<ChatViewChange, { effort: string }> }
+  mode?: string
+}
 
 /** What a session's input box has, and how many messages were sent from it so far, which Pi's does not tell. */
 const inputBox = z.object({ text: z.string(), submitted: z.number().default(0) })
@@ -204,12 +291,28 @@ type InputBox = z.infer<typeof inputBox>
 /** A plugin that is connected, for its session, with what it asks by itself. */
 interface Link extends ChatViewState {
   connection: number
+  /** The messages its agent has yet to read, as the plugin told of them. */
+  queued: readonly string[]
+  /** Whether Claude Code has given them back just now, to be given all but one again, of which the window is not told. */
+  givesBack: boolean
   /** Its request that waits for something to do, with the view it feeds. */
   request: { view: number | null; answer(next: ChatViewNextAnswer): void } | null
   commands: Command[]
   /** What waits for the outcome of a command, by its id. */
   replies: Map<number, (value: unknown) => void>
   gone: NodeJS.Timeout | null
+  /** The last reported settings from the plugin, before pending overlays. */
+  rawSettings: ChatViewSettings | null
+  /** The settings told to the window, with missing modes removed and pending changes applied. */
+  settings: ChatViewSettings | null
+  /** How full the context window is, where reported by the plugin. */
+  context: ContextFill | null
+  /** Modes a Shift+Tab cycle skipped in Claude Code, so they are not offered again. */
+  missingModes: Set<string>
+  /** Changes queued while Claude Code is busy or waiting. */
+  pendingClaude: PendingClaude | null
+  /** Serializes Claude Code setting switches so they never interleave. */
+  claudeOps: Promise<void>
 }
 
 /** Something Claude Code asks, whose hook waits for the user's answer. */
@@ -221,6 +324,55 @@ interface PendingAsk {
   settle(answer: ChatViewAnswer | { words: string } | null): void
 }
 
+/** What a message that waits says: with the pictures sent with it to Pi. */
+function saidIn(tool: Link['tool'], text: string): string {
+  return tool === 'pi' ? piMessageText(text) : text
+}
+
+/** Whether a message has something that was pasted into the terminal, which only its input box has. */
+function hasPasted(text: string): boolean {
+  return namesPastedPicture(text) || text.includes('<pasted_content')
+}
+
+/**
+ * What the window is told of the messages that wait, of which the last
+ * `retractable` can be taken back. Claude Code gives back all or none.
+ */
+function queuedOf({ tool, status, queued }: Link, retractable = 0): ChatViewEvent {
+  const givesBack = tool === 'claude' && status !== 'waiting' && !queued.some(hasPasted)
+  return {
+    type: 'queued',
+    texts: queued.map((text) => saidIn(tool, text)),
+    retractable: givesBack ? queued.length : retractable,
+  }
+}
+
+/** What waited that is no message, if it says anything. */
+function others(text: string): { text: string; at: null }[] {
+  return text === '' ? [] : [{ text, at: null }]
+}
+
+/**
+ * The messages in what Claude Code gave back of those that `waited`, one
+ * below the other, each with its place among them: those it has not read
+ * yet, and what waited between them that is none, such as a command.
+ */
+function messagesIn(
+  back: string,
+  waited: readonly string[],
+): { text: string; at: number | null }[] {
+  let found: { text: string; at: number | null }[] = []
+  let rest = `\n${back}\n`
+  // It read the first ones first.
+  for (const [at, text] of [...waited.entries()].toReversed()) {
+    const begins = rest.lastIndexOf(`\n${text}\n`)
+    if (begins === -1) continue
+    found = [{ text, at }, ...others(rest.slice(begins + text.length + 2, -1)), ...found]
+    rest = rest.slice(0, begins + 1)
+  }
+  return [...others(rest.slice(1, -1)), ...found]
+}
+
 export interface ChatViewsOptions {
   /** Types into a session's terminal, as the user would. */
   write(sessionId: string, data: string): void
@@ -230,6 +382,106 @@ export interface ChatViewsOptions {
   tell(sessionId: string, events: ChatViewEvent[]): void
   /** The file Claude Code keeps the conversation of a session in; `null` where that is not known. */
   transcriptOf(sessionId: string): string | null
+  /** Translates a model choice in Hoot's names into the tool's own; `null` when it cannot run in this session. */
+  resolveModel?(
+    sessionId: string,
+    providerId: string,
+    model: string | null,
+  ): ResolvedPluginModel | null
+  /** Records a model or effort change made from the chat view. */
+  onChanged?(sessionId: string, change: ChatViewChange): void
+  /** Restores Claude Code's settings file keys written by `/model` or `/effort` once `run` completes. */
+  preserveClaudeSettings?<T>(sessionId: string, run: () => Promise<T>): Promise<T>
+}
+
+/** Maps a Claude Code breakdown category id to one of Hoot's usage part kinds. */
+function claudePartKind(id: unknown): ChatViewUsagePart['kind'] | null {
+  switch (id) {
+    case 'messages':
+      return 'messages'
+    case 'system_prompt':
+      return 'system'
+    case 'system_tools':
+    case 'mcp_tools':
+    case 'mcp_instructions':
+    case 'custom_agents':
+      return 'tools'
+    case 'memory_files':
+      return 'memory'
+    case 'skills':
+      return 'skills'
+    default:
+      return null
+  }
+}
+
+const PART_ORDER: readonly ChatViewUsagePart['kind'][] = [
+  'messages',
+  'tools',
+  'system',
+  'memory',
+  'skills',
+]
+
+/** Parses Claude Code's `$.session.usage({ breakdown: 'summary' })` into `ChatViewUsage`. */
+export function claudeUsageOf(raw: unknown): ChatViewUsage | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const data = raw as {
+    context?: {
+      breakdown?: {
+        categories?: Array<{ id?: unknown; tokens?: unknown; kind?: unknown }>
+      }
+    }
+    rateLimits?: Array<{ kind?: unknown; percentUsed?: unknown; resetsAt?: unknown }>
+    cost?: { usd?: unknown }
+  }
+  const totals = new Map<ChatViewUsagePart['kind'], number>()
+  for (const category of data.context?.breakdown?.categories ?? []) {
+    if (category.kind !== 'used' || typeof category.tokens !== 'number' || category.tokens <= 0) {
+      continue
+    }
+    const kind = claudePartKind(category.id)
+    if (kind !== null) totals.set(kind, (totals.get(kind) ?? 0) + category.tokens)
+  }
+  const parts: ChatViewUsagePart[] = PART_ORDER.flatMap((kind) => {
+    const tokens = totals.get(kind) ?? 0
+    return tokens > 0 ? [{ kind, tokens }] : []
+  })
+  const limits: ChatViewLimit[] = []
+  for (const entry of data.rateLimits ?? []) {
+    if (typeof entry.percentUsed !== 'number') continue
+    const minutes = entry.kind === 'five_hour' ? 300 : entry.kind === 'seven_day' ? 10_080 : null
+    if (minutes === null && entry.kind !== 'spend_limit') continue
+    const parsed = typeof entry.resetsAt === 'string' ? Date.parse(entry.resetsAt) : Number.NaN
+    limits.push({
+      minutes,
+      percent: entry.percentUsed,
+      resets: Number.isFinite(parsed) ? parsed : null,
+    })
+  }
+  const cost = typeof data.cost?.usd === 'number' ? data.cost.usd : null
+  return { parts, limits, cost }
+}
+
+/** Applies missing-mode filtering and pending Claude Code overrides to raw plugin settings. */
+function shownSettingsOf(link: Link): ChatViewSettings | null {
+  const base = link.rawSettings
+  if (base === null) return null
+  const modes =
+    link.missingModes.size === 0
+      ? base.modes
+      : base.modes.filter((mode) => !link.missingModes.has(mode))
+  const pending = link.pendingClaude
+  if (pending === null) return { ...base, modes }
+  return {
+    model:
+      pending.model !== undefined
+        ? { provider: base.model?.provider ?? null, id: pending.model.value }
+        : base.model,
+    effort: pending.effort !== undefined ? pending.effort.value : base.effort,
+    mode: pending.mode !== undefined ? pending.mode : base.mode,
+    modes,
+  }
 }
 
 /** A view the window shows, which has so many rows of the conversation at least. */
@@ -263,10 +515,22 @@ export class ChatViews implements SessionChats {
 
   list(): Record<string, ChatViewState> {
     return Object.fromEntries(
-      [...this.links].map(([sessionId, { tool, status, since, waitingFor, turn, compacting }]) => [
-        sessionId,
-        { tool, status, since, waitingFor, turn, compacting, asks: this.asksOf(sessionId) },
-      ]),
+      [...this.links].map(
+        ([sessionId, { tool, status, since, waitingFor, turn, compacting, settings, context }]) => [
+          sessionId,
+          {
+            tool,
+            status,
+            since,
+            waitingFor,
+            turn,
+            compacting,
+            asks: this.asksOf(sessionId),
+            ...(settings !== null && { settings }),
+            ...(context !== null && { context }),
+          },
+        ],
+      ),
     )
   }
 
@@ -328,20 +592,53 @@ export class ChatViews implements SessionChats {
     }
     const feeds = shown()
     const told = events
-      .filter(({ type }) => type === 'state' || type === 'asks' || feeds !== undefined)
+      .filter(
+        ({ type }) =>
+          type === 'state' ||
+          type === 'asks' ||
+          type === 'settings' ||
+          type === 'context' ||
+          type === 'confirm' ||
+          feeds !== undefined,
+      )
       .map((event) => {
         if (event.type === 'rows' && feeds?.transcript !== undefined) {
           return { ...event, rows: feeds.transcript.complete(event.rows) }
         }
-        return event.type === 'queued' && link.tool === 'pi'
-          ? { ...event, texts: event.texts.map(piMessageText) }
-          : event
+        return event
       })
+    const waited = link.status === 'waiting'
     for (const event of told) {
+      if (event.type === 'confirm') this.options.write(sessionId, '\r')
       if (event.type === 'state') this.changed(sessionId, link, event)
       if (event.type === 'asks') link.asks = event.asks
+      if (event.type === 'rows' && event.reset) link.queued = []
+      if (event.type === 'queued') link.queued = event.texts
+      if (event.type === 'settings') {
+        link.rawSettings = event.settings
+        link.settings = shownSettingsOf(link)
+      }
+      if (event.type === 'context') link.context = event.context
     }
-    if (told.length > 0) this.options.tell(sessionId, told)
+    const news = told.flatMap((event): ChatViewEvent[] => {
+      if (event.type === 'confirm') return []
+      if (event.type === 'settings') {
+        return link.settings === null ? [] : [{ type: 'settings', settings: link.settings }]
+      }
+      if (event.type !== 'queued') return [event]
+      return link.givesBack ? [] : [queuedOf(link, event.retractable)]
+    })
+    // While Claude Code asks something, its input box takes nothing, and so gives nothing back.
+    const isOther = link.tool === 'claude' && waited !== (link.status === 'waiting')
+    if (isOther && link.queued.length > 0 && !link.givesBack) news.push(queuedOf(link))
+    if (news.length > 0) this.options.tell(sessionId, news)
+    if (link.tool === 'claude' && link.pendingClaude !== null) {
+      const canRunMode = link.pendingClaude.mode !== undefined && link.status !== 'waiting'
+      const canRunPick =
+        (link.pendingClaude.model !== undefined || link.pendingClaude.effort !== undefined) &&
+        link.status === 'idle'
+      if (canRunMode || canRunPick) void this.flushClaude(sessionId, link)
+    }
     return true
   }
 
@@ -425,6 +722,8 @@ export class ChatViews implements SessionChats {
 
   close(sessionId: string): void {
     this.views.delete(sessionId)
+    const link = this.links.get(sessionId)
+    if (link !== undefined) link.queued = []
     this.wake(sessionId)
   }
 
@@ -452,6 +751,11 @@ export class ChatViews implements SessionChats {
       return 'sent'
     }
     await this.goesOn(sessionId)
+    return this.enter(sessionId, text)
+  }
+
+  /** Has Claude Code take a text from its input box, as Enter does. */
+  private async enter(sessionId: string, text: string): Promise<ChatViewSendResult> {
     // With the caret at its start: after the name of a file Enter completes that, and after a backslash it starts a new line.
     const filled = await this.fill(sessionId, text, 0)
     if (filled === null) return 'refused'
@@ -465,6 +769,66 @@ export class ChatViews implements SessionChats {
       if (box === null || box.text === '' || box.submitted > filled.submitted) return 'sent'
     }
     return 'unsent'
+  }
+
+  async retract(sessionId: string, text: string): Promise<ChatViewRetraction> {
+    const link = this.links.get(sessionId)
+    const at = link?.queued.findLastIndex((told) => saidIn(link.tool, told) === text) ?? -1
+    if (link === undefined || at === -1) return NOT_BACK
+    if (link.tool === 'claude') return this.retractFromClaude(sessionId, link, at)
+    const { queued } = link
+    const isBack = (await this.command(sessionId, { do: 'retract', text: queued[at]! })) === true
+    // The plugin tells of it a moment later.
+    if (isBack) await waitWhile(() => link.queued === queued)
+    return { isBack, rest: '' }
+  }
+
+  /**
+   * Claude Code gives back all the messages that wait at once, into its input
+   * box, as the user presses Up there; the others are sent again, in their
+   * order. What was in the box is there again afterwards.
+   */
+  private async retractFromClaude(
+    sessionId: string,
+    link: Link,
+    index: number,
+  ): Promise<ChatViewRetraction> {
+    const { queued } = link
+    const box = await this.box(sessionId)
+    // The picture of one that is written there would not be with it afterwards.
+    if (box === null || namesPastedPicture(box.text)) return NOT_BACK
+    link.givesBack = true
+    try {
+      const back = await this.allBack(sessionId)
+      if (back === null) return NOT_BACK
+      const found = messagesIn(back, queued)
+      const isBack = found.some(({ at }) => at === index)
+      const again = found.filter(({ at }) => at !== index).map(({ text }) => text)
+      for (const [at, text] of again.entries()) {
+        if ((await this.enter(sessionId, text)) === 'sent') continue
+        return { isBack, rest: again.slice(at).join('\n\n') }
+      }
+      await waitWhile(() => link.queued === queued)
+      return { isBack, rest: '' }
+    } finally {
+      await this.fill(sessionId, box.text)
+      link.givesBack = false
+      this.options.tell(sessionId, [queuedOf(link)])
+    }
+  }
+
+  /** Has Claude Code put the messages that wait into its input box, and gives them; `null` where none does any more. */
+  private async allBack(sessionId: string): Promise<string | null> {
+    if ((await this.fill(sessionId, MARK)) === null) return null
+    this.options.write(sessionId, '\x1b[A')
+    for (const wait of BACK_CHECKS_MS) {
+      await sleep(wait)
+      const { text = '' } = (await this.box(sessionId)) ?? {}
+      if (text.endsWith(`\n${MARK}`)) return text.slice(0, -`\n${MARK}`.length)
+    }
+    // It went to the last message of its history instead.
+    this.options.write(sessionId, '\x1b[B')
+    return null
   }
 
   /** Waits for Claude Code to go on, where it was answered just now: it takes no text before that. */
@@ -549,6 +913,207 @@ export class ChatViews implements SessionChats {
     return listed.success ? listed.data : []
   }
 
+  async change(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return false
+    if (link.tool === 'claude') return this.changeClaude(sessionId, link, change)
+    if (link.tool === 'pi') return this.changePi(sessionId, change)
+    return this.changeDeepSeek(sessionId, change)
+  }
+
+  async compact(sessionId: string): Promise<boolean> {
+    if (!this.links.has(sessionId)) return false
+    return (await this.command(sessionId, { do: 'compact' })) === true
+  }
+
+  async usage(sessionId: string): Promise<ChatViewUsage | null> {
+    const link = this.links.get(sessionId)
+    if (link?.tool !== 'claude') return null
+    return claudeUsageOf(await this.command(sessionId, { do: 'usage' }))
+  }
+
+  private tellSettings(sessionId: string, link: Link): void {
+    link.settings = shownSettingsOf(link)
+    if (link.settings !== null) {
+      this.options.tell(sessionId, [{ type: 'settings', settings: link.settings }])
+    }
+  }
+
+  private async changeClaude(
+    sessionId: string,
+    link: Link,
+    change: ChatViewChange,
+  ): Promise<boolean> {
+    if ('mode' in change) {
+      if (link.missingModes.has(change.mode)) return false
+      if (link.status === 'waiting') {
+        link.pendingClaude = { ...link.pendingClaude, mode: change.mode }
+        this.tellSettings(sessionId, link)
+        return true
+      }
+      return this.runClaudeOp(link, () => this.cycleClaudeMode(sessionId, link, change.mode))
+    }
+    if ('model' in change) {
+      const resolved = this.options.resolveModel?.(sessionId, change.providerId, change.model)
+      if (resolved?.tool !== 'claude') return false
+      if (link.status !== 'idle') {
+        link.pendingClaude = {
+          ...link.pendingClaude,
+          model: { value: resolved.model, change },
+        }
+        this.tellSettings(sessionId, link)
+        return true
+      }
+      return this.runClaudeOp(link, () =>
+        this.pickClaude(sessionId, 'model', resolved.model, change),
+      )
+    }
+    if (link.status !== 'idle') {
+      link.pendingClaude = {
+        ...link.pendingClaude,
+        effort: { value: change.effort, change },
+      }
+      this.tellSettings(sessionId, link)
+      return true
+    }
+    return this.runClaudeOp(link, () => this.pickClaude(sessionId, 'effort', change.effort, change))
+  }
+
+  private runClaudeOp(link: Link, op: () => Promise<boolean>): Promise<boolean> {
+    const next = link.claudeOps.then(op, op)
+    link.claudeOps = next.then(
+      () => {},
+      () => {},
+    )
+    return next
+  }
+
+  private async pickClaude(
+    sessionId: string,
+    what: 'model' | 'effort',
+    value: string,
+    change: ChatViewChange,
+  ): Promise<boolean> {
+    const run = async () => (await this.command(sessionId, { do: 'pick', what, value })) === true
+    const ok =
+      this.options.preserveClaudeSettings === undefined
+        ? await run()
+        : await this.options.preserveClaudeSettings(sessionId, run)
+    if (ok) this.options.onChanged?.(sessionId, change)
+    return ok
+  }
+
+  private async cycleClaudeMode(sessionId: string, link: Link, wanted: string): Promise<boolean> {
+    const start = link.rawSettings?.mode ?? null
+    if (start === wanted) return true
+    const stopped = () => this.links.get(sessionId) !== link || link.status === 'waiting'
+    for (let step = 0; step < MODE_STEP.maxSteps; step += 1) {
+      if (stopped()) return false
+      const before = link.rawSettings?.mode ?? null
+      this.options.write(sessionId, '\x1b[Z')
+      let changed = false
+      for (let waited = 0; waited < MODE_STEP.mostMs; waited += MODE_STEP.checkMs) {
+        await sleep(MODE_STEP.checkMs)
+        if (stopped()) return false
+        if ((link.rawSettings?.mode ?? null) !== before) {
+          changed = true
+          break
+        }
+      }
+      if (!changed) return false
+      const now = link.rawSettings?.mode ?? null
+      if (now === wanted) return true
+      if (start !== null && now === start) {
+        link.missingModes.add(wanted)
+        this.tellSettings(sessionId, link)
+        return false
+      }
+    }
+    return false
+  }
+
+  private async flushClaude(sessionId: string, link: Link): Promise<void> {
+    await this.runClaudeOp(link, async () => {
+      if (this.links.get(sessionId) !== link || link.pendingClaude === null) return false
+      const pending = link.pendingClaude
+      if (pending.mode !== undefined && link.status !== 'waiting') {
+        const mode = pending.mode
+        delete pending.mode
+        if (pending.model === undefined && pending.effort === undefined) link.pendingClaude = null
+        await this.cycleClaudeMode(sessionId, link, mode)
+      }
+      if (link.status !== 'idle') {
+        this.tellSettings(sessionId, link)
+        return true
+      }
+      if (pending.model !== undefined) {
+        const { value, change } = pending.model
+        delete pending.model
+        if (pending.effort === undefined && pending.mode === undefined) link.pendingClaude = null
+        await this.pickClaude(sessionId, 'model', value, change)
+      }
+      if (pending.effort !== undefined && link.status === 'idle') {
+        const { value, change } = pending.effort
+        delete pending.effort
+        if (pending.model === undefined && pending.mode === undefined) link.pendingClaude = null
+        await this.pickClaude(sessionId, 'effort', value, change)
+      }
+      if (
+        link.pendingClaude !== null &&
+        link.pendingClaude.model === undefined &&
+        link.pendingClaude.effort === undefined &&
+        link.pendingClaude.mode === undefined
+      ) {
+        link.pendingClaude = null
+      }
+      this.tellSettings(sessionId, link)
+      return true
+    })
+  }
+
+  private async changePi(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    if ('mode' in change) return false
+    if ('effort' in change) {
+      const ok =
+        (await this.command(sessionId, { do: 'pickEffort', effort: change.effort })) === true
+      if (ok) this.options.onChanged?.(sessionId, change)
+      return ok
+    }
+    const resolved = this.options.resolveModel?.(sessionId, change.providerId, change.model)
+    if (resolved?.tool !== 'pi') return false
+    const ok =
+      (await this.command(sessionId, {
+        do: 'pickModel',
+        provider: resolved.provider,
+        model: resolved.model,
+        ...(resolved.register !== undefined && { register: resolved.register }),
+      })) === true
+    if (ok) this.options.onChanged?.(sessionId, change)
+    return ok
+  }
+
+  private async changeDeepSeek(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    if ('mode' in change) {
+      return (await this.command(sessionId, { do: 'pickMode', mode: change.mode })) === true
+    }
+    if ('effort' in change) {
+      const ok =
+        (await this.command(sessionId, { do: 'pickEffort', effort: change.effort })) === true
+      if (ok) this.options.onChanged?.(sessionId, change)
+      return ok
+    }
+    const resolved = this.options.resolveModel?.(sessionId, change.providerId, change.model)
+    if (resolved?.tool !== 'deepseek') return false
+    const ok =
+      (await this.command(sessionId, {
+        do: 'pickModel',
+        provider: resolved.provider,
+        model: resolved.model,
+      })) === true
+    if (ok) this.options.onChanged?.(sessionId, change)
+    return ok
+  }
+
   /** The session ended, or is gone. */
   forget(sessionId: string): void {
     this.views.delete(sessionId)
@@ -620,10 +1185,18 @@ export class ChatViews implements SessionChats {
       waitingFor: null,
       turn: null,
       asks: [],
+      queued: [],
+      givesBack: false,
       request: null,
       commands: [],
       replies: new Map(),
       gone: null,
+      rawSettings: null,
+      settings: null,
+      context: null,
+      missingModes: new Set(),
+      pendingClaude: null,
+      claudeOps: Promise.resolve(),
     }
     this.links.set(sessionId, link)
     if (before === undefined) this.options.tell(sessionId, [{ type: 'available', tool }])

@@ -12,13 +12,15 @@ import { parseInfoBarReport, type InfoBarReport } from '../../shared/info-bar'
 
 describe('contextFill', () => {
   it('counts against the window the breakdown measures against, else against the whole window', () => {
-    expect(
-      contextFill({ context: { tokens: 135_700, percent: 14, breakdown: { percentage: 34 } } }),
-    ).toEqual({ percent: 34, tokens: 135_700 })
-    expect(contextFill({ context: { tokens: 135_700, percent: 14 } })).toEqual({
-      percent: 14,
+    const context = { tokens: 135_700, percent: 14, window: 1_000_000 }
+    const breakdown = { percentage: 34, maxTokens: 400_000 }
+    expect(contextFill({ context: { ...context, breakdown } })).toEqual({
+      percent: 34,
       tokens: 135_700,
+      window: 400_000,
     })
+    expect(contextFill({ context })).toEqual(context)
+    expect(contextFill({ context: { tokens: 135_700, percent: 14 } })?.window).toBeNull()
   })
 
   it('tells nothing before the live window’s first answer', () => {
@@ -43,7 +45,11 @@ async function session(env: Record<string, string>) {
   }) as Parameters<typeof Register>[0])
   const writes: Array<{ path: string; report: InfoBarReport }> = []
   let usage: unknown = {
-    context: { tokens: 1_000, percent: 10, breakdown: { percentage: 26, modelLabel: 'Opus 5.5' } },
+    context: {
+      tokens: 1_000,
+      percent: 10,
+      breakdown: { percentage: 26, maxTokens: 4_000, modelLabel: 'Opus 5.5' },
+    },
   }
   const $ = {
     env: { get: async (name: string) => env[name] },
@@ -113,14 +119,14 @@ describe("the plugin's hooks", () => {
       model: 'claude-opus-5-5',
       modelLabel: 'Opus 5.5',
       effort: null,
-      context: { percent: 26, tokens: 1_000 },
+      context: { percent: 26, tokens: 1_000, window: 4_000 },
     })
     // Each request reads the context as far as the conversation went.
     claude.setUsage({
       context: {
         tokens: 2_000,
         percent: 20,
-        breakdown: { percentage: 31, modelLabel: 'Opus 5.5' },
+        breakdown: { percentage: 31, maxTokens: 6_500, modelLabel: 'Opus 5.5' },
       },
     })
     expect(await claude.step({ model: 'claude-opus-5-5', effort: 'xhigh' })).toEqual({
@@ -129,7 +135,7 @@ describe("the plugin's hooks", () => {
     })
     expect(claude.last()).toMatchObject({
       effort: 'xhigh',
-      context: { percent: 31, tokens: 2_000 },
+      context: { percent: 31, tokens: 2_000, window: 6_500 },
     })
     // A subagent's request changes nothing.
     const writes = claude.writes.length
@@ -183,9 +189,12 @@ describe("the plugin's hooks", () => {
 
   it('tells no context once the conversation starts over, until its first answer', async () => {
     const claude = await session({ HOOT_INFO_BAR_FILE: '/hoot/s.json' })
-    claude.setUsage({ context: { tokens: 500, percent: 10 } })
+    claude.setUsage({ context: { tokens: 500, percent: 10, window: 5_000 } })
     await claude.start()
-    expect(claude.last()).toMatchObject({ modelLabel: null, context: { percent: 10, tokens: 500 } })
+    expect(claude.last()).toMatchObject({
+      modelLabel: null,
+      context: { percent: 10, tokens: 500, window: 5_000 },
+    })
     claude.setUsage({ context: { percent: 0 } })
     await claude.measure()
     expect(claude.last()?.context).toBeNull()

@@ -135,6 +135,17 @@ export function useReadyWork(
   return readyWork(useReadChanges(projectRoot, worktreePath, state, 'stopped'))
 }
 
+/** The files a worktree changed so far, also while its agents work; `null` before they are read, and without a worktree. */
+export function useWorktreeChanges(
+  projectRoot: string,
+  worktreePath: string | null,
+): readonly ChangedFile[] | null {
+  const state = useAppStore(({ sessions }) =>
+    worktreePath === null ? null : agentsIn(sessions, worktreePath).state,
+  )
+  return useReadChanges(projectRoot, worktreePath, state, 'always').files
+}
+
 /** The colors of lines added and removed, as Git's: the green and the red of `TEXT_COLORS`. */
 export const COUNT_COLORS =
   '[--changes-added:color-mix(in_srgb,var(--color-emerald-500)_65%,contrast-color(var(--background)))] [--changes-removed:color-mix(in_srgb,var(--destructive)_75%,contrast-color(var(--background)))]'

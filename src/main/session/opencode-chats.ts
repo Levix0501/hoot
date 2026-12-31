@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import {
   eventsAfterRows,
   NOTHING_AFTER_ROWS,
@@ -11,13 +12,20 @@ import {
   ROWS_ALONE,
   type ChatViewAnswer,
   type ChatViewAsk,
+  type ChatViewChange,
   type ChatViewCommand,
   type ChatViewEvent,
+  type ChatViewLimit,
   type ChatViewRow,
+  type ChatViewRetraction,
   type ChatViewSendResult,
+  type ChatViewSettings,
+  type ChatViewUsage,
+  type ChatViewUsagePart,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
 import { fieldsOf, listOf, textOf, type Fields } from '../../shared/conversation-parts'
+import type { ContextFill } from '../../shared/info-bar'
 import type { ChatViewState } from '../../shared/ipc'
 import {
   openCodeAgentName,
@@ -48,8 +56,9 @@ import {
 import type { OpenCodeShown } from './opencode-plugin'
 import {
   commandOf,
+  NOT_BACK,
+  waitWhile,
   pictureIn,
-  turnEnded,
   type ChatPicture,
   type SessionChats,
 } from './session-chats'
@@ -163,7 +172,25 @@ interface Link {
   /** How many rows the window wants of the conversation; `null` while it does not show it. */
   rows: number | null
   page: Page | null
-  told: Pick<ChatViewState, 'status' | 'since' | 'turn' | 'compacting' | 'asks'>
+  /** Primary agents offered by the server, in its order (e.g. `build`, `plan`). */
+  agents: string[]
+  /** Settings picked in the chat view, overriding the terminal's `shown` until that changes. */
+  picked: {
+    agent?: string
+    model?: { providerID: string; id: string; variant?: string }
+  }
+  /** Last terminal state read from `options.shown`. */
+  lastShown: OpenCodeShown | null
+  /** Current model, variant and agent reported to the window. */
+  settings: ChatViewSettings | null
+  /** Latest context window occupancy. */
+  context: ContextFill | null
+  /** Session cost in USD, if reported. */
+  cost: number | null
+  told: Pick<ChatViewState, 'status' | 'since' | 'turn' | 'compacting' | 'asks'> & {
+    settings: ChatViewSettings | null
+    context: ContextFill | null
+  }
 }
 
 export interface OpenCodeChatsOptions {
@@ -176,6 +203,14 @@ export interface OpenCodeChatsOptions {
   programState(sessionId: string): Promise<ProgramState | null>
   /** Tells the window of a session's chat view, what happened at once in one go. */
   tell(sessionId: string, events: ChatViewEvent[]): void
+  /** Resolves a model choice in Hoot's names into OpenCode's `{ providerID, id }`. */
+  resolveModel?(
+    sessionId: string,
+    providerId: string,
+    model: string | null,
+  ): { providerID: string; id: string } | null
+  /** Records a model or effort change made from the chat view. */
+  onChanged?(sessionId: string, change: ChatViewChange): void
 }
 
 const NOTHING_TOLD: Link['told'] = {
@@ -184,6 +219,106 @@ const NOTHING_TOLD: Link['told'] = {
   turn: null,
   compacting: false,
   asks: [],
+  settings: null,
+  context: null,
+}
+
+const OC_PART_ORDER: readonly ChatViewUsagePart['kind'][] = [
+  'messages',
+  'tools',
+  'system',
+  'memory',
+  'skills',
+]
+
+function openCodePartKind(id: unknown): ChatViewUsagePart['kind'] | null {
+  switch (id) {
+    case 'chat':
+    case 'reasoning':
+    case 'media':
+    case 'compaction':
+    case 'notices':
+      return 'messages'
+    case 'baseline':
+      return 'system'
+    case 'codemode':
+    case 'files':
+    case 'shell':
+    case 'agents':
+    case 'mcp':
+    case 'cm_catalog':
+      return 'tools'
+    case 'agents_global':
+    case 'agents_local':
+      return 'memory'
+    case 'skills':
+      return 'skills'
+    default:
+      return null
+  }
+}
+
+function openCodeContextOf(data: Fields): ContextFill | null {
+  const win = fieldsOf(data.window)
+  const tokens = typeof win.measured === 'number' ? win.measured : null
+  const limit = typeof win.limit === 'number' ? win.limit : null
+  if (tokens === null || limit === null || limit <= 0) return null
+  return { percent: Math.min(100, (tokens / limit) * 100), tokens, window: limit }
+}
+
+function openCodePartsOf(data: Fields): ChatViewUsagePart[] {
+  const totals = new Map<ChatViewUsagePart['kind'], number>()
+  for (const bucket of listOf(data.buckets)) {
+    const tokens = typeof bucket.tokens === 'number' ? bucket.tokens : 0
+    if (tokens <= 0) continue
+    const kind = openCodePartKind(bucket.id)
+    if (kind !== null) totals.set(kind, (totals.get(kind) ?? 0) + tokens)
+  }
+  return OC_PART_ORDER.flatMap((kind) => {
+    const tokens = totals.get(kind) ?? 0
+    return tokens > 0 ? [{ kind, tokens }] : []
+  })
+}
+
+function openCodeLimitsOf(data: Fields): ChatViewLimit[] {
+  const limits: ChatViewLimit[] = []
+  const go = fieldsOf(data.go)
+  for (const [key, minutes] of [
+    ['rolling', 300],
+    ['weekly', 10_080],
+  ] as const) {
+    const meter = fieldsOf(go[key])
+    if (typeof meter.percent !== 'number') continue
+    limits.push({
+      minutes,
+      percent: meter.percent,
+      resets: typeof meter.resetsAt === 'number' ? meter.resetsAt : null,
+    })
+  }
+  for (const budget of listOf(data.budgets)) {
+    const limit = typeof budget.limit === 'number' ? budget.limit : 0
+    const spent = typeof budget.spent === 'number' ? budget.spent : 0
+    if (limit <= 0) continue
+    limits.push({
+      minutes: null,
+      percent: (spent / limit) * 100,
+      resets: typeof budget.resetsAt === 'number' ? budget.resetsAt : null,
+    })
+  }
+  return limits
+}
+
+function openCodeModelRefOf(value: unknown): {
+  providerID: string
+  id: string
+  variant?: string
+} | null {
+  const fields = fieldsOf(value)
+  const providerID = textOf(fields.providerID)
+  const id = textOf(fields.id ?? fields.modelID)
+  if (providerID === '' || id === '') return null
+  const variant = textOf(fields.variant)
+  return variant === '' ? { providerID, id } : { providerID, id, variant }
 }
 
 function pathOf(conversation: string): string {
@@ -258,7 +393,14 @@ export class OpenCodeChats implements SessionChats {
         .filter(({ host }) => host.connection !== null)
         .map((link) => [
           link.sessionId,
-          { tool: 'opencode', waitingFor: null, since: link.told.since, ...this.stateOf(link) },
+          {
+            tool: 'opencode',
+            waitingFor: null,
+            since: link.told.since,
+            ...this.stateOf(link),
+            ...(link.settings !== null && { settings: link.settings }),
+            ...(link.context !== null && { context: link.context }),
+          },
         ]),
     )
   }
@@ -292,6 +434,12 @@ export class OpenCodeChats implements SessionChats {
       skills: new Set(),
       rows: null,
       page: null,
+      agents: [],
+      picked: {},
+      lastShown: null,
+      settings: null,
+      context: null,
+      cost: null,
       told: NOTHING_TOLD,
     }
     this.links.set(sessionId, link)
@@ -365,21 +513,26 @@ export class OpenCodeChats implements SessionChats {
     )
     if (asked?.ask != null && command === null) {
       this.answer(sessionId, asked.ask.id, { allow: false })
-      await turnEnded(() => this.stateOf(link).turn !== null)
+      await waitWhile(() => this.stateOf(link).turn !== null)
     }
     const before = link.conversation
     const shown = await this.look(link)
     if (link.conversation !== before) void this.read(link)
+    const wantedAgent = link.picked.agent ?? shown?.agent ?? null
+    const wantedModel = link.picked.model ?? shown?.model ?? null
     try {
-      const path = pathOf(link.conversation ?? (await this.begin(link, connection, shown)))
-      if (shown !== null && shown.agent !== null) {
+      const path = pathOf(
+        link.conversation ??
+          (await this.begin(link, connection, { agent: wantedAgent, model: wantedModel })),
+      )
+      if (wantedAgent !== null) {
         const { agent } = fieldsOf((await connection.request('GET', path)).data)
-        if (agent !== shown.agent) {
-          await connection.request('POST', `${path}/agent`, { agent: shown.agent })
+        if (agent !== wantedAgent) {
+          await connection.request('POST', `${path}/agent`, { agent: wantedAgent })
         }
       }
-      if (shown !== null && shown.model !== null) {
-        await connection.request('POST', `${path}/model`, { model: shown.model })
+      if (wantedModel !== null) {
+        await connection.request('POST', `${path}/model`, { model: wantedModel })
       }
       const [to, body] = messageFor(link, command, words, pictures)
       await connection.request('POST', `${path}/${to}`, body)
@@ -388,6 +541,20 @@ export class OpenCodeChats implements SessionChats {
       console.error('OpenCode did not take a message:', error)
       return 'refused'
     }
+  }
+
+  async retract(sessionId: string, text: string): Promise<ChatViewRetraction> {
+    const link = this.links.get(sessionId)
+    const page = link?.page
+    if (link === undefined || page == null || page.conversation === null) return NOT_BACK
+    const message = unread(page.read).findLast((each) => each.text === text)
+    if (message === undefined) return NOT_BACK
+    const { id } = message
+    const path = `${pathOf(page.conversation)}/inbox/${encodeURIComponent(id)}`
+    if ((await this.request(link.host, 'DELETE', path)) === null) return NOT_BACK
+    // The server says as much of one that was read by then, which is in the conversation.
+    await waitWhile(() => page.read.inbox.some((item) => item.id === id))
+    return { isBack: !page.read.messages.some((read) => read.id === id), rest: '' }
   }
 
   async stop(sessionId: string): Promise<string> {
@@ -415,6 +582,148 @@ export class OpenCodeChats implements SessionChats {
     await post(`/api/experimental/session/${encodeURIComponent(conversation)}/wait`)
     await post(`${path}/revert/commit`)
     return (await post(`${path}/revert/stage`, { messageID: before, files: false })) !== null
+  }
+
+  async change(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    if (link === undefined || link.host.connection === null) return false
+    if ('mode' in change) {
+      if (link.conversation !== null) {
+        const res = await this.request(link.host, 'POST', `${pathOf(link.conversation)}/agent`, {
+          agent: change.mode,
+        })
+        if (res === null) return false
+      }
+      link.picked.agent = change.mode
+      this.setSettings(link, { mode: change.mode })
+      return true
+    }
+    if ('model' in change) {
+      const resolved =
+        this.options.resolveModel?.(sessionId, change.providerId, change.model) ?? null
+      if (resolved === null) return false
+      const model = { providerID: resolved.providerID, id: resolved.id }
+      if (link.conversation !== null) {
+        const res = await this.request(link.host, 'POST', `${pathOf(link.conversation)}/model`, {
+          model,
+        })
+        if (res === null) return false
+      }
+      link.picked.model = model
+      this.setSettings(link, {
+        model: { provider: model.providerID, id: model.id },
+        effort: null,
+      })
+      this.options.onChanged?.(sessionId, change)
+      return true
+    }
+    const current = link.picked.model ?? link.lastShown?.model ?? null
+    const providerID = current?.providerID ?? link.settings?.model?.provider ?? null
+    const id = current?.id ?? link.settings?.model?.id ?? null
+    if (providerID === null || id === null) return false
+    const model = { providerID, id, variant: change.effort }
+    if (link.conversation !== null) {
+      const res = await this.request(link.host, 'POST', `${pathOf(link.conversation)}/model`, {
+        model,
+      })
+      if (res === null) return false
+    }
+    link.picked.model = model
+    this.setSettings(link, { effort: change.effort })
+    this.options.onChanged?.(sessionId, change)
+    return true
+  }
+
+  async compact(sessionId: string): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    if (link === undefined || link.conversation === null || link.host.connection === null) {
+      return false
+    }
+    return (
+      (await this.request(link.host, 'POST', `${pathOf(link.conversation)}/compact`, {})) !== null
+    )
+  }
+
+  async usage(sessionId: string): Promise<ChatViewUsage | null> {
+    const link = this.links.get(sessionId)
+    if (link === undefined || link.host.connection === null) return null
+    const [contextRes, limitsRes] = await Promise.all([
+      link.conversation === null
+        ? Promise.resolve(null)
+        : this.request(
+            link.host,
+            'GET',
+            `/api/experimental/session/${encodeURIComponent(link.conversation)}/context/usage`,
+            undefined,
+            true,
+          ),
+      this.request(
+        link.host,
+        'GET',
+        inFolder('/api/experimental/usage/limits', link.folder),
+        undefined,
+        true,
+      ),
+    ])
+    const contextData = fieldsOf(contextRes?.data)
+    const context = openCodeContextOf(contextData)
+    if (context !== null) {
+      link.context = context
+      this.update(link)
+    }
+    return {
+      parts: openCodePartsOf(contextData),
+      limits: openCodeLimitsOf(fieldsOf(limitsRes?.data)),
+      cost: link.cost,
+    }
+  }
+
+  private setSettings(link: Link, patch: Partial<ChatViewSettings>): void {
+    const base: ChatViewSettings = link.settings ?? {
+      model: null,
+      effort: null,
+      mode: null,
+      modes: link.agents,
+    }
+    link.settings = { ...base, ...patch, modes: patch.modes ?? link.agents }
+    this.update(link)
+  }
+
+  private async loadAgents(link: Link): Promise<void> {
+    const listed = await this.request(
+      link.host,
+      'GET',
+      inFolder('/api/agent', link.folder),
+      undefined,
+      true,
+    )
+    const agents = listOf(listed?.data)
+      .filter(
+        (entry) => entry.hidden !== true && (entry.mode === 'primary' || entry.mode === 'all'),
+      )
+      .map((entry) => textOf(entry.id) || textOf(entry.name))
+      .filter((name) => name !== '')
+    if (agents.length === 0) return
+    link.agents = agents
+    this.setSettings(link, { modes: agents })
+  }
+
+  private async readContext(link: Link): Promise<void> {
+    const { conversation } = link
+    if (conversation === null || link.host.connection === null) return
+    const res = await this.request(
+      link.host,
+      'GET',
+      `/api/experimental/session/${encodeURIComponent(conversation)}/context/usage`,
+      undefined,
+      true,
+    )
+    if (link.conversation !== conversation || res === null) return
+    const context = openCodeContextOf(fieldsOf(res.data))
+    if (context !== null) {
+      link.context = context
+      this.update(link)
+    }
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
@@ -487,12 +796,13 @@ export class OpenCodeChats implements SessionChats {
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
     body?: object,
+    quiet = false,
   ): Promise<Fields | null> {
     if (connection === null) return null
     try {
       return await connection.request(method, path, body)
     } catch (error) {
-      console.error('OpenCode did not do what its chat asked:', error)
+      if (!quiet) console.error('OpenCode did not do what its chat asked:', error)
       return null
     }
   }
@@ -553,6 +863,8 @@ export class OpenCodeChats implements SessionChats {
 
   private connected(link: Link): void {
     this.options.tell(link.sessionId, [{ type: 'available', tool: 'opencode' }])
+    void this.loadAgents(link)
+    void this.look(link)
     this.update(link)
   }
 
@@ -568,6 +880,8 @@ export class OpenCodeChats implements SessionChats {
   private unavailable(link: Link): void {
     this.leavePage(link)
     link.rows = null
+    link.settings = null
+    link.context = null
     link.told = NOTHING_TOLD
     this.options.tell(link.sessionId, [{ type: 'available', tool: null }])
   }
@@ -700,6 +1014,19 @@ export class OpenCodeChats implements SessionChats {
         settle(({ conversation }) => conversation === data.sessionID)
     }
     if (data.sessionID !== page.conversation) return
+    if (type === 'session.model.selected') {
+      const ref = openCodeModelRefOf(data.model)
+      if (ref !== null) {
+        link.picked.model = ref
+        this.setSettings(link, {
+          model: { provider: ref.providerID, id: ref.id },
+          effort: ref.variant ?? null,
+        })
+      }
+    }
+    if (type === 'session.step.ended' || type === 'session.execution.succeeded') {
+      void this.readContext(link)
+    }
     page.read = withOpenCodeEvent(page.read, event)
     if (type === 'session.moved') {
       page.folder = textOf(fieldsOf(data.location).directory) || page.folder
@@ -776,10 +1103,27 @@ export class OpenCodeChats implements SessionChats {
   private async look(link: Link): Promise<OpenCodeShown | null> {
     const shown = await this.options.shown(link.sessionId)
     if (shown === null) return null
+    const prev = link.lastShown
+    link.lastShown = shown
+    if (prev !== null) {
+      if (shown.agent !== prev.agent) delete link.picked.agent
+      if (!isDeepStrictEqual(shown.model, prev.model)) delete link.picked.model
+    }
     const { begun } = link
     const isGoing = begun !== null && Date.now() - begun.at < BEGUN_MS
     link.conversation = shown.conversation ?? (isGoing ? begun.id : null)
     link.folder = shown.folder ?? link.folder
+    const model = link.picked.model ?? shown.model
+    const agent = link.picked.agent ?? shown.agent
+    if (model !== null || agent !== null) {
+      this.setSettings(link, {
+        ...(model !== null && {
+          model: { provider: model.providerID, id: model.id },
+          effort: model.variant ?? null,
+        }),
+        ...(agent !== null && { mode: agent }),
+      })
+    }
     return shown
   }
 
@@ -787,7 +1131,10 @@ export class OpenCodeChats implements SessionChats {
   private async begin(
     link: Link,
     connection: OpenCodeConnection,
-    shown: OpenCodeShown | null,
+    shown: {
+      agent: string | null
+      model: { providerID: string; id: string; variant?: string } | null
+    } | null,
   ): Promise<string> {
     const { data } = await connection.request('POST', '/api/session', {
       location: { directory: link.folder },
@@ -803,7 +1150,11 @@ export class OpenCodeChats implements SessionChats {
   }
 
   /** What a session does, and what the user is asked. */
-  private stateOf({ host, conversation, page }: Link): Omit<Link['told'], 'since'> {
+  private stateOf({
+    host,
+    conversation,
+    page,
+  }: Link): Pick<ChatViewState, 'status' | 'turn' | 'compacting' | 'asks'> {
     const { running } = host
     const turn = conversation === null ? null : (running.get(conversation) ?? null)
     const asks = (page?.asks ?? []).filter(({ isOpen }) => isOpen)
@@ -830,7 +1181,21 @@ export class OpenCodeChats implements SessionChats {
     if (asks.length !== told.asks.length || asks.some((ask, at) => ask !== told.asks[at])) {
       events.push({ type: 'asks', asks })
     }
-    link.told = { status, since, turn, compacting, asks }
+    if (link.settings !== null && !isDeepStrictEqual(link.settings, told.settings)) {
+      events.push({ type: 'settings', settings: link.settings })
+    }
+    if (!isDeepStrictEqual(link.context, told.context)) {
+      events.push({ type: 'context', context: link.context })
+    }
+    link.told = {
+      status,
+      since,
+      turn,
+      compacting,
+      asks,
+      settings: link.settings,
+      context: link.context,
+    }
     if (events.length > 0) this.options.tell(link.sessionId, events)
   }
 
@@ -855,12 +1220,7 @@ export class OpenCodeChats implements SessionChats {
     const thought = written.findLast(({ kind }) => kind === 'reasoning') ?? null
     const texts = written.filter(({ kind, text }) => kind === 'text' && text.trim() !== '')
     const now = Date.now()
-    const waiting = shownInbox(read)
-      .filter(({ type }) => type === 'user')
-      .map(({ time, payload }) => ({
-        text: openCodeMessageText(fieldsOf(payload)),
-        shows: Number(fieldsOf(time).created) + UNREAD_MS,
-      }))
+    const waiting = unread(read)
     const queued = waiting.filter(({ shows }) => shows <= now).map(({ text }) => text)
     const next = Math.min(...waiting.map(({ shows }) => shows).filter((at) => at > now))
     if (Number.isFinite(next)) this.later(link, page, next - now)
@@ -873,6 +1233,7 @@ export class OpenCodeChats implements SessionChats {
       // One is among the rows as soon as the agent begins to write it.
       calls: [],
       queued,
+      retractable: queued.length,
     }
     return [...events, ...eventsAfterRows(told, after)]
   }
@@ -915,7 +1276,7 @@ export class OpenCodeChats implements SessionChats {
     link.page = page
     try {
       if (conversation !== null) {
-        await this.fill(host, host.connection, page, conversation, rows, before)
+        await this.fill(link, host, host.connection, page, conversation, rows, before)
       }
     } catch (error) {
       console.error('Could not read a conversation of OpenCode:', error)
@@ -929,6 +1290,7 @@ export class OpenCodeChats implements SessionChats {
 
   /** Reads a conversation from its last `rows` rows on, with what is asked in it. */
   private async fill(
+    link: Link,
     host: Host,
     connection: OpenCodeConnection,
     page: Page,
@@ -941,6 +1303,25 @@ export class OpenCodeChats implements SessionChats {
     const session = fieldsOf((await connection.request('GET', path)).data)
     page.folder = textOf(fieldsOf(session.location).directory) || page.folder
     host.conversations.set(conversation, conversationOf(session))
+    const sessionCost = typeof session.cost === 'number' ? session.cost : null
+    if (sessionCost !== null) link.cost = sessionCost
+    const sessionModel = openCodeModelRefOf(session.model)
+    const sessionAgent = textOf(session.agent) || null
+    const pickedModel = link.picked.model ?? sessionModel
+    const pickedAgent = link.picked.agent ?? sessionAgent
+    if (pickedModel !== null || pickedAgent !== null) {
+      link.settings = {
+        model:
+          pickedModel === null
+            ? (link.settings?.model ?? null)
+            : { provider: pickedModel.providerID, id: pickedModel.id },
+        effort:
+          pickedModel !== null ? (pickedModel.variant ?? null) : (link.settings?.effort ?? null),
+        mode: pickedAgent ?? link.settings?.mode ?? null,
+        modes: link.agents,
+      }
+    }
+    void this.readContext(link)
     const revertedFrom = textOf(fieldsOf(session.revert).messageID) || null
     // What waits to be read first, as it is among the messages after that.
     const inbox = await listed(`${path}/inbox`)
@@ -993,6 +1374,17 @@ function onceAnswered(row: ChatViewRow, answered: ReadonlyMap<string, number>): 
     ...row,
     uses: row.uses.map((use) => ({ ...use, began: answered.get(use.id) ?? use.began })),
   }
+}
+
+/** The messages of the user's that the agent has yet to read, and from when on each shows as one that waits. */
+function unread(read: OpenCodeConversation): { id: string; text: string; shows: number }[] {
+  return shownInbox(read)
+    .filter(({ type }) => type === 'user')
+    .map(({ id, time, payload }) => ({
+      id: textOf(id),
+      text: openCodeMessageText(fieldsOf(payload)),
+      shows: Number(fieldsOf(time).created) + UNREAD_MS,
+    }))
 }
 
 /** Whether the chat takes a command: the others are the terminal's, as those that open a menu there. */

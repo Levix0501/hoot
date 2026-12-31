@@ -56,6 +56,19 @@ const reads = (...messages: object[]) => [
 
 /** An agent of the harness, a subagent where it has that origin. */
 function agentOf(id: string, origin?: string) {
+  const inbox = {
+    nextTurn: [] as { id: string }[],
+    nextStep: [] as { id: string }[],
+    remove(gone: string) {
+      const lists = [this.nextStep, this.nextTurn]
+      const list = lists.find((each) => each.some((item) => item.id === gone))
+      list?.splice(
+        list.findIndex((item) => item.id === gone),
+        1,
+      )
+      return list !== undefined
+    },
+  }
   return {
     session: {
       header: { id, origin },
@@ -66,7 +79,7 @@ function agentOf(id: string, origin?: string) {
         { type: 'tool/result', data: { message: { toolCallId: 'c1', content: PICTURES } } },
       ],
     },
-    inbox: { nextTurn: [] as object[], nextStep: [] as object[] },
+    inbox,
     status: 'running',
     steer: vi.fn<(given: object) => void>(),
   }
@@ -167,6 +180,7 @@ it('tells what was said before in a conversation gone on with, not in a new one'
   expect(told).toMatchObject([
     { told: 'before', events: [{ type: 'user/message' }, { type: 'tool/call' }, {}] },
     { told: 'before', events: [], all: true },
+    { told: 'modes' },
     { told: 'waiting', texts: [] },
   ])
   unload()
@@ -244,6 +258,28 @@ it('gives the agent a message while it works, and tells those it has yet to read
   ])
   // Of a session that is gone nothing is asked.
   ask({ do: 'steer', session: 's-9', message: 'm', text: 'x' })
+  unload()
+})
+
+it('gives back a message the agent has yet to read, the last that says so', async () => {
+  const { agents, ask, unload } = load()
+  const agent = agentOf('s-1')
+  agents.set('s-1', agent)
+  agent.inbox.nextStep.push(message('a', 'This'), message('b', 'This', 'reminder'))
+  agent.inbox.nextTurn.push(message('c', 'This'), message('d', 'That'))
+  const back = async (text: string, session = 's-1') => {
+    told = []
+    await ask({ do: 'retract', id: 1, session, text })
+    return told[0]!.value
+  }
+  const left = () => [...agent.inbox.nextStep, ...agent.inbox.nextTurn].map(({ id }) => id)
+  expect(await back('This')).toBe(true)
+  expect(left()).toEqual(['a', 'b', 'd'])
+  expect(await back('This')).toBe(true)
+  // Not what the harness tells the agent.
+  expect(await back('This')).toBe(false)
+  expect(left()).toEqual(['b', 'd'])
+  expect(await back('That', 's-9')).toBeNull()
   unload()
 })
 

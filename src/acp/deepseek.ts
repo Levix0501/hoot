@@ -44,6 +44,13 @@ type ToldThing =
   | { told: 'waiting'; texts: string[] }
   | { told: 'discarded'; text: string }
   | {
+      told: 'modes'
+      preset: string | null
+      presets: string[]
+      hasPlan: boolean
+      plan: boolean
+    }
+  | {
       told: 'asked'
       id: number
       kind: 'approval'
@@ -119,6 +126,20 @@ function modelOf(value: string): Model {
   return { provider, id }
 }
 
+/** Maps DeepSeek permission preset names to Hoot's mode names, and back. */
+const PRESET_TO_MODE: Readonly<Record<string, string>> = {
+  'read-only': 'default',
+  'workspace-write': 'acceptEdits',
+  auto: 'auto',
+  'danger-full-access': 'bypassPermissions',
+}
+const MODE_TO_PRESET: Readonly<Record<string, string>> = {
+  default: 'read-only',
+  acceptEdits: 'workspace-write',
+  auto: 'auto',
+  bypassPermissions: 'danger-full-access',
+}
+
 /** A session with DeepSeek Harness, by its server for the Agent Client Protocol and Hoot's plugin in it. */
 export class DeepSeekSession implements Session {
   /** Settles once the harness has ended. */
@@ -130,6 +151,10 @@ export class DeepSeekSession implements Session {
   private hasPlugin = false
   private pluginLoaded = () => {}
   private options: readonly acp.SessionConfigOption[] = []
+  private preset: string | null = null
+  private presets: string[] = []
+  private hasPlan = false
+  private planActive = false
   /** Settles once what the next message goes by is there: what the user picked last, or the conversation before what they took back. */
   private settled: Promise<unknown> = Promise.resolve()
   /** Whether a prompt is in the harness's hands, and whether its agent runs, which it also does by itself. */
@@ -156,6 +181,18 @@ export class DeepSeekSession implements Session {
   ) {
     const listener: AgentListener = {
       updated: (update) => {
+        if (update.sessionUpdate === 'usage_update') {
+          const { used, size } = update as { used?: unknown; size?: unknown }
+          if (typeof used === 'number' && typeof size === 'number' && size > 0) {
+            conversation.context = {
+              percent: Math.min(100, (used / size) * 100),
+              tokens: used,
+              window: size,
+            }
+            conversation.changed()
+          }
+          return
+        }
         if (!this.hasPlugin) conversation.add(updateRows(update, () => (this.lastId += 1)))
       },
       asked: (request, withdrawn) => this.permission(request, withdrawn),
@@ -182,6 +219,7 @@ export class DeepSeekSession implements Session {
     const isPicked = await this.pickModel(given.provider, given.model)
     // How much it is to think is a level of that model's.
     if (isPicked && given.effort !== null) await this.pick(CHOICES.effort, given.effort)
+    this.syncSettings()
     conversation.isOpen = true
     const held = this.held.splice(0)
     this.showWaiting()
@@ -226,6 +264,14 @@ export class DeepSeekSession implements Session {
       this.held.push(text)
       this.showWaiting()
     }
+    return true
+  }
+
+  async retract(text: string): Promise<boolean> {
+    const at = this.held.lastIndexOf(text)
+    if (at === -1) return (await this.fromPlugin({ do: 'retract', text })) === true
+    this.held.splice(at, 1)
+    this.showWaiting()
     return true
   }
 
@@ -278,6 +324,55 @@ export class DeepSeekSession implements Session {
     return goes
   }
 
+  async setModel(provider: string | null, model: string): Promise<boolean> {
+    await this.settled
+    const ok = await this.pickModel(provider, model)
+    if (ok) {
+      const current = currentOf(this.option(CHOICES.model))
+      if (current !== null) this.picked(this.id, modelOf(current))
+      this.syncSettings()
+    }
+    return ok
+  }
+
+  async setEffort(effort: string): Promise<boolean> {
+    await this.settled
+    const ok = await this.pick(CHOICES.effort, effort)
+    if (ok) this.syncSettings()
+    return ok
+  }
+
+  async setMode(mode: string): Promise<boolean> {
+    await this.settled
+    if (mode === 'plan') {
+      if (this.planActive) return true
+      const ok = (await this.fromPlugin({ do: 'mode', plan: true })) === true
+      if (ok) {
+        this.planActive = true
+        this.syncSettings()
+      }
+      return ok
+    }
+    const preset = MODE_TO_PRESET[mode]
+    if (preset === undefined) return false
+    const ok =
+      (await this.fromPlugin({
+        do: 'mode',
+        preset,
+        ...(this.planActive && { plan: false }),
+      })) === true
+    if (ok) {
+      this.planActive = false
+      this.preset = preset
+      this.syncSettings()
+    }
+    return ok
+  }
+
+  async compact(): Promise<boolean> {
+    return (await this.fromPlugin({ do: 'compact' })) === true
+  }
+
   quit(): void {
     this.agent.close()
   }
@@ -295,6 +390,33 @@ export class DeepSeekSession implements Session {
           }
     this.id = entered.sessionId
     this.options = entered.configOptions ?? []
+    this.syncSettings()
+  }
+
+  /** Pushes current model, effort and permission modes to `conversation.settings`. */
+  private syncSettings(): void {
+    const currentModel = currentOf(this.option(CHOICES.model))
+    let model: { provider: string | null; id: string } | null = null
+    if (currentModel !== null) {
+      const parsed = modelOf(currentModel)
+      const reported =
+        parsed.provider === this.given.provider
+          ? (this.given.reportedAs ?? parsed.provider)
+          : parsed.provider
+      model = { provider: reported, id: parsed.id }
+    }
+    const effort = currentOf(this.option(CHOICES.effort))
+    const mapped = this.presets
+      .map((name) => PRESET_TO_MODE[name])
+      .filter((name): name is string => name !== undefined)
+    const modes = this.hasPlan ? [...mapped, 'plan'] : mapped
+    const mode = this.planActive
+      ? 'plan'
+      : this.preset !== null
+        ? (PRESET_TO_MODE[this.preset] ?? null)
+        : null
+    this.conversation.settings = { model, effort, mode, modes }
+    this.conversation.changed()
   }
 
   /**
@@ -403,6 +525,7 @@ export class DeepSeekSession implements Session {
         { sessionId: this.id, configId, value },
       )
       this.options = configOptions
+      this.syncSettings()
       return true
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error)
@@ -545,6 +668,13 @@ export class DeepSeekSession implements Session {
       case 'discarded':
         this.discarded?.push(message.text)
         break
+      case 'modes':
+        this.preset = message.preset
+        this.presets = message.presets
+        this.hasPlan = message.hasPlan
+        if (message.plan) this.planActive = true
+        this.syncSettings()
+        break
       case 'asked': {
         const { id: asked } = message
         const take = (answer: unknown) => this.agent.tell({ do: 'answer', id: asked, answer })
@@ -592,6 +722,10 @@ export class DeepSeekSession implements Session {
     }
     if (event.type === 'compaction/start') conversation.isCompacting = true
     if (event.type === 'compaction/end') conversation.isCompacting = false
+    if (event.type === 'plan/mode') {
+      this.planActive = data.active === true
+      this.syncSettings()
+    }
     conversation.add(deepSeekRows(event))
     // Its calls come one by one, as they run.
     if (event.type === 'assistant/message') conversation.hasWritten()

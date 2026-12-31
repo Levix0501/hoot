@@ -61,8 +61,12 @@ class FakeOpenCode {
   readonly calls: [string, unknown][] = []
   /** How many times something was read, by where it is. */
   readonly reads: string[] = []
+  /** Extra GET responses by pathname for tests. */
+  readonly extra = new Map<string, Fields>()
   /** What it does not do, by where that is, and why. */
   readonly refuses = new Map<string, Error>()
+  /** A message the agent reads just as it is to be taken back. */
+  delivers: string | null = null
   /** Whether no client gets to it. */
   isDown = false
   tries = 0
@@ -98,6 +102,11 @@ class FakeOpenCode {
         }
         this.calls.push([path, method === 'DELETE' ? 'gone' : body])
         if (refusal !== undefined) throw refusal
+        const [, id, inboxID] = /^\/api\/session\/(\w+)\/inbox\/(\w+)$/.exec(pathname) ?? []
+        if (method === 'DELETE' && inboxID !== undefined) {
+          const outcome = this.delivers === inboxID ? 'delivered' : 'cancelled'
+          this.happens(`session.inbox.${outcome}`, { inboxID }, id)
+        }
         if (pathname !== '/api/session') return {}
         const { metadata, location, agent } = fieldsOf(body)
         this.has('made', [], { location, agent })
@@ -112,6 +121,8 @@ class FakeOpenCode {
 
   /** What it tells of `path`. */
   private told(path: string, query: URLSearchParams): Fields {
+    const custom = this.extra.get(path)
+    if (custom !== undefined) return custom
     const [, id, more] = /^\/api\/session\/(\w+)(?:\/(.+))?$/.exec(path) ?? []
     if (path === '/api/session/active') {
       return { data: Object.fromEntries([...this.running].map((each) => [each, {}])) }
@@ -558,6 +569,35 @@ describe('the conversation', () => {
     expect([content().queued, lines()]).toEqual([['Later'], ['message: Now']])
     server.happens('session.inbox.delivered', { inboxID: 'u2' })
     expect([content().queued, lines()]).toEqual([[], ['message: Now', 'message: Later']])
+  })
+
+  it('gives back a message the agent has yet to read', async () => {
+    const { server, chats, content, lines } = await showConversation()
+    server.begins()
+    for (const [id, text] of [
+      ['u1', 'One'],
+      ['u2', 'Two'],
+      ['u3', 'One'],
+    ] as const) {
+      server.hears(id, text, true)
+    }
+    await after(150)
+    expect(content()).toMatchObject({ queued: ['One', 'Two', 'One'], retractable: 3 })
+    const back = (text: string) => {
+      const given = chats.retract(ID, text)
+      return after().then(() => given)
+    }
+    expect(await back('One')).toEqual({ isBack: true, rest: '' })
+    expect(content()).toMatchObject({ queued: ['One', 'Two'], retractable: 2 })
+    expect(server.calls.at(-1)).toEqual(['/api/session/s1/inbox/u3', 'gone'])
+    // One the agent reads just then.
+    server.delivers = 'u1'
+    expect(await back('One')).toEqual({ isBack: false, rest: '' })
+    expect([content().queued, lines()]).toEqual([['Two'], ['message: One']])
+    server.refuses.set('/api/session/s1/inbox/u2', new Error('refused'))
+    expect(await back('Two')).toEqual({ isBack: false, rest: '' })
+    expect(await back('Three')).toEqual({ isBack: false, rest: '' })
+    expect(content().queued).toEqual(['Two'])
   })
 
   it('goes on from what was read, with what happened meanwhile', async () => {
@@ -1061,5 +1101,104 @@ describe('what it reads', () => {
     expect(inbox).toBeGreaterThan(-1)
     expect(server.reads.indexOf('/api/session/s1/message')).toBeGreaterThan(inbox)
     expect(listOf(server.kept.get('s1')!.conversation.inbox)).toEqual([])
+  })
+})
+
+describe('settings, context, compact and usage', () => {
+  it('loads primary agents, changes model/effort/mode, compacts, and reads usage details', async () => {
+    const server = new FakeOpenCode()
+    server.has('s1', HELLO, {
+      agent: 'build',
+      model: { providerID: 'anthropic', id: 'claude-sonnet-4-6', variant: 'medium' },
+      cost: 0.42,
+    })
+    server.extra.set('/api/agent', {
+      data: [
+        { id: 'build', name: 'Build', mode: 'primary' },
+        { id: 'plan', name: 'Plan', mode: 'primary' },
+        { id: 'explore', name: 'Explore', mode: 'subagent' },
+        { id: 'hidden', name: 'Hidden', mode: 'primary', hidden: true },
+      ],
+    })
+    server.extra.set('/api/experimental/session/s1/context/usage', {
+      data: {
+        window: { measured: 50_000, limit: 200_000 },
+        buckets: [
+          { id: 'baseline', tokens: 8_000 },
+          { id: 'shell', tokens: 12_000 },
+          { id: 'chat', tokens: 30_000 },
+        ],
+      },
+    })
+    server.extra.set('/api/experimental/usage/limits', {
+      data: {
+        go: { rolling: { percent: 25, resetsAt: 1_700_000_000_000 } },
+        budgets: [{ spent: 5, limit: 20, resetsAt: 1_700_100_000_000 }],
+      },
+    })
+    const events: ChatViewEvent[] = []
+    let state = EMPTY_CHAT_VIEW
+    const chats = new OpenCodeChats({
+      connect: server.connect,
+      shown: async () => at({ conversation: 's1' }),
+      tell: (_id, list) => {
+        events.push(...list)
+        state = list.reduce(withChatViewEvent, state)
+      },
+      write: () => {},
+      programState: async () => null,
+      resolveModel: (_id, providerId, model) =>
+        model === null
+          ? null
+          : providerId === 'p1'
+            ? { providerID: 'hoot-p1', id: model }
+            : { providerID: 'openai', id: model },
+    })
+    chats.follow(ID, { ...SERVER, conversation: 's1' }, FOLDER)
+    await after()
+    chats.open(ID, 400)
+    await after()
+
+    expect(state.settings).toEqual({
+      model: { provider: 'anthropic', id: 'claude-sonnet-4-6' },
+      effort: 'medium',
+      mode: 'build',
+      modes: ['build', 'plan'],
+    })
+    expect(state.context).toEqual({ percent: 25, tokens: 50_000, window: 200_000 })
+
+    expect(await chats.change(ID, { mode: 'plan' })).toBe(true)
+    expect(await chats.change(ID, { model: 'deepseek-pro', providerId: 'p1' })).toBe(true)
+    expect(await chats.change(ID, { effort: 'high' })).toBe(true)
+    expect(await chats.compact(ID)).toBe(true)
+    expect(server.calls).toEqual([
+      ['/api/session/s1/agent', { agent: 'plan' }],
+      ['/api/session/s1/model', { model: { providerID: 'hoot-p1', id: 'deepseek-pro' } }],
+      [
+        '/api/session/s1/model',
+        { model: { providerID: 'hoot-p1', id: 'deepseek-pro', variant: 'high' } },
+      ],
+      ['/api/session/s1/compact', {}],
+    ])
+    expect(state.settings).toEqual({
+      model: { provider: 'hoot-p1', id: 'deepseek-pro' },
+      effort: 'high',
+      mode: 'plan',
+      modes: ['build', 'plan'],
+    })
+
+    expect(await chats.usage(ID)).toEqual({
+      parts: [
+        { kind: 'messages', tokens: 30_000 },
+        { kind: 'tools', tokens: 12_000 },
+        { kind: 'system', tokens: 8_000 },
+      ],
+      limits: [
+        { minutes: 300, percent: 25, resets: 1_700_000_000_000 },
+        { minutes: null, percent: 25, resets: 1_700_100_000_000 },
+      ],
+      cost: 0.42,
+    })
+    expect(events.some((e) => e.type === 'settings')).toBe(true)
   })
 })

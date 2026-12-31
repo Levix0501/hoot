@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import type { BirpcReturn } from 'birpc'
 import { z } from 'zod'
-import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, NewSessionOptions, SavedSessionInfo } from '../../shared/chats'
 import type {
   AddFileResult,
   AddressChanges,
@@ -464,6 +464,7 @@ export class ComputerMirror {
     root: string,
     worktreePath: string | null,
     agentId: string,
+    options?: NewSessionOptions,
   ): Promise<CreateSavedSessionResult> {
     const projectRoot = this.ownPath(root)
     const worktree = worktreePath === null ? null : this.ownPath(worktreePath)
@@ -474,7 +475,9 @@ export class ComputerMirror {
     if (rpc === null) return { ok: false, message: this.notConnected() }
     try {
       const answer = hostCreateSavedResult.safeParse(
-        await rpc.createSavedSession(projectRoot, worktree, agentId),
+        options === undefined
+          ? await rpc.createSavedSession(projectRoot, worktree, agentId)
+          : await rpc.createSavedSession(projectRoot, worktree, agentId, options),
       )
       if (!answer.success) return { ok: false, message: this.unreadable() }
       if (!answer.data.ok) return answer.data

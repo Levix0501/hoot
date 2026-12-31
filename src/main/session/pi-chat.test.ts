@@ -83,6 +83,16 @@ function startPi(hoot: { socket: string }, mode = 'tui') {
     box: '',
     hasKey: true,
     hasModel: true,
+    modelObj: { provider: 'openai', id: 'gpt-5' } as { provider: string; id: string },
+    thinking: 'medium' as string,
+    contextUsage: { tokens: 40_000, contextWindow: 200_000, percent: 20 } as
+      | {
+          tokens: number | null
+          contextWindow: number
+          percent: number | null
+        }
+      | undefined,
+    registered: [] as Array<{ name: string; config: unknown }>,
     /** Whether it sums the conversation up. */
     compacts: false,
     runs: false,
@@ -101,9 +111,13 @@ function startPi(hoot: { socket: string }, mode = 'tui') {
     mode,
     cwd: import.meta.dirname,
     get model() {
-      return pi.hasModel ? {} : undefined
+      return pi.hasModel ? pi.modelObj : undefined
     },
-    modelRegistry: { hasConfiguredAuth: () => pi.hasKey },
+    modelRegistry: {
+      hasConfiguredAuth: () => pi.hasKey,
+      find: (provider: string, id: string) => ({ provider, id }),
+    },
+    getContextUsage: () => pi.contextUsage,
     sessionManager: { getLeafId: () => pi.leaf, getEntry: (id) => entries.get(id) },
     ui: {
       getEditorText: () => pi.box,
@@ -181,6 +195,20 @@ function startPi(hoot: { socket: string }, mode = 'tui') {
       ...[...own.keys()].map((name) => ({ name, source: 'extension' })),
     ],
     registerCommand: (name, command) => void own.set(name, command),
+    getThinkingLevel: () => pi.thinking,
+    setThinkingLevel: (level) => {
+      pi.thinking = level
+      emit('thinking_level_select', { thinkingLevel: level })
+    },
+    setModel: async (model) => {
+      const ref = model as { provider?: unknown; id?: unknown }
+      pi.modelObj = { provider: String(ref.provider ?? ''), id: String(ref.id ?? '') }
+      emit('model_select', { model: pi.modelObj })
+      return true
+    },
+    registerProvider: (name, config) => {
+      pi.registered.push({ name, config })
+    },
     sendUserMessage: (content) => {
       const pieces = typeof content === 'string' ? [{ type: 'text', text: content }] : content
       const text = pieces.flatMap((piece) => ('text' in piece ? [piece.text] : [])).join('\n')
@@ -253,7 +281,12 @@ describe('the conversation', () => {
     const { hoot, pi, views } = await startSession()
     for (const text of ['one', 'two', 'three']) pi.add(user(text))
     await sleep(50)
-    expect(hoot.told.filter(({ type }) => type !== 'available' && type !== 'state')).toEqual([])
+    expect(
+      hoot.told.filter(
+        ({ type }) =>
+          type !== 'available' && type !== 'state' && type !== 'settings' && type !== 'context',
+      ),
+    ).toEqual([])
     views.open(SESSION, 2)
     await expect.poll(hoot.texts).toEqual(['user: two', 'user: three'])
     expect(hoot.content().earlier).toBe(true)
@@ -651,6 +684,40 @@ describe('a message', () => {
     expect(hoot.content().queued).toEqual([])
     expect(['one', 'two', 'three'].every((text) => staysFrom(hoot, text))).toBe(true)
   })
+
+  it('can be taken back until Pi was given it', async () => {
+    const { hoot, pi, views } = await startChat()
+    pi.take('Go')
+    await hoot.send('Wait')
+    await expect.poll(() => hoot.content().queued).toEqual(['Wait'])
+    expect(hoot.content().retractable).toBe(0)
+    expect(await views.retract(SESSION, 'Wait')).toEqual({ isBack: false, rest: '' })
+    pi.reads()
+    pi.end()
+
+    await hoot.send('/compact')
+    for (const text of ['one', 'two', 'one']) await hoot.send(text)
+    await expect.poll(() => hoot.content().queued).toEqual(['one', 'two', 'one'])
+    expect(hoot.content().retractable).toBe(3)
+    expect(await views.retract(SESSION, 'one')).toEqual({ isBack: true, rest: '' })
+    expect(hoot.content()).toMatchObject({ queued: ['one', 'two'], retractable: 2 })
+    pi.endCompaction()
+    await expect.poll(() => pi.waiting).toEqual(['two'])
+    expect(pi.given).toEqual(['Wait', 'one', 'two'])
+  })
+
+  it('has its pictures as it is taken back', async () => {
+    const { hoot, pi, views } = await startChat()
+    const picture = path.join(hoot.directory, 'a shot.png')
+    fs.writeFileSync(picture, Buffer.from('89504e470d0a1a0a', 'hex'))
+    await hoot.send('/compact')
+    const message = `Look at this @"${picture}"`
+    await hoot.send(message)
+    await expect.poll(() => hoot.content().queued).toEqual([message])
+    expect(await views.retract(SESSION, message)).toMatchObject({ isBack: true })
+    expect(hoot.content().queued).toEqual([])
+    pi.endCompaction()
+  })
 })
 
 describe('stopping', () => {
@@ -900,5 +967,29 @@ describe('the rows of an entry', () => {
     const parts = inBatches(['1', '2', '3', '4', '5'].map(longRow))
     expect(parts.map((part) => part.map(({ id }) => id))).toEqual([['1', '2'], ['3', '4'], ['5']])
     expect(inBatches([])).toEqual([[]])
+  })
+})
+
+describe('settings, context and compact', () => {
+  it('reports model, effort and context and applies mid-session changes and compact', async () => {
+    const { hoot, pi, views } = await startSession()
+    await expect
+      .poll(() => hoot.content().settings)
+      .toEqual({
+        model: { provider: 'openai', id: 'gpt-5' },
+        effort: 'medium',
+        mode: null,
+        modes: [],
+      })
+    expect(hoot.content().context).toEqual({ percent: 20, tokens: 40_000, window: 200_000 })
+
+    // Change thinking effort mid-session.
+    expect(await views.change(SESSION, { effort: 'high' })).toBe(true)
+    await expect.poll(() => hoot.content().settings?.effort).toBe('high')
+    expect(pi.thinking).toBe('high')
+
+    // Trigger compaction mid-session.
+    expect(await views.compact(SESSION)).toBe(true)
+    expect(pi.compactions).toHaveLength(1)
   })
 })

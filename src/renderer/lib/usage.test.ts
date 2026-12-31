@@ -14,6 +14,11 @@ describe('formatGigabytes', () => {
     expect(formatGigabytes(20.61 * GB)).toBe('20.6GB')
     expect(formatGigabytes(128 * GB)).toBe('128.0GB')
   })
+
+  it('leaves out a decimal that is none where the amount does not change', () => {
+    expect(formatGigabytes(24 * GB, true)).toBe('24GB')
+    expect(formatGigabytes(15.84 * GB, true)).toBe('15.8GB')
+  })
 })
 
 describe('formatPercent', () => {

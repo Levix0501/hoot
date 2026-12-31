@@ -37,6 +37,8 @@ interface Connection {
   id: number
   state: string
   asks: string
+  settings: string
+  context: string
 }
 
 /** How long to wait before Hoot is asked or told again, once it did not answer so many times. */
@@ -115,7 +117,8 @@ export class ChatLink {
           })
         : [[]]
     // What is not a long run of rows goes with the last of them.
-    requests.at(-1)!.push(...eventsAfterRows(view, { thought, answer, calls, queued }))
+    const after = { thought, answer, calls, queued, retractable: queued.length }
+    requests.at(-1)!.push(...eventsAfterRows(view, after))
     return requests
   }
 
@@ -138,7 +141,15 @@ export class ChatLink {
     const [told, asked] = [JSON.stringify(state), JSON.stringify(asks)]
     if (to.state !== told) events.push(state)
     if (to.asks !== asked) events.push({ type: 'asks', asks: [...asks] })
-    Object.assign(to, { state: told, asks: asked })
+    const settings = this.conversation.settings
+    const toldSettings = settings === null ? '' : JSON.stringify(settings)
+    if (settings !== null && to.settings !== toldSettings) {
+      events.push({ type: 'settings', settings })
+    }
+    const context = this.conversation.context
+    const toldContext = JSON.stringify(context)
+    if (to.context !== toldContext) events.push({ type: 'context', context })
+    Object.assign(to, { state: told, asks: asked, settings: toldSettings, context: toldContext })
     return requests.filter((each) => each.length > 0)
   }
 
@@ -166,7 +177,7 @@ export class ChatLink {
         failures = 0
       } catch {
         // All of it anew, unless Hoot has quit (see `run`).
-        Object.assign(to, { state: '', asks: '' })
+        Object.assign(to, { state: '', asks: '', settings: '', context: '' })
         if (view !== null) view.told = null
         this.isUntold = true
         failures += 1
@@ -201,7 +212,7 @@ export class ChatLink {
       reply = undefined
       if (next.stop === true) return
       if (this.connection?.id !== next.connection) {
-        this.connection = { id: next.connection, state: '', asks: '' }
+        this.connection = { id: next.connection, state: '', asks: '', settings: '', context: '' }
       }
       if ((next.view?.id ?? null) !== (this.feed?.view ?? null)) {
         this.feed =
@@ -229,6 +240,8 @@ export class ChatLink {
     switch (command.do) {
       case 'send':
         return session.send(command.text)
+      case 'retract':
+        return session.retract(command.text)
       case 'stop': {
         if (String(conversation.turn) !== command.turn) return null
         return (await session.stop()).join('\n\n')
@@ -249,6 +262,14 @@ export class ChatLink {
         return session.picture(command.call, command.index)
       case 'rewind':
         return session.rewind(command.before)
+      case 'pickModel':
+        return (await session.setModel?.(command.provider, command.model)) ?? false
+      case 'pickEffort':
+        return (await session.setEffort?.(command.effort)) ?? false
+      case 'pickMode':
+        return (await session.setMode?.(command.mode)) ?? false
+      case 'compact':
+        return (await session.compact?.()) ?? false
       default:
         return null
     }

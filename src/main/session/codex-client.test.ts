@@ -74,7 +74,7 @@ describe.skipIf(process.platform === 'win32')('a connection to the server of a C
         capabilities: {
           experimentalApi: true,
           requiredHumanApproval: true,
-          optOutNotificationMethods: expect.arrayContaining(['thread/tokenUsage/updated']),
+          optOutNotificationMethods: expect.arrayContaining(['turn/diff/updated']),
         },
       },
     })

@@ -91,6 +91,7 @@ const SAVED: SavedSessionInfo = {
   lastOpenedAt: 2,
   providerId: 'anthropic',
   model: null,
+  effort: null,
   agentId: 'claude',
 }
 

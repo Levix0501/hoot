@@ -25,6 +25,7 @@ function start() {
   const conversation = new Conversation()
   const session = {
     send: vi.fn<Session['send']>(async () => true),
+    retract: async () => false,
     stop: vi.fn<Session['stop']>(async () => []),
     answer: vi.fn<(ask: ChatViewAsk, answer: ChatViewAnswer) => void>((ask) =>
       conversation.settle(ask.id),

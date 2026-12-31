@@ -1,0 +1,115 @@
+/*
+ * Where a message is written (see `MessageDock`): the box, the tray it lies
+ * on, and what stands behind it. On a dark page they are lighter the nearer
+ * they are.
+ */
+
+:root {
+  --message-box: var(--popover);
+  --message-tray: color-mix(in srgb, var(--background), black 3.5%);
+  --message-behind: color-mix(in srgb, var(--background), black 2.5%);
+  --message-start: color-mix(in srgb, var(--background), black 4.5%);
+}
+
+.dark {
+  --message-box: color-mix(in srgb, var(--background), var(--foreground) 7.5%);
+  --message-tray: color-mix(in srgb, var(--background), var(--foreground) 3.5%);
+  --message-behind: color-mix(in srgb, var(--background), var(--foreground) 4.5%);
+  --message-start: color-mix(in srgb, var(--background), var(--foreground) 4%);
+}
+
+/*
+ * It stands out at both sides of the conversation's column, so that what is
+ * written in it lines up with that; where there is no room, less, or not.
+ */
+.message-dock {
+  margin-inline: calc(-1 * clamp(0px, (100cqw - 48rem) / 2 + 0.5rem, 1rem));
+}
+
+.message-box,
+.message-tray {
+  corner-shape: superellipse(1.5);
+  border-radius: 1.5625rem;
+}
+
+/* Under the box, whose lower corners show it. */
+.message-tray {
+  height: calc(2.25rem + 1.5625rem);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  background-color: var(--message-tray);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, black 9%, transparent);
+}
+
+.dark .message-tray {
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, white 9%, transparent);
+}
+
+/* The box, and what opens over it, which is made of the same. */
+.message-surface {
+  background-color: var(--message-box);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, black 14%, transparent),
+    0 1px 2px color-mix(in srgb, black 4%, transparent),
+    0 6px 20px -4px color-mix(in srgb, black 8%, transparent);
+}
+
+/* In the dark, light falls on its upper edge. */
+.dark .message-surface {
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, white 14%, transparent),
+    0 0 0 0.5px color-mix(in srgb, white 11%, transparent),
+    0 1px 3px color-mix(in srgb, black 30%, transparent),
+    0 6px 20px -4px color-mix(in srgb, black 40%, transparent);
+}
+
+.message-menu {
+  --fade: var(--message-box);
+  corner-shape: superellipse(1.3);
+  border-radius: 1rem;
+}
+
+.message-behind {
+  corner-shape: superellipse(1.3);
+  border-radius: 1rem 1rem 0 0;
+  background-color: var(--message-behind);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, black 11%, transparent),
+    0 4px 16px -4px color-mix(in srgb, black 8%, transparent);
+}
+
+.dark .message-behind {
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, white 8%, transparent),
+    0 0 0 0.5px color-mix(in srgb, white 9%, transparent),
+    0 4px 16px -4px color-mix(in srgb, black 40%, transparent);
+}
+
+.message-start-surface {
+  background-color: var(--message-start);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, black 9%, transparent);
+}
+
+.dark .message-start-surface {
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, white 9%, transparent);
+}
+
+@keyframes message-rail-close {
+  from {
+    height: 40px;
+  }
+  to {
+    height: 0;
+  }
+}
+
+.message-rail-closing {
+  animation: message-rail-close 220ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-rail-closing {
+    animation: none;
+    height: 0;
+  }
+}

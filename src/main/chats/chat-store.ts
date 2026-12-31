@@ -20,12 +20,14 @@ interface ChatRow {
   unreported_run_started_at: number | null
   provider_id: string | null
   model: string | null
+  effort: string | null
   agent_id: string | null
 }
 
 const COLUMNS = `id, tool_id, folder, project_root, worktree_path, conversation_id, title,
                  custom_name, has_messages, created_at, opened_at, deleted_at, archived_at,
-                 conversation_reported, unreported_run_started_at, provider_id, model, agent_id`
+                 conversation_reported, unreported_run_started_at, provider_id, model, effort,
+                 agent_id`
 
 /**
  * A run of the agent of a Codex or OpenCode chat whose conversation its agent
@@ -74,6 +76,7 @@ function savedSessionFromRow(row: ChatRow): SavedSessionInfo {
     lastOpenedAt: row.opened_at,
     providerId: row.provider_id,
     model: row.model,
+    effort: row.effort,
     agentId: row.agent_id,
   }
 }
@@ -105,6 +108,7 @@ export interface ChatChanges {
   lastOpenedAt?: number
   providerId?: string | null
   model?: string | null
+  effort?: string | null
 }
 
 /**
@@ -150,14 +154,14 @@ export class ChatStore {
       insert: db.prepare(
         `INSERT INTO chats (id, tool_id, folder, project_root, worktree_path, conversation_id,
                             title, custom_name, has_messages, created_at, opened_at, deleted_at,
-                            provider_id, model, agent_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            provider_id, model, effort, agent_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
       update: db.prepare(
         `UPDATE chats
          SET conversation_id = ?, conversation_reported = ?, unreported_run_started_at = ?,
              title = ?, custom_name = ?, has_messages = ?, opened_at = ?, provider_id = ?,
-             model = ?
+             model = ?, effort = ?
          WHERE id = ?`,
       ),
       markArchived: db.prepare('UPDATE chats SET archived_at = ? WHERE id = ?'),
@@ -213,6 +217,7 @@ export class ChatStore {
       deletedAt,
       chat.providerId,
       chat.model,
+      chat.effort,
       chat.agentId,
     )
   }
@@ -233,6 +238,7 @@ export class ChatStore {
       changes.lastOpenedAt ?? chat.lastOpenedAt,
       changes.providerId === undefined ? chat.providerId : changes.providerId,
       changes.model === undefined ? chat.model : changes.model,
+      changes.effort === undefined ? chat.effort : changes.effort,
       id,
     )
     return true

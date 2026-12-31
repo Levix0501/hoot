@@ -28,6 +28,8 @@ export interface ContextFill {
   percent: number
   /** The tokens in it: those its last answer was answered over. */
   tokens: number
+  /** How many tokens the part of the window has that it is in percent of; `null` where that is not told. */
+  window: number | null
 }
 
 /** What the plugin writes to the file: what the info bar shows, as far as the session goes. */
@@ -51,7 +53,8 @@ export interface SessionUsage {
   context?: {
     tokens?: number
     percent?: number
-    breakdown?: { percentage?: number; modelLabel?: string }
+    window?: number
+    breakdown?: { percentage?: number; maxTokens?: number; modelLabel?: string }
   }
 }
 
@@ -65,7 +68,8 @@ export function contextFill(usage: SessionUsage): ContextFill | null {
   const context = usage.context
   const tokens = context?.tokens
   const percent = context?.breakdown?.percentage ?? context?.percent
-  return tokens === undefined || percent === undefined ? null : { percent, tokens }
+  const window = context?.breakdown?.maxTokens ?? context?.window ?? null
+  return tokens === undefined || percent === undefined ? null : { percent, tokens, window }
 }
 
 /** The part of Claude Code's mods API the plugin calls. */

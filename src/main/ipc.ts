@@ -20,6 +20,7 @@ import {
   chatAgent,
   usableChatAgents,
   type ArchivedSessionInfo,
+  type NewSessionOptions,
   type SavedSessionInfo,
 } from '../shared/chats'
 import { APPEARANCES } from '../shared/appearance'
@@ -28,8 +29,11 @@ import {
   MAX_CHAT_VIEW_ROWS,
   PLAN_MODES,
   type ChatViewAnswer,
+  type ChatViewChange,
   type ChatViewCommand,
+  type ChatViewRetraction,
   type ChatViewSendResult,
+  type ChatViewUsage,
   type ThoughtTranslation,
 } from '../shared/chat-view'
 import {
@@ -368,6 +372,12 @@ const computerId = z.string().regex(/^[0-9a-f]{64}$/)
 const worktreeArguments = z.tuple([projectRoot, z.string().min(1)])
 /** A project, and the root of the worktree a new one is made from, if any. */
 const newWorktreeOptionsArguments = z.tuple([projectRoot, z.string().min(1).optional()])
+const newSessionOptions = z.strictObject({
+  firstMessage: z.string().max(MAX_PROMPT_LENGTH).optional(),
+  providerId: z.string().min(1).max(100).optional(),
+  model: z.string().max(1_000).nullable().optional(),
+  effort: z.string().min(1).max(100).nullable().optional(),
+}) satisfies z.ZodType<NewSessionOptions>
 const createWorktreeRequest = z.object({
   projectRoot,
   name: z.string().max(10_000),
@@ -376,6 +386,7 @@ const createWorktreeRequest = z.object({
   nested: z
     .array(z.object({ relativePath: z.string().min(1), base: z.string().min(1) }))
     .max(1_000),
+  session: newSessionOptions.optional(),
 }) satisfies z.ZodType<CreateWorktreeRequest>
 const repositoryAddress = z.string().max(10_000)
 /** A folder picked to clone a repository into; `null` for the one Hoot takes. */
@@ -396,7 +407,10 @@ const createProjectRequest = z.object({
 const editProjectArguments = z.tuple([projectRoot, projectName, projectIcon.nullable()])
 /** An agent, by its id. */
 const agentId = z.string().min(1).max(100)
-const savedSessionArguments = z.tuple([projectRoot, z.string().min(1).nullable(), agentId])
+const savedSessionArguments = z.union([
+  z.tuple([projectRoot, z.string().min(1).nullable(), agentId]),
+  z.tuple([projectRoot, z.string().min(1).nullable(), agentId, newSessionOptions]),
+])
 /**
  * A project, the root of one of its worktrees, and the agent to merge it
  * with when none works in it, if any.
@@ -420,6 +434,14 @@ const chatViewAnswer = z.union([
     mode: z.enum(PLAN_MODES).optional(),
   }),
 ]) satisfies z.ZodType<ChatViewAnswer>
+const chatViewChange = z.union([
+  z.strictObject({
+    model: z.string().max(1_000).nullable(),
+    providerId: z.string().min(1).max(100),
+  }),
+  z.strictObject({ effort: z.string().min(1).max(100) }),
+  z.strictObject({ mode: z.string().min(1).max(100) }),
+]) satisfies z.ZodType<ChatViewChange>
 const resizeArguments = z.tuple([sessionId, terminalDimension, terminalDimension])
 const newIssue = z.object({
   projectId: rowId.nullable(),
@@ -1085,24 +1107,31 @@ export function registerIpc(deps: IpcDependencies): void {
    * harness, and the provider and model it runs on. `null` for an agent that
    * is gone, or whose provider is gone or cannot run it.
    */
-  const chatAgentOf = (id: string): ChatAgent | null => {
+  const chatAgentOf = (id: string, overrides?: NewSessionOptions): ChatAgent | null => {
     const agent = deps.providers.agent(id)
     if (agent === undefined) return null
-    const provider = deps.providers.provider(agent.providerId)
+    const targetProviderId = overrides?.providerId ?? agent.providerId
+    const provider = deps.providers.provider(targetProviderId)
     if (provider === undefined || !canRun(provider, agent.harness)) return null
-    return { toolId: agent.harness, providerId: provider.id, model: agent.model, agentId: agent.id }
+    return {
+      toolId: agent.harness,
+      providerId: provider.id,
+      model: overrides && 'model' in overrides ? (overrides.model ?? null) : agent.model,
+      ...(overrides && 'effort' in overrides ? { effort: overrides.effort ?? null } : {}),
+      agentId: agent.id,
+    }
   }
 
   /**
    * What the agent of a saved session of a harness starts with: the provider
-   * it runs on, which it keeps; its model, else its agent's; and its agent's
-   * effort level and extra arguments, while that agent is there and runs that
+   * it runs on, which it keeps; its model and effort level, else its agent's;
+   * and its agent's extra arguments, while that agent is there and runs that
    * harness. With its provider gone, and its model with it, it goes on where
    * its agent starts now, or else on the harness's own configuration.
    */
   const preparedAgent = (
     harness: CodingToolId,
-    prepared: Pick<PreparedChatSession, 'agentId' | 'model' | 'providerId'>,
+    prepared: Pick<PreparedChatSession, 'agentId' | 'model' | 'effort' | 'providerId'>,
   ): AgentLaunch => {
     const made = prepared.agentId === null ? undefined : deps.providers.agent(prepared.agentId)
     const agent = made?.harness === harness ? made : undefined
@@ -1116,11 +1145,12 @@ export function registerIpc(deps: IpcDependencies): void {
       provider !== null && agent?.providerId === provider.id ? agent.model : undefined
     const catalogs = deps.models.catalogs()
     const model = (gone ? null : prepared.model) ?? ownModel ?? null
+    const effort = (gone ? null : prepared.effort) ?? agent?.effort ?? null
     return {
       settings: {
         enabled: true,
         model,
-        effort: agent?.effort ?? null,
+        effort,
         extraArgs: agent?.extraArgs ?? [],
       },
       provider,
@@ -1143,7 +1173,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const { toolId: harness, savedSessionId, providerId } = session
     if (!writesIssues(harness)) return null
     const saved = savedSessionId === null ? undefined : deps.chats.get(savedSessionId)
-    const launch = preparedAgent(harness, saved ?? { agentId: null, model: null, providerId })
+    const launch = preparedAgent(
+      harness,
+      saved ?? { agentId: null, model: null, effort: null, providerId },
+    )
     const { model, effort } = launch.settings
     return {
       run: {
@@ -1412,15 +1445,26 @@ export function registerIpc(deps: IpcDependencies): void {
     root: string,
     worktreePath: string | null,
     id: string,
+    options?: NewSessionOptions,
   ): Promise<CreateSavedSessionResult> => {
     if (!deps.projects.find(root)) return { ok: false, message: messages().projects.notListed }
-    const agent = chatAgentOf(id)
+    const agent = chatAgentOf(id, options)
     if (agent === null) return { ok: false, message: messages().agents.gone }
+    const savedOptions =
+      options?.firstMessage !== undefined && options.firstMessage !== ''
+        ? { firstMessage: options.firstMessage }
+        : undefined
     if (worktreePath === null) {
       // As it is now: a project folder gone since its menu showed cannot start a session.
       const problem = await projectFolderProblem(root)
       if (problem !== null) return { ok: false, message: problem }
-      return { ok: true, session: deps.chats.createSavedSession(root, null, agent) }
+      return {
+        ok: true,
+        session:
+          savedOptions === undefined
+            ? deps.chats.createSavedSession(root, null, agent)
+            : deps.chats.createSavedSession(root, null, agent, savedOptions),
+      }
     }
     // As it is now: a worktree deleted or missing since its row showed cannot start a session.
     const worktree = await deps.worktrees.currentWorktree(root, worktreePath)
@@ -1430,7 +1474,13 @@ export function registerIpc(deps: IpcDependencies): void {
     if (worktree.missing) {
       return { ok: false, message: messages().worktrees.folderMissingAt(worktreePath) }
     }
-    return { ok: true, session: deps.chats.createSavedSession(root, worktreePath, agent) }
+    return {
+      ok: true,
+      session:
+        savedOptions === undefined
+          ? deps.chats.createSavedSession(root, worktreePath, agent)
+          : deps.chats.createSavedSession(root, worktreePath, agent, savedOptions),
+    }
   }
 
   handle(
@@ -1438,14 +1488,14 @@ export function registerIpc(deps: IpcDependencies): void {
     async (_event, ...args): Promise<CreateSavedSessionResult> => {
       const parsed = savedSessionArguments.safeParse(args)
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      const [root] = parsed.data
+      const [root, worktreePath, id, options] = parsed.data
       if (isRemotePath(root)) {
         const computer = computers.ofPath(root)
         return computer
-          ? computer.createSavedSession(...parsed.data)
+          ? computer.createSavedSession(root, worktreePath, id, options)
           : { ok: false, message: notAdded() }
       }
-      return createSavedSession(...parsed.data)
+      return createSavedSession(root, worktreePath, id, options)
     },
   )
 
@@ -1828,6 +1878,9 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.sendChatViewMessage, (_event, ...args): Promise<ChatViewSendResult> =>
     deps.chatViews.send(...chatViewText.parse(args)),
   )
+  handle(IpcChannel.retractChatViewMessage, (_event, ...args): Promise<ChatViewRetraction> =>
+    deps.chatViews.retract(...chatViewText.parse(args)),
+  )
   handle(IpcChannel.addChatViewPicture, async (_event, ...args): Promise<string> => {
     const [id, type, bytes] = z.tuple([sessionId, z.string().max(255), addedFile]).parse(args)
     const folder = deps.sessions.folderOf(id)
@@ -1856,6 +1909,18 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.listChatViewCommands, async (_event, value): Promise<ChatViewCommand[]> => {
     const parsed = sessionId.safeParse(value)
     return parsed.success ? deps.chatViews.commands(parsed.data) : []
+  })
+  handle(IpcChannel.changeChatViewSettings, async (_event, ...args): Promise<boolean> => {
+    const parsed = z.tuple([sessionId, chatViewChange]).safeParse(args)
+    return parsed.success && (await deps.chatViews.change?.(...parsed.data)) === true
+  })
+  handle(IpcChannel.getChatViewUsage, async (_event, value): Promise<ChatViewUsage | null> => {
+    const parsed = sessionId.safeParse(value)
+    return parsed.success ? ((await deps.chatViews.usage?.(parsed.data)) ?? null) : null
+  })
+  handle(IpcChannel.compactChatView, async (_event, value): Promise<boolean> => {
+    const parsed = sessionId.safeParse(value)
+    return parsed.success && (await deps.chatViews.compact?.(parsed.data)) === true
   })
   handle(
     IpcChannel.translateThought,
@@ -1896,14 +1961,20 @@ export function registerIpc(deps: IpcDependencies): void {
       if (!deps.projects.find(request.projectRoot)) {
         return { ok: false, reason: 'invalid', message: messages().projects.notListed }
       }
-      const agent = chatAgentOf(request.agentId)
+      const agent = chatAgentOf(request.agentId, request.session)
       if (agent === null) {
         return { ok: false, reason: 'invalid', message: messages().agents.gone }
       }
       const created = await deps.worktrees.createNamed(request)
       if (!created.ok) return { ok: false, reason: created.reason, message: created.message }
       try {
-        const session = deps.chats.createSavedSession(request.projectRoot, created.path, agent)
+        const firstMessage = request.session?.firstMessage
+        const session =
+          firstMessage !== undefined && firstMessage !== ''
+            ? deps.chats.createSavedSession(request.projectRoot, created.path, agent, {
+                firstMessage,
+              })
+            : deps.chats.createSavedSession(request.projectRoot, created.path, agent)
         return {
           ok: true,
           path: created.path,
@@ -3393,7 +3464,7 @@ export function registerIpc(deps: IpcDependencies): void {
     createSavedSession: async (...args) => {
       const parsed = savedSessionArguments.safeParse(args)
       return parsed.success
-        ? createSavedSession(...parsed.data)
+        ? createSavedSession(parsed.data[0], parsed.data[1], parsed.data[2], parsed.data[3])
         : { ok: false, message: 'Invalid request.' }
     },
     renameSavedSession: (...args) => {

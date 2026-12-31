@@ -49,7 +49,12 @@ interface Agent {
     readEvents(): Promise<readonly SessionEvent[]>
   }
   /** The messages it has yet to read. */
-  readonly inbox: { readonly nextTurn: readonly Message[]; readonly nextStep: readonly Message[] }
+  readonly inbox: {
+    readonly nextTurn: readonly Message[]
+    readonly nextStep: readonly Message[]
+    /** Tells whether it was still there. */
+    remove(id: string): boolean
+  }
   readonly status: 'idle' | 'running'
   steer(message: object): void
 }
@@ -96,11 +101,18 @@ interface SessionData {
   }>
 }
 
+interface PermissionPresets {
+  readonly names: readonly string[]
+  current(session: Agent['session']): string
+  setPreset?(request: { readonly sessionId: string; readonly preset: string }): unknown
+}
+
 /** What the plugin uses of the context the harness gives it. */
 interface Context {
   get(service: 'attachments'): Attachments | undefined
   get(service: 'sessionData'): SessionData | undefined
   get(service: 'sessions'): { flush(session: Agent['session']): Promise<unknown> } | undefined
+  get(service: 'permissionPresets'): PermissionPresets | undefined
   on(name: string, listener: (...args: never[]) => unknown, options?: { prepend: true }): void
   effect(run: () => () => void): void
   readonly agents: { get(id: string): Agent | undefined }
@@ -116,16 +128,22 @@ type Request =
   | { do: 'steer'; session: string; message: string; text: string }
   /** To run a command, such as `/plan`. */
   | { do: 'run'; session: string; line: string }
+  /** To take back a message an agent has yet to read, by what it says. */
+  | { do: 'retract'; id: number; session: string; text: string }
   | { do: 'commands'; id: number; session: string }
   /** A picture a call gave back, by its place among those. */
   | { do: 'picture'; id: number; session: string; call: string; index: number }
   /** Another conversation like the session's before a message of the user's, by its id. */
   | { do: 'fork'; id: number; session: string; before: string }
+  /** Sets the permission preset or plan mode, replying with whether it succeeded. */
+  | { do: 'mode'; id: number; session: string; preset?: string; plan?: boolean }
+  /** Runs `/compact`, replying with whether it started. */
+  | { do: 'compact'; id: number; session: string }
   /** The user's answer to what was asked, in the harness's own terms; none where it was withdrawn. */
   | { do: 'answer'; id: number; answer: unknown }
 
 /** A request that is answered with what it asks for. */
-type Wanted = Extract<Request, { do: 'commands' | 'picture' | 'fork' }>
+type Wanted = Extract<Request, { id: number; session: string }>
 
 export const name = 'hoot'
 
@@ -136,7 +154,7 @@ const WRITTEN = new Set(['reasoning-delta', 'text-delta', 'tool-call-delta'])
 
 /** What happens in a conversation that Hoot makes something of; the rest is the harness's own. */
 const TOLD =
-  /^(?:user\/message|assistant\/message|tool\/(?:call|result)|turn\/(?:start|end)|command\/(?:run|done)|compaction\/(?:start|summary|end)|plan\/mode|session\/title|llm\/retry)$/
+  /^(?:user\/message|assistant\/message|tool\/(?:call|result)|turn\/(?:start|end)|command\/(?:run|done)|compaction\/(?:start|summary|end)|plan\/mode|permission\/preset|session\/title|llm\/retry)$/
 
 /** How many events of a conversation gone on with are told at once. */
 const AT_ONCE = 200
@@ -149,6 +167,11 @@ function textOf({ content }: Message): string {
 
 function isFromUser({ source }: Message): boolean {
   return source.kind === 'user'
+}
+
+/** The messages of the user's that an agent has yet to read, the first first. */
+function unreadBy({ inbox }: Agent): Message[] {
+  return [...inbox.nextStep, ...inbox.nextTurn].filter(isFromUser)
 }
 
 /** Whether an agent's session is one that Hoot shows, not a subagent's. */
@@ -194,15 +217,38 @@ export function apply(ctx: Context): void {
   /** Tells which messages of the user's the agent has yet to read. */
   const tellWaiting = ({ agent }: { agent: Agent }) => {
     if (!isShown(agent)) return
-    const { nextStep, nextTurn } = agent.inbox
-    const texts = [...nextStep, ...nextTurn].filter(isFromUser).map(textOf)
-    tell({ told: 'waiting', session: agent.session.header.id, texts })
+    tell({ told: 'waiting', session: agent.session.header.id, texts: unreadBy(agent).map(textOf) })
   }
 
   /** What happened, as it is told; only since its version 0.2.3 can the harness make a conversation of another. */
   const told = ({ type, data, time }: SessionEvent) => {
     const rewinds = type === 'user/message' && ctx.get('sessionData') !== undefined
     return { type, data, time, ...(rewinds && { rewinds }) }
+  }
+
+  /** Tells which permission presets and plan mode are active for an agent. */
+  const tellModes = (agent: Agent, events?: readonly SessionEvent[]) => {
+    if (!isShown(agent)) return
+    const presets = ctx.get('permissionPresets')
+    const listed = presets === undefined ? [] : [...presets.names]
+    const preset = presets?.current(agent.session) ?? null
+    const hasPlan = commands.list(agent).some(({ name: cmd }) => cmd === 'plan')
+    let plan = false
+    if (events !== undefined) {
+      for (const each of events) {
+        if (each.type === 'plan/mode') {
+          plan = (each.data as { active?: boolean } | null)?.active === true
+        }
+      }
+    }
+    tell({
+      told: 'modes',
+      session: agent.session.header.id,
+      preset,
+      presets: listed,
+      hasPlan,
+      plan,
+    })
   }
 
   ctx.on('agent/created', async ({ agent, source }: { agent: Agent; source: string }) => {
@@ -213,10 +259,16 @@ export function apply(ctx: Context): void {
       tell({ told: 'before', session, events: events.slice(at, at + AT_ONCE).map(told) })
     }
     tell({ told: 'before', session, events: [], all: true })
+    tellModes(agent, events)
     tellWaiting({ agent })
   })
   ctx.on('session/event', ({ header }: Agent['session'], event: SessionEvent) => {
     if (header.origin === 'subagent' || !TOLD.test(event.type)) return
+    if (event.type === 'permission/preset') {
+      const agent = agents.get(header.id)
+      if (agent !== undefined) tellModes(agent)
+      return
+    }
     tell({ told: 'event', session: header.id, event: told(event) })
   })
   ctx.on('agent/status', ({ agent, status }: { agent: Agent; status: string }) => {
@@ -289,6 +341,34 @@ export function apply(ctx: Context): void {
     if (agent === undefined) return null
     if (request.do === 'picture') return pictureOf(ctx.get('attachments'), agent, request)
     if (request.do === 'fork') return fork(agent, request.before)
+    if (request.do === 'retract') {
+      const message = unreadBy(agent).findLast((each) => textOf(each) === request.text)
+      return message !== undefined && agent.inbox.remove(message.id)
+    }
+    if (request.do === 'mode') {
+      const signal = new AbortController().signal
+      if (request.plan === true) {
+        await commands.execute(agent, '/plan', [], signal)
+        return true
+      }
+      if (request.plan === false) {
+        await commands.execute(agent, '/plan off', [], signal)
+      }
+      if (request.preset !== undefined) {
+        const presets = ctx.get('permissionPresets')
+        if (presets?.setPreset !== undefined) {
+          presets.setPreset({ sessionId: agent.session.header.id, preset: request.preset })
+        } else {
+          await commands.execute(agent, `/permission ${request.preset}`, [], signal)
+        }
+        tellModes(agent)
+      }
+      return true
+    }
+    if (request.do === 'compact') {
+      void commands.execute(agent, '/compact', [], new AbortController().signal).catch(() => {})
+      return true
+    }
     const listed = commands.list(agent)
     return listed.map(({ name: command, description }) => ({ name: command, description }))
   }
@@ -296,7 +376,7 @@ export function apply(ctx: Context): void {
   const listen = (request: Request) => {
     if (request.do === 'answer') return asked.get(request.id)?.(request.answer)
     const agent = agents.get(request.session)
-    if (request.do === 'commands' || request.do === 'picture' || request.do === 'fork') {
+    if ('id' in request) {
       const reply = (value: unknown) => tell({ told: 'reply', id: request.id, value })
       return wanted(agent, request).then(reply, () => reply(null))
     }

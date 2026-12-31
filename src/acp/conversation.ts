@@ -3,8 +3,10 @@ import type {
   ChatViewAsk,
   ChatViewContent,
   ChatViewRow,
+  ChatViewSettings,
   ChatViewToolUse,
 } from '../shared/chat-view'
+import type { ContextFill } from '../shared/info-bar'
 import { writtenInput } from '../shared/conversation-parts'
 
 /**
@@ -35,6 +37,10 @@ export class Conversation {
   isOpen = false
   /** Whether the agent is writing what came before down in short, to go on from. */
   isCompacting = false
+  /** Current model, effort and permission mode reported by the session. */
+  settings: ChatViewSettings | null = null
+  /** Latest context window fill reported by the harness. */
+  context: ContextFill | null = null
 
   /** The calls the agent writes, by their ids, each with what it is given, in JSON. */
   private readonly writes = new Map<string, { name: string; json: string; began: number }>()

@@ -1,19 +1,18 @@
-import { BotIcon, FilePlusIcon, InternetIcon, SearchIcon } from '@hugeicons/core-free-icons'
+import { FilePlusIcon, InternetIcon, SearchIcon } from '@hugeicons/core-free-icons'
 import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react'
 import type { PanelFolder } from '../../shared/files'
-import { isRemotePath, parseRemotePath } from '../../shared/remote'
+import { parseRemotePath } from '../../shared/remote'
 import { digitOf } from '../../shared/session-shortcuts'
 import { getTool } from '../../shared/tools'
-import { useProjectAgentChoices, type AgentChoice } from '../lib/agent-choices'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusOffers, isFolderMissing, offersId, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { lookAtFolder } from '../store/folder-listing'
-import { newTabPage, startPage } from '../store/page-history'
+import { newTabPage } from '../store/page-history'
+import { NewSessionPage } from './chat-view/new-session'
 import { computerConnectionText } from './computer-group'
 import { Icon } from './icon'
-import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
 import { Kbd } from './ui/kbd'
 import { useOneAtATime } from './use-one-at-a-time'
@@ -57,18 +56,6 @@ function OfferLabel({
         )}
       </span>
     </>
-  )
-}
-
-/** An agent's icon, and the model it runs, or while that is not known, its name. */
-function AgentLabel({ agent: { harness, mark, model, name, effort } }: { agent: AgentChoice }) {
-  return (
-    <OfferLabel
-      icon={<MarkedAgentIcon harness={harness} mark={mark} className="size-4" />}
-      name={model ?? name}
-      effort={effort}
-      mono={model !== null}
-    />
   )
 }
 
@@ -213,55 +200,10 @@ function OffersPage({
 
 /**
  * The page an agent's session is started from, on the main area's left side:
- * it offers the agents, titled as in the menus. While they are being found, as
- * when Hoot has just started, blank pills hold their places.
+ * the message box with its upper layer, starting the agent on the first message.
  */
 export function StartPage({ folder, focused }: { folder: PanelFolder; focused: boolean }) {
-  const t = useMessages()
-  const agents = useProjectAgentChoices(folder.projectRoot)
-  const enabled = useAppStore(
-    (state) => state.providers?.agents.filter((agent) => agent.enabled).length ?? 0,
-  )
-  const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
-  const showAgentSetup = useAppStore((state) => state.showAgentSetup)
-  // A session is made before it takes the page's place: a second click
-  // meanwhile makes no other.
-  const make = useOneAtATime()
-
-  const isRemote = isRemotePath(folder.projectRoot)
-  const places = agents === null && !isRemote ? Math.max(1, enabled) : 0
-  const offers: Offer[] = [
-    ...Array.from({ length: places }, (_, place) => ({
-      id: `place-${place}`,
-      label: null,
-      open: null,
-    })),
-    ...(agents ?? []).map((agent) => ({
-      id: `agent-${agent.id}`,
-      label: <AgentLabel agent={agent} />,
-      open: () =>
-        void make(() => newWorktreeSession(folder.projectRoot, folder.worktreePath, agent.id)),
-    })),
-  ]
-  if (agents?.length === 0 && !isRemote) {
-    offers.push({
-      id: 'set-up',
-      label: (
-        <OfferLabel icon={<Icon icon={BotIcon} className="size-4" />} name={t.common.setUpAgent} />
-      ),
-      open: showAgentSetup,
-    })
-  }
-  return (
-    <OffersPage
-      id={offersId(startPage(folder))}
-      folder={folder}
-      title={t.common.newSession}
-      offers={offers}
-      focused={focused}
-      testId="start-page"
-    />
-  )
+  return <NewSessionPage folder={folder} focused={focused} />
 }
 
 /**

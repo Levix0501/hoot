@@ -322,7 +322,7 @@ describe('readInfoBarReport', () => {
       model: 'claude-opus-5-5',
       modelLabel: null,
       effort: null,
-      context: { percent: 3, tokens: 30_000 },
+      context: { percent: 3, tokens: 30_000, window: null },
     })
     write(file, '{"model":')
     expect(await readInfoBarReport(file)).toBeNull()

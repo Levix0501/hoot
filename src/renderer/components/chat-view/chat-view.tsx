@@ -31,6 +31,7 @@ import {
   stopChatTurn,
   undoRewind,
   useChatViews,
+  waitingMessages,
 } from '../../store/chat-view-store'
 import { findNamedFilesAgain } from '../../store/named-files'
 import { pictureInChat, picturesInChat } from '../../store/pictures-in-chat'
@@ -44,9 +45,12 @@ import type { AskAnswer } from './choices'
 import { Composer, composes, isAlone, rewrite } from './composer'
 import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
+import { MessageDock } from './message-dock'
 import { Notices } from './notice'
 import { PictureViewer } from './picture-viewer'
 import { TableViewer } from './table-viewer'
+import { SessionTray } from './tray'
+import { WaitingMessages } from './waiting-messages'
 
 /** The type of what is dragged with a picture of a chat: the address it shows from. */
 const DRAGGED_PICTURE = 'application/x-hoot-picture'
@@ -95,7 +99,7 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
     <div
       ref={useArrival('waits-in-terminal')}
       tabIndex={-1}
-      className="flex items-center gap-3 rounded-xl border py-2 pr-2 pl-3.5 text-sm shadow-sm outline-none"
+      className="flex min-h-13 items-center gap-3 py-2 pr-2.5 pl-4 text-sm outline-none"
       role="status"
       data-chat-field=""
       data-testid="chat-waits-in-terminal"
@@ -104,7 +108,7 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
         <ToolIcon toolId={toolId} className="size-4 shrink-0" />
         {chatView.waitsInTerminal(getTool(toolId).label)}
       </span>
-      <Button size="sm" onClick={() => showChat(id, false)}>
+      <Button size="sm" className="rounded-full px-3" onClick={() => showChat(id, false)}>
         {chatView.showTerminal}
       </Button>
     </div>
@@ -131,7 +135,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     () => (told === undefined ? undefined : shownChat(told, rewind)),
     [told, rewind],
   )
-  const tool = view?.tool ?? null
+  const tool = view?.tool ?? view?.starting?.tool ?? null
   const page = useRef<HTMLElement>(null)
   const { now, rows, asks } = view?.content ?? EMPTY_CHAT_VIEW
   const asked = useMemo(() => (tool === null ? null : firstAsk(tool, asks)), [tool, asks])
@@ -147,6 +151,10 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const field = waitsElsewhere ? 'terminal' : 'message'
   const writes = field === 'message'
   const folder = session.worktreePath ?? session.projectRoot
+  const railClosingAt = view?.railClosingAt ?? null
+  const [railDelayMs] = useState<number | null>(() =>
+    railClosingAt === null ? null : Math.max(0, Date.now() - railClosingAt),
+  )
   const [preview] = useState(() => PreviewCard.createHandle<FilePlace>())
   /** The table that is shown large (see `TableViewer`). */
   const [table, showTable] = useState<string | null>(null)
@@ -183,6 +191,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
 
   if (view === undefined || tool === null) return null
   const { turn } = view.content
+  const waiting = waitingMessages(view)
 
   /** Whether a key is for what the agent asks, which has the keyboard, or is typed where no message is written. */
   const takesKey = (event: KeyboardEvent): boolean => {
@@ -265,6 +274,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     void addChatFiles(id, files)
   }
 
+  const showClosingRail = railDelayMs !== null && railDelayMs < 220 && waiting.length === 0
+
   return (
     <ChatSessionProvider value={chat}>
       <ChatMenu
@@ -311,24 +322,45 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           answers={answers}
         />
         <Arrivals>
-          <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-2">
-            <div
-              className="flex flex-col gap-1.5 px-3.5 not-empty:pb-2.5"
-              role="status"
-              data-testid="chat-now"
-            >
-              <Notices notices={notices} />
+          {/* What the dock is as wide as goes by (see message-dock.css). */}
+          <div className="@container/message shrink-0">
+            <div className="mx-auto w-full max-w-3xl px-5 pb-3.5">
+              <div
+                className="flex flex-col gap-1.5 px-3.5 not-empty:pb-2.5"
+                role="status"
+                data-testid="chat-now"
+              >
+                <Notices notices={notices} />
+              </div>
+              <MessageDock
+                behind={
+                  waiting.length > 0 ? (
+                    <WaitingMessages sessionId={id} waiting={waiting} />
+                  ) : showClosingRail ? (
+                    <div
+                      className="message-rail-closing relative -mx-0.75 overflow-hidden"
+                      style={{ animationDelay: `-${railDelayMs}ms` }}
+                      aria-hidden
+                    >
+                      <div className="message-start-surface h-[60px] rounded-t-2xl" />
+                    </div>
+                  ) : undefined
+                }
+                tray={<SessionTray session={session} />}
+              >
+                {waitsElsewhere ? (
+                  <WaitsInTerminal session={session} />
+                ) : (
+                  <Composer
+                    session={session}
+                    tool={tool}
+                    works={turn !== null}
+                    stopsByKey={turn !== null && asked === null}
+                    onAskKey={takesFieldKey}
+                  />
+                )}
+              </MessageDock>
             </div>
-            {waitsElsewhere ? (
-              <WaitsInTerminal session={session} />
-            ) : (
-              <Composer
-                sessionId={id}
-                tool={tool}
-                working={turn !== null}
-                onAskKey={takesFieldKey}
-              />
-            )}
           </div>
         </Arrivals>
       </ChatMenu>

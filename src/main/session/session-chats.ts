@@ -1,5 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { ChatViewAnswer, ChatViewCommand, ChatViewSendResult } from '../../shared/chat-view'
+import type {
+  ChatViewAnswer,
+  ChatViewChange,
+  ChatViewCommand,
+  ChatViewRetraction,
+  ChatViewSendResult,
+  ChatViewUsage,
+} from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
 
 /** A picture a tool gave back. */
@@ -36,6 +43,8 @@ export interface SessionChats {
   setDraft(sessionId: string, text: string): Promise<boolean>
   /** Sends a message, as one written in the session's terminal. */
   send(sessionId: string, text: string): Promise<ChatViewSendResult>
+  /** Takes back a message that waits for the agent to read it, by what it says: the last of those that say the same. */
+  retract(sessionId: string, text: string): Promise<ChatViewRetraction>
   /**
    * Stops the turn that runs, as Escape does in the terminal, and gives the
    * messages the agent had yet to read where it gives them back, as Pi does;
@@ -57,7 +66,21 @@ export interface SessionChats {
   commands(sessionId: string): Promise<ChatViewCommand[]>
   /** The picture at `index` of those a call of a tool gave back, as the agent has it; `null` where that cannot be had. */
   picture(sessionId: string, call: string, index: number): Promise<ChatPicture | null>
+  /**
+   * Has the agent go on with another model, effort or mode from its next
+   * step on, as far as its tool takes that from here (see
+   * `ChatViewContent.settings`), and tells whether it does. A change asked
+   * for while it works can wait for the end of its turn.
+   */
+  change?(sessionId: string, change: ChatViewChange): Promise<boolean>
+  /** What the agent used so far, as far as its tool tells; `null` where it tells nothing of that. */
+  usage?(sessionId: string): Promise<ChatViewUsage | null>
+  /** Has the agent write the conversation down in short, to go on from, and tells whether it began that. */
+  compact?(sessionId: string): Promise<boolean>
 }
+
+/** What came of taking back a message that the agent has read by then, or does not give back. */
+export const NOT_BACK: ChatViewRetraction = { isBack: false, rest: '' }
 
 /** The chat views of all sessions: those that one of `others` has, and the rest, which plugins have. */
 export function allChats(
@@ -72,26 +95,31 @@ export function allChats(
     draft: (sessionId) => of(sessionId).draft(sessionId),
     setDraft: (sessionId, text) => of(sessionId).setDraft(sessionId, text),
     send: (sessionId, text) => of(sessionId).send(sessionId, text),
+    retract: (sessionId, text) => of(sessionId).retract(sessionId, text),
     stop: (sessionId) => of(sessionId).stop(sessionId),
     rewind: async (sessionId, before) => (await of(sessionId).rewind?.(sessionId, before)) ?? false,
     answer: (sessionId, askId, answer) => of(sessionId).answer(sessionId, askId, answer),
     editPlan: (sessionId, askId, plan) => of(sessionId).editPlan?.(sessionId, askId, plan),
     commands: (sessionId) => of(sessionId).commands(sessionId),
     picture: (sessionId, call, index) => of(sessionId).picture(sessionId, call, index),
+    change: async (sessionId, change) => (await of(sessionId).change?.(sessionId, change)) ?? false,
+    usage: async (sessionId) => (await of(sessionId).usage?.(sessionId)) ?? null,
+    compact: async (sessionId) => (await of(sessionId).compact?.(sessionId)) ?? false,
   }
 }
 
-/** How long a turn takes to end at most once the user said no in it, and how often to look whether it has. */
-const ENDED = { mostMs: 2_000, checkMs: 30 }
+/** How long something that is about to be over takes at most, and how often to look whether it is. */
+const OVER = { mostMs: 2_000, checkMs: 30 }
 
 /**
- * Waits for the end of a turn in which the user said no to what the agent
- * asked, for as long as it `runs`: a message that comes before that ends with
- * it, so that the agent never reads it.
+ * Waits for something that is about to be over, for as long as it `holds`.
+ * One is the turn in which the user said no to what the agent asked: a
+ * message that comes before that ends with it, so that the agent never reads
+ * it.
  */
-export async function turnEnded(runs: () => boolean): Promise<void> {
-  for (let waited = 0; runs() && waited < ENDED.mostMs; waited += ENDED.checkMs) {
-    await sleep(ENDED.checkMs)
+export async function waitWhile(holds: () => boolean): Promise<void> {
+  for (let waited = 0; holds() && waited < OVER.mostMs; waited += OVER.checkMs) {
+    await sleep(OVER.checkMs)
   }
 }
 

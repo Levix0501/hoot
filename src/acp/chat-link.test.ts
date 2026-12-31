@@ -81,6 +81,12 @@ function link(hoot: () => Hoot) {
   conversation.isOpen = true
   const session = {
     send: vi.fn<Session['send']>(async () => true),
+    retract: vi.fn<Session['retract']>(async (text) => {
+      const { waiting } = conversation
+      conversation.waiting = waiting.filter((other) => other !== text)
+      conversation.changed()
+      return waiting.includes(text)
+    }),
     stop: vi.fn<Session['stop']>(async () => ['One', 'Two']),
     answer: vi.fn<(ask: ChatViewAsk, answer: ChatViewAnswer) => void>((ask) =>
       conversation.settle(ask.id),
@@ -124,6 +130,22 @@ describe('a DeepSeek Harness session', () => {
     conversation.setBusy(false)
     await expect.poll(hoot.texts).toEqual(['b', 'c', 'I will do it.'])
     await expect.poll(() => hoot.content()).toMatchObject({ answer: null, status: 'idle' })
+  })
+
+  it('gives back a message its agent has yet to read', async () => {
+    const hoot = startHoot()
+    const { conversation, session } = link(() => hoot)
+    await expect.poll(() => SESSION in hoot.views.list()).toBe(true)
+    hoot.views.open(SESSION, 2)
+    conversation.waiting = ['One', 'Two']
+    conversation.changed()
+    await expect
+      .poll(() => hoot.content())
+      .toMatchObject({ queued: ['One', 'Two'], retractable: 2 })
+    expect(await hoot.views.retract(SESSION, 'One')).toEqual({ isBack: true, rest: '' })
+    expect(hoot.content()).toMatchObject({ queued: ['Two'], retractable: 1 })
+    session.retract.mockResolvedValueOnce(false)
+    expect(await hoot.views.retract(SESSION, 'Two')).toEqual({ isBack: false, rest: '' })
   })
 
   it('goes back to before a message, and on from there', async () => {

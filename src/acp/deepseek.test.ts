@@ -35,6 +35,8 @@ class Harness {
   picture = { type: 'image/png', data: 'AAEC' }
   /** The conversation it makes of another, once it is asked to. */
   fork: string | null = 's-2'
+  /** Whether the agent has yet to read a message it is to give back. */
+  givesBack = true
   /** Settles the prompt it is at. */
   finish: (reason: acp.StopReason | Error) => void = () => {}
   private end: (how: AgentEnd) => void = () => {}
@@ -56,6 +58,8 @@ class Harness {
         if (what === 'commands') this.tell({ told: 'reply', id, value: this.commands })
         if (what === 'picture') this.tell({ told: 'reply', id, value: this.picture })
         if (what === 'fork') this.tell({ told: 'reply', id, value: this.fork })
+        if (what === 'retract') this.tell({ told: 'reply', id, value: this.givesBack })
+        if (what === 'mode' || what === 'compact') this.tell({ told: 'reply', id, value: true })
       },
       ended,
       close: () => this.end({ code: 0, errors: '' }),
@@ -488,6 +492,17 @@ describe('a turn', () => {
     expect(started.sent).toEqual(['s-1', 's-1'])
   })
 
+  it('gives back a message sent meanwhile, unless it has read it', async () => {
+    const started = start()
+    await working(started)
+    await started.session.send('And the types')
+    expect(await started.session.retract('And the types')).toBe(true)
+    const asked = { do: 'retract', id: expect.any(Number), session: 's-1', text: 'And the types' }
+    expect(harness.told.at(-1)).toEqual(asked)
+    harness.givesBack = false
+    expect(await started.session.retract('And the types')).toBe(false)
+  })
+
   it('is stopped, giving back what the agent had yet to read', async () => {
     const started = start()
     await working(started)
@@ -677,6 +692,11 @@ describe('without the plugin, as in a harness it no longer fits', () => {
     await started.session.send('Fix it')
     // The next waits here, as the harness would not take it.
     await started.session.send('And this')
+    for (const text of ['Not this', 'Not this']) await started.session.send(text)
+    expect(await started.session.retract('Not this')).toBe(true)
+    expect(started.conversation.waiting).toEqual(['And this', 'Not this'])
+    expect(await started.session.retract('Not this')).toBe(true)
+    expect(await started.session.retract('Not this')).toBe(false)
     expect(started.conversation.waiting).toEqual(['And this'])
     const { updated } = harness.listener
     updated({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'bash', rawInput: { a: 1 } })
@@ -729,5 +749,46 @@ describe('without the plugin, as in a harness it no longer fits', () => {
     withdrawn.abort()
     expect(await answered).toEqual({ outcome: { outcome: 'cancelled' } })
     expect(started.conversation.asks).toEqual([])
+  })
+})
+
+describe('settings, context, modes and compact', () => {
+  it('tracks usage_update and modes, and forwards model, effort, mode and compact changes', async () => {
+    const started = start()
+    await started.session.open()
+    await settled()
+    harness.tell({
+      told: 'modes',
+      preset: 'read-only',
+      presets: ['read-only', 'workspace-write', 'danger-full-access'],
+      plan: false,
+      hasPlan: true,
+    })
+    expect(started.conversation.settings).toEqual({
+      model: { provider: 'deepseek-account', id: 'deepseek-flash' },
+      effort: 'high',
+      mode: 'default',
+      modes: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
+    })
+
+    harness.listener.updated({
+      sessionUpdate: 'usage_update',
+      used: 45_000,
+      size: 150_000,
+    })
+    expect(started.conversation.context).toEqual({ percent: 30, tokens: 45_000, window: 150_000 })
+
+    expect(await started.session.setModel('deepseek-account', 'deepseek-v4-pro')).toBe(true)
+    expect(await started.session.setEffort('max')).toBe(true)
+    expect(await started.session.setMode('plan')).toBe(true)
+    expect(await started.session.compact()).toBe(true)
+    expect(started.conversation.settings).toEqual({
+      model: { provider: 'deepseek-account', id: 'deepseek-v4-pro' },
+      effort: 'max',
+      mode: 'plan',
+      modes: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
+    })
+    expect(harness.told.some((msg) => msg.do === 'mode' && msg.plan === true)).toBe(true)
+    expect(harness.told.some((msg) => msg.do === 'compact')).toBe(true)
   })
 })

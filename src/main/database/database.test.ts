@@ -307,8 +307,11 @@ const REPORT_COLUMNS = {
   ...PROVIDER_COLUMNS,
 }
 
-/** The column the upgrade to the archive adds to a chat, as it is for one not archived. */
-const ARCHIVE_COLUMNS = { archived_at: null }
+/** The columns upgrades after version 13 add to a chat: archive timestamp and effort level. */
+const ARCHIVE_COLUMNS = { archived_at: null, effort: null }
+
+/** What version 27 adds to a chat. */
+const EFFORT_COLUMNS = { effort: null }
 
 /** What version 26 adds to the first agent. */
 const ORDER_COLUMNS = { list_position: 0 }
@@ -485,7 +488,9 @@ describe('the upgrade to labels', () => {
     db.close()
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
-    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
+    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(
+      chats.map((row) => ({ ...row, ...EFFORT_COLUMNS })),
+    )
     expect(db.prepare('SELECT * FROM agents').all()).toEqual(
       agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
     )
@@ -536,7 +541,9 @@ describe('the upgrade to labels', () => {
     db.close()
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
-    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
+    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(
+      chats.map((row) => ({ ...row, ...EFFORT_COLUMNS })),
+    )
     expect(db.prepare('SELECT * FROM agents').all()).toEqual(
       agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
     )
@@ -587,7 +594,9 @@ describe('the upgrade to labels', () => {
     db.close()
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
-    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
+    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(
+      chats.map((row) => ({ ...row, ...EFFORT_COLUMNS })),
+    )
     expect(db.prepare('SELECT * FROM agents').all()).toEqual(
       agents.map((row) => ({ ...row, ...ORDER_COLUMNS })),
     )

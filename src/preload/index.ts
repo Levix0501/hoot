@@ -101,8 +101,16 @@ const api: HootApi = {
   stopAllSessions: () => ipcRenderer.invoke(IpcChannel.stopAllSessions),
   restartSessionHost: () => ipcRenderer.invoke(IpcChannel.restartSessionHost),
   listSavedSessions: () => ipcRenderer.invoke(IpcChannel.listSavedSessions),
-  createSavedSession: (projectRoot, worktreePath, agentId) =>
-    ipcRenderer.invoke(IpcChannel.createSavedSession, projectRoot, worktreePath, agentId),
+  createSavedSession: (projectRoot, worktreePath, agentId, options) =>
+    options === undefined
+      ? ipcRenderer.invoke(IpcChannel.createSavedSession, projectRoot, worktreePath, agentId)
+      : ipcRenderer.invoke(
+          IpcChannel.createSavedSession,
+          projectRoot,
+          worktreePath,
+          agentId,
+          options,
+        ),
   renameSavedSession: (id, name) => ipcRenderer.send(IpcChannel.renameSavedSession, id, name),
   setSavedSessionTitle: (id, title) => ipcRenderer.send(IpcChannel.setSavedSessionTitle, id, title),
   deleteSavedSession: (id) => ipcRenderer.invoke(IpcChannel.deleteSavedSession, id),
@@ -175,6 +183,8 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.setChatViewDraft, sessionId, text),
   sendChatViewMessage: (sessionId, text) =>
     ipcRenderer.invoke(IpcChannel.sendChatViewMessage, sessionId, text),
+  retractChatViewMessage: (sessionId, text) =>
+    ipcRenderer.invoke(IpcChannel.retractChatViewMessage, sessionId, text),
   addChatViewPicture: (sessionId, type, bytes) =>
     ipcRenderer.invoke(IpcChannel.addChatViewPicture, sessionId, type, bytes),
   stopChatView: (sessionId) => ipcRenderer.invoke(IpcChannel.stopChatView, sessionId),
@@ -186,6 +196,10 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.editChatViewPlan, sessionId, askId, plan),
   listChatViewCommands: (sessionId) =>
     ipcRenderer.invoke(IpcChannel.listChatViewCommands, sessionId),
+  changeChatViewSettings: (sessionId, change) =>
+    ipcRenderer.invoke(IpcChannel.changeChatViewSettings, sessionId, change),
+  getChatViewUsage: (sessionId) => ipcRenderer.invoke(IpcChannel.getChatViewUsage, sessionId),
+  compactChatView: (sessionId) => ipcRenderer.invoke(IpcChannel.compactChatView, sessionId),
   translateThought: (sessionId, text) =>
     ipcRenderer.invoke(IpcChannel.translateThought, sessionId, text),
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),

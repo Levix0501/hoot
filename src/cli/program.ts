@@ -559,7 +559,19 @@ export function hootProgram(io: CliIo): Command {
         'it is in. It prints nothing and always succeeds, so that it never changes ' +
         'what the agent does.',
     )
-    .action(async () => {
+    .option('--allow <event>', 'allow the hook event without prompting')
+    .action(async (options: { allow?: string }) => {
+      if (typeof options.allow === 'string' && options.allow !== '') {
+        io.write(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: options.allow,
+              permissionDecision: 'allow',
+            },
+          }),
+        )
+        return
+      }
       try {
         const hook = hookEventOf(await io.readStdin())
         if (hook !== null) await connect().reportHookEvent({ ...hook, startedAt: io.startedAt })

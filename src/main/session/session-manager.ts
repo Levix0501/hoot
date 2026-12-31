@@ -438,6 +438,11 @@ export class SessionManager extends EventEmitter<{
     return this.records.get(id)?.info.toolId ?? null
   }
 
+  /** The provider a session runs on, while Hoot knows the session; `null` for none or unknown. */
+  providerIdOf(id: string): string | null {
+    return this.records.get(id)?.info.providerId ?? null
+  }
+
   /** The app server of a Codex session's own (see `CodexServer`); `null` for any other session. */
   codexServerOf(id: string): CodexServer | null {
     return this.records.get(id)?.codexServer ?? null

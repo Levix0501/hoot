@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lowestEffortOf } from './agent-models'
+import { hootModelOf, lowestEffortOf } from './agent-models'
 import type { AgentState } from './agents'
 import { ownProvider, presetById, type ModelCatalogs, type Provider } from './providers'
 import type { CodingToolId } from './tools'
@@ -70,5 +70,70 @@ describe('lowestEffortOf', () => {
     expect(lowestOfOwn('gpt-6.2-mini', codex)).toBe('high')
     // Before Hoot has read what the harness offers.
     expect(lowestOfOwn('gpt-6.2-sol')).toBe('high')
+  })
+})
+
+describe('hootModelOf', () => {
+  it('maps reported runtime model refs to Hoot providerId and model', () => {
+    expect(hootModelOf('claude', { provider: null, id: 'claude-sonnet-4-6' }, 'p1')).toEqual({
+      providerId: 'p1',
+      model: 'claude-sonnet-4-6',
+    })
+    expect(hootModelOf('claude', { provider: null, id: 'opus' }, null)).toEqual({
+      providerId: 'claude-subscription',
+      model: 'opus',
+    })
+    expect(hootModelOf('codex', { provider: null, id: 'gpt-5.4' }, null)).toEqual({
+      providerId: 'chatgpt-subscription',
+      model: 'gpt-5.4',
+    })
+    expect(hootModelOf('codex', { provider: null, id: 'deepseek-pro' }, 'p1')).toEqual({
+      providerId: 'p1',
+      model: 'deepseek-pro',
+    })
+    expect(hootModelOf('opencode', { provider: 'hoot-p1', id: 'deepseek-pro' }, null)).toEqual({
+      providerId: 'p1',
+      model: 'deepseek-pro',
+    })
+    expect(hootModelOf('opencode', { provider: 'opencode', id: 'big-pickle' }, null)).toEqual({
+      providerId: 'opencode-free',
+      model: 'big-pickle',
+    })
+    expect(hootModelOf('opencode', { provider: 'anthropic', id: 'claude-opus-4-6' }, null)).toEqual(
+      {
+        providerId: null,
+        model: 'claude-opus-4-6',
+      },
+    )
+    expect(hootModelOf('pi', { provider: 'hoot-p1', id: 'deepseek-pro' }, null)).toEqual({
+      providerId: 'p1',
+      model: 'deepseek-pro',
+    })
+    expect(hootModelOf('pi', { provider: 'openai', id: 'gpt-5' }, null)).toEqual({
+      providerId: 'pi-providers',
+      model: 'openai/gpt-5',
+    })
+    expect(
+      hootModelOf('deepseek', { provider: 'deepseek-official', id: 'deepseek-chat' }, null),
+    ).toEqual({
+      providerId: 'deepseek-account',
+      model: 'deepseek-chat',
+    })
+    expect(hootModelOf('deepseek', { provider: 'other-route', id: 'deepseek-chat' }, null)).toEqual(
+      {
+        providerId: 'deepseek-account',
+        model: 'other-route/deepseek-chat',
+      },
+    )
+    expect(
+      hootModelOf('deepseek', { provider: 'deepseek-account', id: 'deepseek-pro' }, 'p1'),
+    ).toEqual({
+      providerId: 'deepseek-account',
+      model: 'deepseek-pro',
+    })
+    expect(hootModelOf('deepseek', { provider: 'hoot-p1', id: 'deepseek-pro' }, 'p1')).toEqual({
+      providerId: 'p1',
+      model: 'deepseek-pro',
+    })
   })
 })

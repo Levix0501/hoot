@@ -46,7 +46,7 @@ export function infoBarContents(
   return {
     model,
     effort: report.effort,
-    context: report.context ?? { percent: 0, tokens: 0 },
+    context: report.context ?? { percent: 0, tokens: 0, window: null },
     memory: { percent: (memory.used / memory.total) * 100, used: memory.used },
   }
 }

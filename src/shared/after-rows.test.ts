@@ -63,13 +63,19 @@ it('tells of the calls being written, and what waits to be read, as that changes
   expect(view.has({ calls })).toEqual([{ type: 'calls', uses: calls }])
   expect(view.has({ calls: [{ ...call }] })).toEqual([])
   const written = [{ ...call, input: { command: 'ls' } }]
-  expect(view.has({ calls: written, queued: ['And this'] })).toEqual([
+  const queued = ['And this', 'and that']
+  expect(view.has({ calls: written, queued })).toEqual([
     { type: 'calls', uses: written },
-    { type: 'queued', texts: ['And this'] },
+    { type: 'queued', texts: queued, retractable: 0 },
   ])
-  expect(view.content()).toMatchObject({ calls: written, queued: ['And this'] })
+  expect(view.content()).toMatchObject({ calls: written, queued, retractable: 0 })
+  // Also where only how many of them can be taken back is another.
+  expect(view.has({ calls: written, queued, retractable: 1 })).toEqual([
+    { type: 'queued', texts: queued, retractable: 1 },
+  ])
+  expect(view.content()).toMatchObject({ queued, retractable: 1 })
   expect(view.has({})).toEqual([
     { type: 'calls', uses: [] },
-    { type: 'queued', texts: [] },
+    { type: 'queued', texts: [], retractable: 0 },
   ])
 })

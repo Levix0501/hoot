@@ -266,6 +266,11 @@ export const en = {
     showTerminal: 'Show Terminal',
     /** Where a message is written. */
     message: 'Message',
+    /** The same while the agent works. */
+    messageOrStop: 'Message · Esc to stop',
+    addFiles: 'Add files…',
+    /** How full the context window and the computer's memory are, and what else there is to know of that. */
+    usage: 'Usage',
     /** What a message that starts with a slash can become. */
     commands: 'Commands',
     send: 'Send',
@@ -454,7 +459,10 @@ export const en = {
     undoRewind: 'Undo rewind',
     /** All of it is back, as another message came, such as one from the user's phone. */
     rewindUndone: 'The rewind was undone, as a new message came in.',
-    queued: 'Queued',
+    /** The messages that wait for the agent to read them. */
+    queued: 'Queued messages',
+    /** To the box messages are written in. */
+    takeBack: 'Take back and edit',
     failed: 'Failed',
     /** The user stopped the agent. */
     stopped: 'Interrupted',
@@ -496,11 +504,30 @@ export const en = {
     },
     /** What each of them, or the one that asks nothing, does. */
     modeNotes: {
+      plan: 'Plans first, without editing files or running commands',
       default: 'Asks before edits and most commands',
       acceptEdits: 'Edits and deletes project files without asking',
       auto: 'Does what it judges low-risk, blocks the rest, rarely asks',
       bypassPermissions: 'Does everything without asking',
     },
+    newConversation: 'New chat',
+    compact: 'Compact',
+    usageParts: {
+      messages: 'Messages',
+      tools: 'Tools',
+      system: 'System prompt',
+      memory: 'Memory files',
+      skills: 'Skills',
+    },
+    limitHours: (hours: number) => `${hours}h`,
+    limitDays: (days: number) => `${days}d`,
+    spendLimit: 'Spend',
+    cost: 'Cost',
+    duration: 'Duration',
+    searchProjects: 'Search projects',
+    newWorktree: 'New worktree',
+    newWorktreeChip: 'New worktree',
+    createProject: 'Create project…',
   },
 
   /** The archived sessions. */

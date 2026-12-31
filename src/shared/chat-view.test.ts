@@ -85,15 +85,16 @@ describe('withChatViewEvent', () => {
     const anew: ChatViewEvent = { type: 'rows', rows: [row('3')], reset: true, earlier: false }
     expect(after(first, next, anew)).toMatchObject({ rows: [row('3')], earlier: false })
     // What was being written, and waited, is told again after them.
-    const waits: ChatViewEvent = { type: 'queued', texts: ['2'] }
+    const waits: ChatViewEvent = { type: 'queued', texts: ['2'], retractable: 1 }
     const writes: ChatViewEvent = { type: 'calls', uses: [{ id: 'c', name: 'Read', input: {} }] }
     const all = [first, thinks('t', 0, 'Hm'), piece(1, 0, 'The '), writes, waits]
-    expect(after(...all)).toMatchObject({ calls: [{ id: 'c' }], queued: ['2'] })
+    expect(after(...all)).toMatchObject({ calls: [{ id: 'c' }], queued: ['2'], retractable: 1 })
     expect(after(...all, anew)).toMatchObject({
       thought: null,
       answer: null,
       calls: [],
       queued: [],
+      retractable: 0,
     })
   })
 

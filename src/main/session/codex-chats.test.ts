@@ -222,6 +222,7 @@ function startSession({
     write: (_id, data) => typed.push(data),
     programState: async () => terminal.state,
     tell: (_id, events) => told.push(...events),
+    resolveModel: (_id, _providerId, model) => model,
   })
   chats.follow(ID, { socket: '/s.sock', skipsPermissions: skips }, found)
   if (ready && !found) chats.terminalWrote(ID, READY)
@@ -834,6 +835,20 @@ describe('a message', () => {
     expect(content().queued).toEqual([])
   })
 
+  it('can be taken back only while it is kept', async () => {
+    const { codex, chats, content } = await showConversation(HELLO)
+    codex.begin('u1')
+    void chats.send(ID, 'read soon')
+    await after(150)
+    codex.answers.set('turn/start', () => new Error('cannot steer a compact turn'))
+    for (const text of ['one', 'two', 'one']) expect(await chats.send(ID, text)).toBe('sent')
+    expect(content()).toMatchObject({ queued: ['read soon', 'one', 'two', 'one'], retractable: 3 })
+    expect(await chats.retract(ID, 'read soon')).toEqual({ isBack: false, rest: '' })
+    expect(await chats.retract(ID, 'one')).toEqual({ isBack: true, rest: '' })
+    expect(content()).toMatchObject({ queued: ['read soon', 'one', 'two'], retractable: 2 })
+    expect(await chats.retract('another', 'one')).toEqual({ isBack: false, rest: '' })
+  })
+
   it('is refused where Codex does not take it', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { codex, chats, content } = await showConversation(HELLO)
@@ -1358,5 +1373,86 @@ describe('a session that skips permissions', () => {
     startSession({ codex, skips: true, found: true })
     await after()
     expect(codex.asked('thread/settings/update')).toEqual([])
+  })
+})
+
+describe('settings, context, compact and usage', () => {
+  it('tracks settings and context updates, changes settings, compacts, and reads rate limits', async () => {
+    const codex = new FakeCodex()
+    codex.has('t1', [HELLO])
+    codex.answers.set('config/read', () => ({
+      config: { model: 'gpt-5.4', model_reasoning_effort: 'medium' },
+    }))
+    codex.answers.set('account/rateLimits/read', () => ({
+      rateLimits: {
+        primary: { usedPercent: 32, windowDurationMins: 300, resetsAt: 1_700_000_000 },
+        secondary: { usedPercent: 18, windowDurationMins: 10_080, resetsAt: 1_700_500_000 },
+      },
+    }))
+    const { chats, content } = startSession({ codex })
+    await after()
+    expect(content().settings).toMatchObject({
+      model: { provider: null, id: 'gpt-5.4' },
+      effort: 'medium',
+      mode: 'acceptEdits',
+    })
+
+    codex.tell('thread/tokenUsage/updated', {
+      tokenUsage: { last: { totalTokens: 60_000 }, modelContextWindow: 200_000 },
+    })
+    expect(content().context).toEqual({ percent: 30, tokens: 60_000, window: 200_000 })
+
+    expect(
+      await chats.change(ID, { model: 'gpt-5.4-mini', providerId: 'chatgpt-subscription' }),
+    ).toBe(true)
+    expect(await chats.change(ID, { effort: 'high' })).toBe(true)
+    expect(await chats.change(ID, { mode: 'plan' })).toBe(true)
+    expect(codex.asked('thread/settings/update')).toEqual([
+      { threadId: 't1', model: 'gpt-5.4-mini' },
+      { threadId: 't1', effort: 'high' },
+      {
+        threadId: 't1',
+        collaborationMode: {
+          mode: 'plan',
+          settings: {
+            model: 'gpt-5.4-mini',
+            reasoning_effort: 'high',
+            developer_instructions: null,
+          },
+        },
+      },
+    ])
+    expect(content().settings).toMatchObject({
+      model: { provider: null, id: 'gpt-5.4-mini' },
+      effort: 'high',
+      mode: 'plan',
+    })
+
+    codex.tell('thread/settings/updated', {
+      threadSettings: {
+        model: 'gpt-5.4',
+        effort: 'low',
+        collaborationMode: { mode: 'default' },
+        approvalPolicy: 'never',
+        sandboxPolicy: { type: 'dangerFullAccess' },
+      },
+    })
+    expect(content().settings).toMatchObject({
+      model: { provider: null, id: 'gpt-5.4' },
+      effort: 'low',
+      mode: 'bypassPermissions',
+    })
+
+    expect(await chats.compact(ID)).toBe(true)
+    expect(codex.asked('thread/compact/start')).toEqual([{ threadId: 't1' }])
+
+    expect(await chats.usage(ID)).toEqual({
+      parts: [],
+      limits: [
+        { minutes: 300, percent: 32, resets: 1_700_000_000_000 },
+        { minutes: 10_080, percent: 18, resets: 1_700_500_000_000 },
+      ],
+      cost: null,
+    })
   })
 })

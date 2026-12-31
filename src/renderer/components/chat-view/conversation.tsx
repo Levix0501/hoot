@@ -63,7 +63,7 @@ const RAIL_FROM = 4
 
 /** Messages on their way into the conversation. */
 function Sending({ messages }: { messages: readonly SendingMessage[] }) {
-  return messages.map(({ id, text }) => <Message key={id} text={text} state="sending" />)
+  return messages.map(({ id, text }) => <Message key={id} text={text} isSending />)
 }
 
 /** A line across the conversation, with what it says in its middle. */
@@ -317,9 +317,7 @@ const Item = memo(function Item({
 }) {
   switch (item.kind) {
     case 'message':
-      return (
-        <Message id={item.id} text={item.text} at={item.at} rewinds={item.rewinds} state={null} />
-      )
+      return <Message id={item.id} text={item.text} at={item.at} rewinds={item.rewinds} />
     case 'prose':
       return <Written text={item.text} />
     case 'steps':
@@ -472,7 +470,7 @@ export function Conversation({
   answers: RefObject<AskAnswer | null>
 }) {
   const { chatView } = useMessages()
-  const { rows, earlier, thought, answer, calls, queued, began } = view.content
+  const { rows, earlier, thought, answer, calls, began } = view.content
   const { status, turn, compacting, since } = view.content
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -576,8 +574,9 @@ export function Conversation({
     }
   }, [sessionId, loaded])
 
-  // What the user sends shows, wherever they are in it.
-  const sent = view.sending.at(-1)?.id
+  // What the user sends shows, wherever they are in it, unless it waits elsewhere (see `WaitingMessages`).
+  const next = view.sending.filter(({ waits }) => !waits)
+  const sent = next.at(-1)?.id
   useLayoutEffect(() => {
     if (sent !== undefined) end.current?.toEnd()
   }, [sent])
@@ -684,9 +683,8 @@ export function Conversation({
               answers={answers}
               onAnswer={(ask, given) => answerChat(sessionId, ask, given)}
             />
-            {/* What the agent starts on at once has its place already; the rest waits below what it does. */}
             <Arrivals>
-              <Sending messages={view.sending.filter(({ waits }) => !waits)} />
+              <Sending messages={next} />
             </Arrivals>
             {/* Without anything to say, it would be between what is left and where the message was. */}
             {(ending !== null || !rewound) && (
@@ -699,10 +697,6 @@ export function Conversation({
                 end={ending}
               />
             )}
-            {queued.map((text, index) => (
-              <Message key={index} text={text} state="queued" />
-            ))}
-            <Sending messages={view.sending.filter(({ waits }) => waits)} />
             <Arrivals ready={loaded}>{rewound && <UndoRewind />}</Arrivals>
           </div>
         </div>

@@ -129,6 +129,7 @@ export const hostSavedSession = z.object({
   lastOpenedAt: time,
   providerId: z.string().max(1_000).nullable(),
   model: z.string().max(1_000).nullable(),
+  effort: z.string().max(100).nullable().default(null),
   agentId: z.string().max(1_000).nullable(),
   projectRoot: hostPath,
   worktreePath: hostPath.nullable(),

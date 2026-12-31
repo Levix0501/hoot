@@ -833,4 +833,10 @@ export const MIGRATIONS: readonly string[] = [
     id TEXT PRIMARY KEY
   ) STRICT;
   `,
+  // 27: the effort level a chat or saved session runs at.
+  `
+  -- The effort level it runs at, once picked for the session; NULL for its
+  -- agent's effort level, or the harness's default.
+  ALTER TABLE chats ADD COLUMN effort TEXT;
+  `,
 ]

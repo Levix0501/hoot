@@ -24,6 +24,7 @@ export interface ChatAgent {
   toolId: CodingToolId
   providerId: string
   model: string | null
+  effort?: string | null
   agentId: string | null
 }
 
@@ -48,6 +49,7 @@ export interface PreparedChatSession {
   launch: ChatLaunch
   providerId: string | null
   model: string | null
+  effort: string | null
   agentId: string | null
 }
 
@@ -247,6 +249,7 @@ export class ChatManager extends EventEmitter<{
       lastOpenedAt: at,
       providerId: agent.providerId,
       model: agent.model,
+      effort: agent.effort ?? null,
       agentId: agent.agentId,
     }
     this.chats.insert(session)
@@ -296,6 +299,7 @@ export class ChatManager extends EventEmitter<{
       },
       providerId: chat.providerId,
       model: chat.model,
+      effort: chat.effort,
       agentId: chat.agentId,
     }
   }
@@ -320,6 +324,14 @@ export class ChatManager extends EventEmitter<{
     const chat = this.chats.get(id)
     if (!chat || (chat.providerId === providerId && chat.model === model)) return
     this.chats.update(id, { providerId, model })
+    this.emitChanged()
+  }
+
+  /** Records the effort level a chat's agent goes on with, which its sessions then take. */
+  setEffort(id: string, effort: string | null): void {
+    const chat = this.chats.get(id)
+    if (!chat || chat.effort === effort) return
+    this.chats.update(id, { effort })
     this.emitChanged()
   }
 

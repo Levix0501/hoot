@@ -33,6 +33,10 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
       asked('send', ...given)
       return 'sent'
     },
+    retract: async (...given) => {
+      asked('retract', ...given)
+      return { isBack: true, rest: '' }
+    },
     stop: async (...given) => {
       asked('stop', ...given)
       return `unread by ${tool}`
@@ -72,6 +76,7 @@ it('has the chat views of an agent work with its sessions, and those of the plug
     expect(await chats.draft(id)).toBe(`a draft of ${tool}`)
     expect(await chats.setDraft(id, 'text')).toBe(true)
     expect(await chats.send(id, 'Go on.')).toBe('sent')
+    expect(await chats.retract(id, 'Later.')).toEqual({ isBack: true, rest: '' })
     expect(await chats.stop(id)).toBe(`unread by ${tool}`)
     chats.answer(id, 3, { allow: true })
     expect(await chats.commands(id)).toEqual([])
@@ -82,6 +87,7 @@ it('has the chat views of an agent work with its sessions, and those of the plug
       [tool, 'draft', id],
       [tool, 'setDraft', id, 'text'],
       [tool, 'send', id, 'Go on.'],
+      [tool, 'retract', id, 'Later.'],
       [tool, 'stop', id],
       [tool, 'answer', id, 3, { allow: true }],
       [tool, 'commands', id],

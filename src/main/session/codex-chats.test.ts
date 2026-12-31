@@ -469,6 +469,23 @@ describe('the conversation', () => {
     expect(lines().slice(2)).toEqual(['Shell npm test (done)', 'prose: Half of', 'stopped'])
   })
 
+  it('keeps what was written before another message that Codex reads in the middle of it', async () => {
+    const { codex, lines } = await showConversation(HELLO)
+    codex.begin('u1')
+    codex.ends('u1', user('c', 'Look.'))
+    codex.starts('u1', says('d', ''))
+    codex.writes('u1', 'd', 'I lo')
+    // It breaks that off, and tells no end of it.
+    codex.ends('u1', user('e', 'Not there.'))
+    codex.ends('u1', says('f', 'Fine.'))
+    expect(lines().slice(2)).toEqual([
+      'message: Look.',
+      'prose: I lo',
+      'message: Not there.',
+      'prose: Fine.',
+    ])
+  })
+
   it('is told to be summed up until that is done, or stopped', async () => {
     const { codex, chats, content } = await showConversation(HELLO)
     const summary = { type: 'contextCompaction', id: 'c' }

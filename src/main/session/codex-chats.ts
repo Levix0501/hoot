@@ -1054,6 +1054,7 @@ export class CodexChats implements SessionChats {
       if (review !== null && review.rows.length > 0) return
       link.messages = link.messages.filter((message) => message.id !== clientId)
       page.asks = page.asks.filter(({ by }) => by.kind !== 'message')
+      this.cutShort(link, page)
     }
     const piece = page.pieces.find((each) => each.rows === null && each.item === id)
     if (piece === undefined) {
@@ -1094,6 +1095,14 @@ export class CodexChats implements SessionChats {
     if (rows.length > 0) link.events.push({ type: 'rows', rows, reset: false, earlier: false })
   }
 
+  /** Nothing more comes of what is being written, of which Codex tells no end: it was stopped, or read another message. */
+  private cutShort(link: Link, page: Page): void {
+    for (const piece of page.pieces) {
+      piece.rows ??= piece.text.trim() === '' ? [] : [writtenRow(piece)]
+    }
+    this.settle(link, page)
+  }
+
   /** Codex wrote more of a text, or thought on, which the window is told with what else comes in a moment. */
   private wrote(link: Link, params: Fields): void {
     const { page } = link
@@ -1126,11 +1135,7 @@ export class CodexChats implements SessionChats {
   private turnEnded(link: Link, page: Page, { id, status, error }: Fields): void {
     // A review ends by another id than it began with.
     const turn = page.turn ?? textOf(id)
-    // It was stopped in the middle of them.
-    for (const piece of page.pieces) {
-      piece.rows ??= piece.text.trim() === '' ? [] : [writtenRow(piece)]
-    }
-    this.settle(link, page)
+    this.cutShort(link, page)
     for (const item of page.running.values()) {
       const stopped = codexRows(turn, { ...item, status: 'interrupted' }, 'done')
       this.put(link, page, stopped)

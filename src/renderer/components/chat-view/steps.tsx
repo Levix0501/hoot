@@ -215,6 +215,17 @@ function StepRow({
   const { text } = useShownThought(thought)
   const shown = thought === null ? step : { ...thought, text }
   const purpose = purposeOf(step)
+  const said = rich(
+    stepWords(shown, folder, chatView, (what) => (
+      <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
+        {what.map(({ text: piece, isCode }, index) => (
+          <span key={index} className={cn(isCode && 'font-mono text-xs')}>
+            {piece}
+          </span>
+        ))}
+      </span>
+    )),
+  )
   const arrives = useArrival(`step:${step.id}`)
   return (
     <Collapsible
@@ -247,26 +258,10 @@ function StepRow({
           </span>
           <Lit
             lit={runs}
-            className={cn(
-              lineClass(open && saysAll(step)),
-              'my-1.25 text-foreground',
-              purpose !== '' && HALVES,
-            )}
+            className={cn(lineClass(open && saysAll(step)), 'my-1.25 text-foreground')}
             data-user-text=""
           >
-            <Purposed purpose={purpose}>
-              {rich(
-                stepWords(shown, folder, chatView, (what) => (
-                  <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
-                    {what.map(({ text: piece, isCode }, index) => (
-                      <span key={index} className={cn(isCode && 'font-mono text-xs')}>
-                        {piece}
-                      </span>
-                    ))}
-                  </span>
-                )),
-              )}
-            </Purposed>
+            {purpose === '' ? said : <span data-testid="chat-step-purpose">{purpose}</span>}
           </Lit>
         </CollapsibleTrigger>
         {lines !== null && <Changes {...lines} className="h-7.5 items-center" />}
@@ -415,7 +410,10 @@ export function Steps({
   const { text } = useShownThought(thought)
   /** The call the agent is at, or was last, which alone its line is about while it goes on. */
   const current = goesOn ? currentCall(steps) : null
-  const purpose = purposesOf(current === null ? steps : [current]).join(chatView.betweenNames)
+  /** What the line starts with while it goes on, which is gone once the run is over and sums up what it did. */
+  const purpose = goesOn
+    ? purposesOf(current === null ? steps : [current]).join(chatView.betweenNames)
+    : ''
 
   /** The step that was opened while there was no other, which stays open once there is. */
   const [openedAlone, setOpenedAlone] = useState('')

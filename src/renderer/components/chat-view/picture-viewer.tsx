@@ -135,9 +135,10 @@ function Viewer({
   const space = useRef<HTMLDivElement>(null)
   const measure = useCallback((element: HTMLDivElement) => {
     space.current = element
-    const resizes = new ResizeObserver(() =>
-      setRoom({ width: element.clientWidth, height: element.clientHeight }),
-    )
+    const update = () => setRoom({ width: element.clientWidth, height: element.clientHeight })
+    // At once, too: by the observer alone, the first frame would show the picture as large as it is.
+    update()
+    const resizes = new ResizeObserver(update)
     resizes.observe(element)
     return () => resizes.disconnect()
   }, [])
@@ -235,7 +236,8 @@ function Viewer({
             draggable={false}
             className={cn(
               'absolute top-1/2 left-1/2 max-w-none rounded-lg shadow-lg ring-1 ring-foreground/10',
-              size === null ? 'opacity-0' : 'animate-in duration-150 fade-in-0',
+              // No `duration-*` for the fade: each new size and place would take that long, too.
+              size === null ? 'opacity-0' : 'animate-in fade-in-0',
               own?.glides &&
                 'transition-[width,height,translate] duration-200 ease-out motion-reduce:transition-none',
               !isWhole && 'cursor-grab active:cursor-grabbing',

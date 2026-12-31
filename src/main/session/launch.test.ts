@@ -897,8 +897,9 @@ describe('resolveLaunch', () => {
       launch.cleanup?.()
       return { args: launch.args, ...written }
     }
-    const command = '/Applications/Hoot.app/Contents/Resources/bin/hoot'
-    const report = { type: 'command', command: `${command} hook`, async: true }
+    // hoot's path, quoted for the shell that runs the hook.
+    const hootCli = path.join(hoot.binDirectory, 'hoot')
+    const report = { type: 'command', command: quote([hootCli, 'hook']), async: true }
 
     const yolo = await start('2.1.339', true)
     expect(yolo.args.slice(-4)).toEqual([
@@ -908,7 +909,12 @@ describe('resolveLaunch', () => {
       claudeCodeChatPlugin(),
     ])
     expect(yolo.hooks.PermissionRequest).toEqual([
-      { hooks: [report, { type: 'command', command: `${command} ask --skips`, timeout: 86_400 }] },
+      {
+        hooks: [
+          report,
+          { type: 'command', command: quote([hootCli, 'ask', '--skips']), timeout: 86_400 },
+        ],
+      },
     ])
     expect(yolo.hooks.Stop).toEqual([{ hooks: [report] }])
     expect(yolo.showThinkingSummaries).toBe(true)
@@ -918,7 +924,7 @@ describe('resolveLaunch', () => {
     const asking = await start('2.1.400', false)
     expect(asking.hooks.PermissionRequest![0].hooks).toContainEqual({
       type: 'command',
-      command: `${command} ask`,
+      command: quote([hootCli, 'ask']),
       timeout: 86_400,
     })
 
@@ -1888,7 +1894,7 @@ describe('resolveLaunch', () => {
 
   it("runs DeepSeek Harness in Hoot's program, which is given all the session starts with", async () => {
     const node = path.dirname(process.execPath)
-    const loginEnv = { PATH: onPath(bin, node, '/usr/bin') }
+    const loginEnv = { PATH: onPath(node, bin, '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'dsh'), '')
     const dsh = program(bin, 'dsh')
     const patch = deepSeekPatchFilePath(settingsFolder(), hoot.sessionId)
@@ -1984,9 +1990,16 @@ describe('resolveLaunch', () => {
     started.cleanup?.()
 
     // Its Node.js runs Hoot's program too.
+    const withoutNode = path.join(root, 'without-node')
+    await writeNodeCommand(path.join(withoutNode, 'dsh'), '')
+    // On Windows the stand-in links Node.js beside it, where this PATH is to have none.
+    fs.rmSync(path.join(withoutNode, 'node.exe'), { force: true })
     await expect(
       resolveLaunch(
-        { ...own, getLoginEnvironment: async () => ({ env: { PATH: bin }, error: null }) },
+        {
+          ...own,
+          getLoginEnvironment: async () => ({ env: { PATH: withoutNode }, error: null }),
+        },
         'deepseek',
         project,
       ),

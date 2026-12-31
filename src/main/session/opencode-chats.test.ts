@@ -1,3 +1,6 @@
+import os from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_CHAT_VIEW,
@@ -885,11 +888,15 @@ describe('a message', () => {
 
   it('takes its pictures along', async () => {
     const { server, chats } = await showConversation()
-    await chats.send(ID, withPictures('What is this?', ['/tmp/a b.png']))
+    const picture = join(os.tmpdir(), 'a b.png')
+    await chats.send(ID, withPictures('What is this?', [picture]))
     expect(server.calls).toEqual([
       [
         '/api/session/s1/prompt',
-        { text: 'What is this?', files: [{ uri: 'file:///tmp/a%20b.png', name: 'a b.png' }] },
+        {
+          text: 'What is this?',
+          files: [{ uri: pathToFileURL(picture).href, name: 'a b.png' }],
+        },
       ],
     ])
   })

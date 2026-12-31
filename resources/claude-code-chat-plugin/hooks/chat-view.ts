@@ -990,10 +990,14 @@ async function rewind($: Api, before: string): Promise<boolean> {
   return true
 }
 
-/** Takes in the model the session runs now. */
+/** Takes in the model the session runs now; an older Claude Code does not tell it. */
 async function readModel($: Api): Promise<void> {
-  if (typeof $.session.model !== 'function') return
-  model = await $.session.model().catch(() => model)
+  try {
+    const now = await $.session.model()
+    if (typeof now === 'string') model = now
+  } catch {
+    // The model stays what it was.
+  }
   look()
 }
 

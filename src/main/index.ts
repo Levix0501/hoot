@@ -371,7 +371,10 @@ const builtins = new BuiltinsStore(app.getPath('userData'), {
 /** The files the user opened among the tabs of a folder they are not in, by their paths. */
 const outsideFiles = new OutsideFiles()
 /** The icons of the sites that agents link to. */
-const siteIcons = new SiteIcons({ fetch: (url, init) => net.fetch(url, init) })
+const siteIcons = new SiteIcons({
+  folder: path.join(app.getPath('userData'), 'site-icons'),
+  fetch: (url, init) => net.fetch(url, init),
+})
 /** The open files and expanded folders of the file panel, which it follows. */
 const fileWatcher = new FileWatcher({
   locate: (folder, entry) => outsideFiles.locate(folder, entry),

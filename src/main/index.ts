@@ -1619,7 +1619,7 @@ function startWithDatabase(database: DatabaseSync): void {
     if (report.event === MODEL_EVENT && typeof report.provider === 'string') {
       const toolId = sessions.toolIdOf(id)
       const providerId =
-        toolId === 'pi' || toolId === 'deepseek'
+        toolId === 'pi' || toolId === 'deepseek' || toolId === 'antigravity'
           ? providerOfReport(report.provider, toolId)
           : providerOfOpenCodeId(report.provider)
       if (providerId === null || providers.provider(providerId) === undefined) return
@@ -1641,8 +1641,9 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
   // The sessions shown as a chat: Claude Code's and Pi's by the plugin in each,
-  // DeepSeek Harness's by Hoot's program that runs it, Codex's by the server
-  // each has, and OpenCode's by the server they share.
+  // Antigravity CLI's and DeepSeek Harness's by Hoot's ACP program that runs
+  // them, Codex's by the server each has, and OpenCode's by the server they
+  // share.
   const tellChatView = (id: string, events: ChatViewEvent[]) =>
     getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
   const pluginChats = new ChatViews({

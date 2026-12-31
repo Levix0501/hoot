@@ -213,6 +213,7 @@ describe('the chats there are', () => {
       awaitsChat(useChatViews.getState(), of)
     await settled()
     expect(awaits()).toBe(true)
+    expect(awaits({ ...session, toolId: 'antigravity' })).toBe(true)
     expect(awaits({ ...session, status: 'exited' })).toBe(false)
     expect(awaits({ ...session, toolId: 'claude' })).toBe(false)
     expect(awaits({ ...session, toolId: 'shell' })).toBe(false)

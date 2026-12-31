@@ -8,8 +8,8 @@ export interface Picture {
 
 /** A session with an agent, as its terminal and Hoot's chat view work with it. */
 export interface Session {
-  /** Gives the agent a message, or a command to run; tells whether it took it. */
-  send(text: string): Promise<boolean>
+  /** Gives the agent a message, or a command to run, with any attached picture paths; tells whether it took it. */
+  send(text: string, pictures?: readonly string[]): Promise<boolean>
   /** Stops the turn that runs, and gives the messages the agent had yet to read. */
   stop(): Promise<string[]>
   /** Gives the agent the user's answer to what it asks. */

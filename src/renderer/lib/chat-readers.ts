@@ -7,6 +7,7 @@ import type {
   ChatViewRow,
   ChatViewTool,
 } from '../../shared/chat-view'
+import { antigravityAskCard, antigravityItems } from '../../shared/antigravity-conversation'
 import { claudeAskCard, claudeItems } from '../../shared/claude-conversation'
 import { codexAskCard, codexItems } from '../../shared/codex-conversation'
 import { deepSeekAskCard, deepSeekItems } from '../../shared/deepseek-conversation'
@@ -47,6 +48,12 @@ export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
     askCard: openCodeAskCard,
     takesAllCommands: false,
     showsFirst: false,
+  },
+  antigravity: {
+    items: antigravityItems,
+    askCard: antigravityAskCard,
+    takesAllCommands: true,
+    showsFirst: true,
   },
   pi: { items: piItems, askCard: null, takesAllCommands: false, showsFirst: false },
   deepseek: {

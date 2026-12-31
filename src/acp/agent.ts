@@ -45,10 +45,16 @@ export interface Agent {
  * its own, so that what ends this session's terminal leaves it the time to
  * put away what it is at.
  */
-export function startAgent(file: string, args: readonly string[], listener: AgentListener): Agent {
+export function startAgent(
+  file: string,
+  args: readonly string[],
+  listener: AgentListener,
+  options: { ipc?: boolean } = {},
+): Agent {
   const windows = process.platform === 'win32'
+  const withIpc = options.ipc ?? true
   const child = spawn(file, args, {
-    stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+    stdio: withIpc ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'],
     detached: !windows,
     windowsHide: true,
   })

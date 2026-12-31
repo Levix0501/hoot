@@ -2,10 +2,11 @@ import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { quote } from 'shell-quote'
-import type { AcpSession } from '../../shared/acp-session'
+import type { AcpSession, AcpWords } from '../../shared/acp-session'
 import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view'
 import {
   agentLaunchArguments,
+  ANTIGRAVITY_SERVER_ARGUMENTS,
   DEEPSEEK_SERVER_ARGUMENTS,
   skipsPermissions,
 } from '../../shared/launch-command'
@@ -602,6 +603,73 @@ async function writeDeepSeekPatch(
   }
 }
 
+/** The localized words Hoot's ACP session program shows in its terminal and pickers. */
+function acpWords(): AcpWords {
+  const { states } = messages().sessions
+  const { stopped, compacted, allow, deny, approvePlan, keepPlanning } = messages().chatView
+  const { model, effort } = messages().settings.agent
+  return {
+    starting: states.starting,
+    working: states.working,
+    stopped,
+    compacted,
+    allow,
+    deny,
+    approvePlan,
+    keepPlanning,
+    model,
+    effort,
+  }
+}
+
+/**
+ * What an Antigravity CLI session runs: Hoot's ACP program (see src/acp),
+ * which starts `agy acp` over stdio and shows it in the chat view and fallback
+ * terminal, by the user's Node.js. It keeps `--add-dir` for Hoot's hooks and
+ * skills folder, passes `--dangerously-skip-permissions` while YOLO mode is
+ * on, and configures model and thinking level over ACP.
+ */
+async function antigravityLaunch(
+  context: LaunchContext,
+  program: CommandProgram,
+  env: Env,
+  { yoloMode, agent }: { yoloMode: boolean; agent: AgentLaunchSettings },
+  chat: ChatLaunch | null,
+): Promise<SessionLaunch> {
+  const node = await findCommand(process.platform === 'win32' ? 'node.exe' : 'node', env)
+  if (node === null) {
+    throw new SessionError(messages().agents.programs.nodeNotOnPath(program.file))
+  }
+  const hookArguments = antigravityArguments(context.antigravityHooks)
+  const launchArgs = agentLaunchArguments({
+    tool: 'antigravity',
+    yoloMode,
+    settings: agent,
+    hookArguments,
+  })
+  const session: AcpSession = {
+    tool: 'antigravity',
+    file: program.file,
+    args: [...program.args, ...ANTIGRAVITY_SERVER_ARGUMENTS, ...launchArgs],
+    conversation: chat?.resume === true ? chat.conversationId : null,
+    provider: null,
+    reportedAs: null,
+    model: agent.model,
+    effort: agent.effort,
+    skipsPermissions: skipsPermissions(launchArgs),
+    message: chat?.firstMessage === undefined ? null : withoutNul(chat.firstMessage),
+    words: acpWords(),
+  }
+  return {
+    file: node,
+    args: [context.acpProgram, JSON.stringify(session)],
+    env,
+    chatView: true,
+    ...(chat?.firstMessage !== undefined &&
+      givesWork(chat.firstMessage) && { sendsFirstMessage: true }),
+  }
+}
+
 /**
  * What a DeepSeek Harness session runs: Hoot's own program (see src/acp),
  * which starts the harness as a server for the Agent Client Protocol and
@@ -647,10 +715,8 @@ async function deepSeekLaunch(
   }
   const patch = rows.length === 0 ? null : await writeDeepSeekPatch(context, rows)
   const patches = [deepSeekPatch(context.deepSeekPlugin), ...(patch === null ? [] : [patch])]
-  const { states } = messages().sessions
-  const { stopped, compacted, allow, deny, approvePlan, keepPlanning } = messages().chatView
-  const { model: modelWord, effort } = messages().settings.agent
   const session: AcpSession = {
+    tool: 'deepseek',
     file: program.file,
     args: [
       ...program.args,
@@ -664,18 +730,7 @@ async function deepSeekLaunch(
     model: model.id,
     effort: agent.effort,
     message: chat?.firstMessage === undefined ? null : withoutNul(chat.firstMessage),
-    words: {
-      starting: states.starting,
-      working: states.working,
-      stopped,
-      compacted,
-      allow,
-      deny,
-      approvePlan,
-      keepPlanning,
-      model: modelWord,
-      effort,
-    },
+    words: acpWords(),
   }
   return {
     file: node,
@@ -783,14 +838,14 @@ function picksServer(extraArgs: readonly string[]): boolean {
   )
 }
 
-/** The tools whose own command their sessions run: all but DeepSeek Harness (see `deepSeekLaunch`). */
-type CommandToolId = Exclude<CodingToolId, 'deepseek'>
+/** The tools whose own command their sessions run: all but Antigravity CLI and DeepSeek Harness (see `antigravityLaunch` and `deepSeekLaunch`). */
+type CommandToolId = Exclude<CodingToolId, 'deepseek' | 'antigravity'>
 
 /**
  * The arguments that continue a chat's conversation: Claude Code's
- * `--resume`, OpenCode's `-s`, Codex's `resume` subcommand, Antigravity
- * CLI's `--conversation` and Pi's `--session`. A new conversation starts as
- * any other session does, with an id the agent picks.
+ * `--resume`, OpenCode's `-s`, Codex's `resume` subcommand, and Pi's
+ * `--session`. A new conversation starts as any other session does, with an
+ * id the agent picks.
  */
 export function chatLaunchArguments(
   tool: CommandToolId,
@@ -807,8 +862,6 @@ export function chatLaunchArguments(
       return { before: [], after: ['-s', id] }
     case 'codex':
       return { before: ['resume', id], after: [] }
-    case 'antigravity':
-      return { before: [], after: [`--conversation=${id}`] }
     case 'pi':
       return { before: [], after: ['--session', id] }
   }
@@ -818,11 +871,11 @@ export function chatLaunchArguments(
  * The arguments that send an agent the first message of a conversation it
  * starts, after all its others, without its NUL characters: for Claude Code,
  * Codex and Pi the message after `--`, which ends the options, so that one
- * starting with `-` is still the message, and for OpenCode and Antigravity
- * CLI the value of its `--prompt` or `--prompt-interactive`, given with `=`,
- * as one argument. Pi reads an argument starting with `@` as a file to
- * attach, after `--` too, so such a message starts with a space. Each agent
- * sends it as soon as it is ready, without the user typing anything.
+ * starting with `-` is still the message, and for OpenCode the value of its
+ * `--prompt`, given with `=`, as one argument. Pi reads an argument starting
+ * with `@` as a file to attach, after `--` too, so such a message starts with
+ * a space. Each agent sends it as soon as it is ready, without the user typing
+ * anything.
  */
 export function firstMessageArguments(tool: CommandToolId, message: string): string[] {
   const text = withoutNul(message)
@@ -832,8 +885,6 @@ export function firstMessageArguments(tool: CommandToolId, message: string): str
       return ['--', text]
     case 'opencode':
       return [`--prompt=${text}`]
-    case 'antigravity':
-      return [`--prompt-interactive=${text}`]
     case 'pi':
       return ['--', text.startsWith('@') ? ` ${text}` : text]
   }
@@ -965,6 +1016,7 @@ export async function resolveLaunch(
     setEnvVariable(env, name, value)
   }
   if (tool.id === 'deepseek') return deepSeekLaunch(context, program, env, launch, chat)
+  if (tool.id === 'antigravity') return antigravityLaunch(context, program, env, launch, chat)
   if (tool.id === 'opencode') {
     const settings = await openCodeCliConfig({
       env: login.env,
@@ -1094,8 +1146,6 @@ export async function resolveLaunch(
     if (!ownUpdates) providerArguments = [...providerArguments, ...CODEX_NO_UPDATE_CHECK]
     const version = await context.agentVersion(tool.id, found, login.env)
     codexServer = await codexServerOf(context, version, cwd, login.env)
-  } else if (tool.id === 'antigravity') {
-    hookArguments = antigravityArguments(context.antigravityHooks)
   } else if (tool.id === 'pi') {
     // Pi runs a provider of the user's by Hoot's extension, which registers
     // it from a file the session's environment names, under the name the

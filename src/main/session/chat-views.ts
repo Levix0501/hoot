@@ -26,7 +26,7 @@ import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
  */
 export const chatViewNextRequest = z.object({
   /** The tool the plugin runs in; that of Claude Code does not say. */
-  tool: z.enum(['claude', 'pi', 'deepseek']).default('claude'),
+  tool: z.enum(['claude', 'pi', 'deepseek', 'antigravity']).default('claude'),
   connection: z.number().int().nullable(),
   view: z.number().int().nullable(),
   reply: z.object({ id: z.number().int(), value: z.unknown() }).optional(),
@@ -435,7 +435,7 @@ export class ChatViews implements SessionChats {
    */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
     const tool = this.links.get(sessionId)?.tool
-    if (tool === 'pi') return this.sendToPi(sessionId, text)
+    if (tool === 'pi' || tool === 'antigravity') return this.sendWithPictures(sessionId, text)
     if (tool === 'deepseek') return this.give(sessionId, text, [])
     const asked = this.asks.get(sessionId)?.[0]
     // What a subagent asks is of no account to the agent the user talks to.
@@ -471,7 +471,7 @@ export class ChatViews implements SessionChats {
   async stop(sessionId: string): Promise<string> {
     const { tool, turn = null } = this.links.get(sessionId) ?? {}
     if (turn === null) return ''
-    if (tool === 'pi' || tool === 'deepseek') {
+    if (tool === 'pi' || tool === 'deepseek' || tool === 'antigravity') {
       const unread = await this.command(sessionId, { do: 'stop', turn })
       if (typeof unread !== 'string') return ''
       return tool === 'pi' ? piMessageText(unread) : unread
@@ -533,8 +533,8 @@ export class ChatViews implements SessionChats {
     return inputBox.extend({ isFilled: z.literal(true) }).safeParse(filled).data ?? null
   }
 
-  /** Pi takes pictures with a message, but none with a command, which names them. */
-  private async sendToPi(sessionId: string, message: string): Promise<ChatViewSendResult> {
+  /** Pi and Antigravity take pictures with a message, but none with a command, which names them. */
+  private async sendWithPictures(sessionId: string, message: string): Promise<ChatViewSendResult> {
     const { text, pictures } = picturesOf(message)
     return commandOf(text) === null
       ? this.give(sessionId, text, pictures)

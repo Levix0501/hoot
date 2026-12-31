@@ -1,13 +1,16 @@
-// The program that runs in the terminal of a session whose agent has no
-// terminal of its own but a server for the Agent Client Protocol: it starts
-// the agent, talks to it by that protocol, and shows what is said and done
-// (see `Terminal`), as Hoot's chat view does (see `ChatLink`). To Hoot such a
-// session is one like any other: the program reports what the agent does and
-// what the conversation is called by the terminal, as other agents do, and
-// ends with it. The user's own Node.js runs it, as it runs the agent.
+// The program that runs in the terminal of a session whose agent connects
+// over the Agent Client Protocol: it starts the agent, talks to it by that
+// protocol, and shows what is said and done (see `Terminal`), as Hoot's chat
+// view does (see `ChatLink`). To Hoot such a session is one like any other:
+// the program reports what the agent does and what the conversation is called
+// by the terminal, as other agents do, and ends with it. The user's own
+// Node.js runs it, as it runs the agent.
 import { HootClient } from '../cli/client'
 import type { AcpSession } from '../shared/acp-session'
+import { antigravityAskCard, antigravityItems } from '../shared/antigravity-conversation'
+import { deepSeekAskCard, deepSeekItems } from '../shared/deepseek-conversation'
 import { HOOT_ENV } from '../shared/hoot-cli'
+import { AntigravitySession } from './antigravity'
 import { ChatLink } from './chat-link'
 import { Conversation } from './conversation'
 import { DeepSeekSession } from './deepseek'
@@ -18,6 +21,7 @@ console.error = () => {}
 console.warn = () => {}
 
 const given = JSON.parse(process.argv[2]!) as AcpSession
+const tool = given.tool ?? 'deepseek'
 const { env } = process
 const socket = env[HOOT_ENV.socket]
 const sessionId = env[HOOT_ENV.sessionId]
@@ -43,26 +47,54 @@ function report(): void {
   Object.assign(told, { state, title })
 }
 
-const session = new DeepSeekSession(
-  given,
-  conversation,
-  (conversationId) => {
-    const event = { event: 'UserPromptSubmit', subagent: false, turn: null } as const
-    void hoot
-      ?.reportHookEvent({ ...event, startedAt: Date.now(), conversationId, folder: process.cwd() })
-      .catch(() => {})
-  },
-  (conversationId, { provider: name, id: model }) => {
-    const provider = name === given.provider ? (given.reportedAs ?? name) : name
-    const event = { event: 'ModelSelected', subagent: false, turn: null } as const
-    void hoot
-      ?.reportHookEvent({ ...event, startedAt: Date.now(), conversationId, provider, model })
-      .catch(() => {})
-  },
-)
-const terminal = new Terminal(conversation, session, given.words)
+const onSent = (conversationId: string) => {
+  const event = { event: 'UserPromptSubmit', subagent: false, turn: null } as const
+  void hoot
+    ?.reportHookEvent({ ...event, startedAt: Date.now(), conversationId, folder: process.cwd() })
+    .catch(() => {})
+}
+
+const session =
+  tool === 'antigravity'
+    ? new AntigravitySession(given, conversation, onSent, (conversationId, model) => {
+        const event = { event: 'ModelSelected', subagent: false, turn: null } as const
+        void hoot
+          ?.reportHookEvent({
+            ...event,
+            startedAt: Date.now(),
+            conversationId,
+            provider: 'google-account',
+            model,
+          })
+          .catch(() => {})
+      })
+    : new DeepSeekSession(
+        given,
+        conversation,
+        onSent,
+        (conversationId, { provider: name, id: model }) => {
+          const provider = name === given.provider ? (given.reportedAs ?? name) : name
+          const event = { event: 'ModelSelected', subagent: false, turn: null } as const
+          void hoot
+            ?.reportHookEvent({
+              ...event,
+              startedAt: Date.now(),
+              conversationId,
+              provider,
+              model,
+            })
+            .catch(() => {})
+        },
+      )
+
+const reader =
+  tool === 'antigravity'
+    ? { items: antigravityItems, askCard: antigravityAskCard }
+    : { items: deepSeekItems, askCard: deepSeekAskCard }
+
+const terminal = new Terminal(conversation, session, given.words, process, reader)
 conversation.onChange(report)
-if (hoot !== null) new ChatLink(hoot, conversation, session, terminal).start()
+if (hoot !== null) new ChatLink(hoot, conversation, session, terminal, tool).start()
 
 /** Why the session could not begin; empty where it did. */
 let failure = ''

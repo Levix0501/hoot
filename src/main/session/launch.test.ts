@@ -640,25 +640,35 @@ describe('resolveLaunch', () => {
     blank.cleanup?.()
   })
 
-  it('gives Antigravity CLI the folder of Hoot’s hooks', async () => {
-    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+  it('runs Antigravity CLI over ACP with Hoot’s hooks folder, chat view, model and effort', async () => {
+    const node = path.dirname(process.execPath)
+    const loginEnv = { PATH: onPath(node, bin, '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'agy'), '')
     const agy = program(bin, 'agy')
     const hooks = ['--add-dir', antigravityHooks]
+    const sessionOf = ({ file, args }: { file: string; args: string[] }) => {
+      expect(samePath(file, path.join(node, path.basename(process.execPath)))).toBe(true)
+      expect(args).toEqual([acpProgram, expect.any(String)])
+      return JSON.parse(args[1]!) as AcpSession
+    }
     const plain = await resolveLaunch(
       context(loginEnv, { antigravity: { model: 'gemini-4-neon', effort: 'high' } }),
       'antigravity',
       project,
     )
-    expect(plain.args).toEqual([
-      ...agy.args,
-      '--dangerously-skip-permissions',
-      '--model',
-      'gemini-4-neon',
-      '--effort',
-      'high',
-      ...hooks,
-    ])
+    expect(plain.chatView).toBe(true)
+    expect(sessionOf(plain)).toMatchObject({
+      tool: 'antigravity',
+      file: agy.file,
+      args: [...agy.args, 'acp', '--dangerously-skip-permissions', ...hooks],
+      conversation: null,
+      provider: null,
+      reportedAs: null,
+      model: 'gemini-4-neon',
+      effort: 'high',
+      skipsPermissions: true,
+      message: null,
+    })
     // It updates itself, as where Hoot does not keep it up to date.
     expect(plain.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
 
@@ -667,26 +677,31 @@ describe('resolveLaunch', () => {
       resume: false,
       firstMessage: '-a\0b',
     })
-    expect(started.args).toEqual([
-      ...agy.args,
-      '--dangerously-skip-permissions',
-      ...hooks,
-      '--prompt-interactive=-ab',
-    ])
+    expect(started.sendsFirstMessage).toBe(true)
+    expect(sessionOf(started)).toMatchObject({
+      tool: 'antigravity',
+      args: [...agy.args, 'acp', '--dangerously-skip-permissions', ...hooks],
+      conversation: null,
+      model: null,
+      effort: null,
+      skipsPermissions: true,
+      message: '-ab',
+    })
+
     const resumed = await resolveLaunch(
-      context(loginEnv, { antigravity: { extraArgs: ['--settings', '/me/agy.json'] } }, false),
+      context(loginEnv, { antigravity: { extraArgs: ['--sandbox'] } }, false),
       'antigravity',
       project,
       null,
       { conversationId: 'e7ee69e1-321a-4054-978a-8aa5edf7eb48', resume: true },
     )
-    expect(resumed.args).toEqual([
-      ...agy.args,
-      '--settings',
-      '/me/agy.json',
-      ...hooks,
-      '--conversation=e7ee69e1-321a-4054-978a-8aa5edf7eb48',
-    ])
+    expect(sessionOf(resumed)).toMatchObject({
+      tool: 'antigravity',
+      args: [...agy.args, 'acp', '--sandbox', ...hooks],
+      conversation: 'e7ee69e1-321a-4054-978a-8aa5edf7eb48',
+      skipsPermissions: false,
+      message: null,
+    })
   })
 
   it("gives Pi Hoot's extension, and no file of a provider on its own ones, and continues a chat's conversation by its id", async () => {
@@ -1558,7 +1573,7 @@ describe('resolveLaunch', () => {
       ['claude', 'claude', '2.1.294 (Claude Code)', '2.1.295 (Claude Code)', 'Claude Code 2.1.295'],
       ['codex', 'codex', 'codex-cli 0.162.1', 'codex-cli 0.163.0', 'Codex 0.163.0'],
       ['opencode', 'opencode', 'opencode v2.0.32', 'opencode v2.1.0', 'OpenCode 2.1.0'],
-      ['antigravity', 'agy', '1.3.6', '1.4.0', 'Antigravity CLI 1.4.0'],
+      ['antigravity', 'agy', '1.5.0', '1.5.1', 'Antigravity CLI 1.5.1'],
       ['pi', 'pi', '1.0.9', '1.1.0', 'Pi 1.1.0'],
       ['deepseek', 'dsh', '0.4.0-rc.0', '0.4.0-rc.1', 'DeepSeek Harness 0.4.0-rc.1'],
     ] as const
@@ -1569,8 +1584,11 @@ describe('resolveLaunch', () => {
       )
       await says(command, oldest)
       const launch = await resolveLaunch(context(loginEnv), tool, project)
-      // Hoot's program starts DeepSeek Harness.
-      const { file } = tool === 'deepseek' ? (JSON.parse(launch.args[1]!) as AcpSession) : launch
+      // Hoot's ACP program starts Antigravity CLI and DeepSeek Harness.
+      const { file } =
+        tool === 'deepseek' || tool === 'antigravity'
+          ? (JSON.parse(launch.args[1]!) as AcpSession)
+          : launch
       expect(file).toBe(program(folder, command).file)
     }
     // One whose version cannot be read starts all the same.
@@ -1885,6 +1903,7 @@ describe('resolveLaunch', () => {
     // On its own models, with the model its own app starts with where the agent names none.
     const launch = await resolveLaunch(own, 'deepseek', project)
     expect(given(launch)).toEqual({
+      tool: 'deepseek',
       file: dsh.file,
       args: [
         ...dsh.args,
@@ -2045,7 +2064,7 @@ describe('resolveLaunch', () => {
   })
 
   it("turns an agent's own updater off in its sessions where it does not update itself", async () => {
-    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    const loginEnv = { PATH: onPath(bin, path.dirname(process.execPath), '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'opencode'), '')
     await writeNodeCommand(path.join(bin, 'agy'), '')
     await writeNodeCommand(path.join(bin, 'pi'), '')
@@ -2139,7 +2158,6 @@ describe('firstMessageArguments', () => {
     expect(firstMessageArguments('claude', '-a\0b')).toEqual(['--', '-ab'])
     expect(firstMessageArguments('codex', '-a\0b')).toEqual(['--', '-ab'])
     expect(firstMessageArguments('opencode', '-a\0b')).toEqual(['--prompt=-ab'])
-    expect(firstMessageArguments('antigravity', '-a\0b')).toEqual(['--prompt-interactive=-ab'])
     expect(firstMessageArguments('pi', '-a\0b')).toEqual(['--', '-ab'])
   })
 

@@ -4,6 +4,8 @@
  * one argument.
  */
 export interface AcpSession {
+  /** Which agent runs over ACP; absent for sessions started before Antigravity joined `src/acp`. */
+  tool?: 'deepseek' | 'antigravity'
   /** The agent's own program, and what it is started with. */
   file: string
   args: string[]
@@ -13,10 +15,12 @@ export interface AcpSession {
   provider: string | null
   /** How Hoot is told of a model picked of that provider (see `reportedProvider`); `null` for its own name. */
   reportedAs: string | null
-  /** The model to run, by the agent's own id of it. */
-  model: string
+  /** The model to run, by the agent's own id of it; `null` to leave the agent's default as is. */
+  model: string | null
   /** How much the model is to think, by the agent's own word; `null` for the agent's default. */
   effort: string | null
+  /** Whether YOLO mode is active and permission requests should be auto-approved. */
+  skipsPermissions?: boolean
   /** The first message, for the agent to begin with; `null` for none. */
   message: string | null
   words: AcpWords

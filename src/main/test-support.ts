@@ -31,6 +31,15 @@ export async function freePort(): Promise<number> {
   }
 }
 
+/** What signs a thought of Claude's, whose start says what kind that is: a `narration` is a note to the user. */
+export function thoughtSignature(kind: 'thinking' | 'narration'): string {
+  const { length } = kind
+  const start = [8, 4, 18, 64, 10, length + 8, 8, 36, 24, 2, 56, 1, 66, length]
+  return Buffer.concat([Buffer.from(start), Buffer.from(kind), Buffer.alloc(40, 1)]).toString(
+    'base64',
+  )
+}
+
 /**
  * What removing a file or folder fails with on Windows while something has
  * it open or runs in it: the errors Node.js's own `fs.rm` tries again on.

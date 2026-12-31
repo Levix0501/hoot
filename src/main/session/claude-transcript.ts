@@ -16,6 +16,7 @@ interface Block {
   type?: string
   text?: string
   thinking?: string
+  signature?: string
   id?: string
   tool_use_id?: string
 }
@@ -87,6 +88,12 @@ function thoughtOf({ message }: Line): string | null {
   return blocks.map(({ thinking = '' }) => thinking).join('\n\n')
 }
 
+/** Whether what the model thought is a note to the user, by what signs it (see `isNote` in the plugin). */
+function isNote({ message }: Line): boolean {
+  const [{ signature = '' } = {}] = Array.isArray(message?.content) ? message.content : []
+  return Buffer.from(signature.slice(0, 64), 'base64').includes('narration')
+}
+
 /** A row that Claude Code shows but does not list, or how long a turn took, as the window has that; `null` for any other line. */
 function unlistedRow(line: Line): ChatViewRow | null {
   const { uuid: id = '', content = '', attachment, rendered, durationMs = 0 } = line
@@ -114,7 +121,7 @@ function unlistedRow(line: Line): ChatViewRow | null {
 export class ClaudeTranscript {
   /** When calls began and were done, by the same measure as the plugin's. */
   private readonly calls = new Map<string, { began: number; ended: number }>()
-  /** What the model thought, by the rows that are listed without a word of it. */
+  /** What the model thought, and its notes to the user, by the rows that are listed without a word of them. */
   private readonly thoughts = new Map<string, ChatViewRow>()
   /** The one read last, until the line before it is, which tells when it began. */
   private lastThought: ChatViewRow | null = null
@@ -208,7 +215,10 @@ export class ClaudeTranscript {
     if (this.lastThought !== null) this.lastThought.began = at
     this.lastThought = null
     if (text === null) return
-    this.lastThought = { id: uuid, role: 'thought', text, ended: at }
-    this.thoughts.set(uuid, this.lastThought)
+    if (isNote(line)) this.thoughts.set(uuid, { id: uuid, role: 'assistant', text })
+    else {
+      this.lastThought = { id: uuid, role: 'thought', text, ended: at }
+      this.thoughts.set(uuid, this.lastThought)
+    }
   }
 }

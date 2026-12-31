@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ChatViewRow } from '../../shared/chat-view'
 import { claudeItems } from '../../shared/claude-conversation'
-import { removeTestFolder } from '../test-support'
+import { removeTestFolder, thoughtSignature } from '../test-support'
 import { ClaudeTranscript } from './claude-transcript'
 
 const START = Date.parse('2026-12-30T08:00:00.000Z')
@@ -25,8 +25,18 @@ const claude = (uuid: string, seconds: number, block: object, more: object = {})
   ...at(seconds),
   ...more,
 })
-const thinks = (uuid: string, seconds: number, thinking: string) =>
-  claude(uuid, seconds, { type: 'thinking', thinking }, { thinkingDurationMs: 100 })
+const thinks = (
+  uuid: string,
+  seconds: number,
+  thinking: string,
+  kind: 'thinking' | 'narration' = 'thinking',
+) =>
+  claude(
+    uuid,
+    seconds,
+    { type: 'thinking', thinking, signature: thoughtSignature(kind) },
+    { thinkingDurationMs: 100 },
+  )
 const calls = (uuid: string, seconds: number, id: string, writtenMs: number) =>
   claude(uuid, seconds, { type: 'tool_use', id }, { toolInputStreamMs: writtenMs })
 const runs = (id: string, seconds: number) => ({
@@ -195,6 +205,29 @@ describe('what a conversation has from before its session went on with it', () =
       { text: 'Let me look.', began: START + 1_000, ended: START + 4_000 },
       { text: 'At the tests.', began: START + 4_000, ended: START + 6_000 },
       { text: 'So it is.', began: START + 9_000, ended: START + 15_000 },
+    ])
+  })
+
+  it('has a note the model wrote to the user between its calls as its words, not as a thought', async () => {
+    const rows = await completed(
+      [
+        user('u1', 0, 'Go'),
+        thinks('t1', 4, 'Let me look.'),
+        thinks('n1', 4, 'It is all in price.ts.', 'narration'),
+        calls('a1', 5, 'call', 500),
+      ],
+      [
+        says('u1', 'user', 'Go'),
+        says('t1', 'assistant', ''),
+        says('n1', 'assistant', ''),
+        uses('a1', 'call'),
+      ],
+    )
+    expect(claudeItems(rows, false)).toMatchObject([
+      { kind: 'message', text: 'Go' },
+      { kind: 'thought', text: 'Let me look.', began: START, ended: START + 4_000 },
+      { kind: 'prose', text: 'It is all in price.ts.' },
+      { kind: 'calls' },
     ])
   })
 

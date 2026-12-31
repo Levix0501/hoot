@@ -23,7 +23,7 @@ import {
 } from '../../shared/chat-view'
 import { claudeDecision, claudeWords } from '../../shared/claude-conversation'
 import { writtenInput as writtenInputInHoot } from '../../shared/conversation-parts'
-import { removeTestFolder } from '../test-support'
+import { removeTestFolder, thoughtSignature } from '../test-support'
 import {
   ChatViews,
   chatViewAskRequest,
@@ -92,6 +92,8 @@ type Hoot = ReturnType<typeof startHoot>
 
 /** Between two pieces of what the model thinks and calls: longer than the plugin waits, so that each is told by itself. */
 const PIECE_MS = 80
+/** How long a thought goes on for: longer than a note to the user may take, so that it is told by then. */
+const THOUGHT_MS = 300
 
 /** What ends the plugins of a test's sessions. */
 const hoots: Array<() => void | Promise<void>> = []
@@ -294,17 +296,36 @@ async function startClaudeCode(
       step(async function* () {
         for (const [index, kind] of parts.entries()) {
           yield { kind, index, text: 'Hm.' }
-          await sleep(PIECE_MS)
+          await sleep(kind === 'thinking' ? THOUGHT_MS : PIECE_MS)
         }
         yield { kind: 'stop', stopReason: 'tool_use', usage: { output_tokens: tokens } }
       }, agentId),
+    /** Thinks, writes the user a note in these pieces, which comes as a thought does, and makes the call `id`. */
+    notesAndCalls: (note: readonly string[], id: string) =>
+      step(async function* () {
+        const row = (thinking: string, kind: 'thinking' | 'narration') =>
+          append('assistant', '', 'response', {}, [
+            { type: 'thinking', thinking, signature: thoughtSignature(kind) },
+          ])
+        yield { kind: 'thinking', index: 0, text: 'Hm.' }
+        await row('Hm.', 'thinking')
+        for (const text of note) {
+          yield { kind: 'thinking', index: 1, text }
+          await sleep(PIECE_MS)
+        }
+        await row(note.join(''), 'narration')
+        yield { kind: 'tool', index: 2, id, name: 'Bash' }
+        const uses = { toolUses: [{ tool_use_id: id, tool: 'Bash', input: {} }] }
+        await append('assistant', '', 'response', uses, [{ type: 'tool_use', id }])
+      }),
     /** Thinks these one after the other, each for `ms` milliseconds before all it tells of it comes at once. */
     thinks: (thoughts: readonly string[], ms: number) =>
       step(async function* () {
         for (const [index, text] of thoughts.entries()) {
           await sleep(ms)
           yield { kind: 'thinking', index, text }
-          await append('assistant', '', 'response', {}, [{ type: 'thinking', thinking: text }])
+          const said = [{ type: 'thinking', thinking: text, signature: 's' }]
+          await append('assistant', '', 'response', {}, said)
         }
       }),
     /**
@@ -476,7 +497,8 @@ describe('the conversation', () => {
     const { hoot, claude, views } = await startSession()
     views.open(SESSION, 400)
     await claude.says('Look at it')
-    await claude.thinksAndCalls(['Let me ', 'look at ', 'the tests.'], {
+    // For a while it tells only that it thinks.
+    await claude.thinksAndCalls(['', '', '', '', 'Let me ', 'look at ', 'the tests.'], {
       c1: ['{"command":"ls', ' -la","descri', 'ption":"List the files"}'],
       c2: ['{"command":', '"pwd"}'],
     })
@@ -506,7 +528,7 @@ describe('the conversation', () => {
       expect(seen.at(-1)).toBe('row')
     }
     expectSeen(
-      ['Let me ', 'Let me look at ', 'Let me look at the tests.'],
+      ['', 'Let me ', 'Let me look at ', 'Let me look at the tests.'],
       ({ role }) => role === 'thought',
       (content) => content.thought?.text ?? null,
     )
@@ -570,11 +592,42 @@ describe('the conversation', () => {
     await expect.poll(() => told().at(-1)).toBe(0)
   })
 
+  it('has a note the model writes to the user between its calls as its words, not as a thought', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    await claude.notesAndCalls(['It is all in price.ts.'], 'c1')
+    await expect
+      .poll(hoot.texts)
+      .toEqual([
+        'user: Look at it',
+        'thought: Hm.',
+        'assistant: It is all in price.ts.',
+        'assistant: ',
+      ])
+    const thoughts = () => hoot.frames.map(({ thought }) => thought?.text ?? '').join()
+    expect(thoughts()).not.toContain('price')
+
+    // One that takes far longer is a thought until its row says what it is.
+    await claude.notesAndCalls(['Each ', 'price ', 'is ', 'read ', 'twice.'], 'c2')
+    await expect
+      .poll(() => hoot.texts().slice(4))
+      .toEqual(['thought: Hm.', 'assistant: Each price is read twice.', 'assistant: '])
+    expect(thoughts()).toContain('Each price')
+    expect(hoot.content().thought).toBeNull()
+
+    // Also in a view that opens later, which Claude Code tells nothing of the note.
+    const before = hoot.texts()
+    views.open(SESSION, 400)
+    await sleep(30)
+    expect(hoot.texts()).toEqual(before)
+  })
+
   it('has nothing more of what the model was writing as the user stopped it', async () => {
     const { hoot, claude, views } = await startSession()
     views.open(SESSION, 400)
     await claude.says('Look at it')
-    await claude.thinksAndCalls(['Let me ', 'look.'], {}, true)
+    await claude.thinksAndCalls(['', '', '', 'Let me ', 'look.'], {}, true)
     await expect.poll(() => hoot.content().thought).toBeNull()
     expect(hoot.frames.some(({ thought }) => thought !== null)).toBe(true)
     await claude.thinksAndCalls(['Let me look.'], { c1: ['{"command":"ls"', ',"desc'] }, true)

@@ -140,6 +140,8 @@ const MAX_LISTED = 4_096
 const WRITING_PAUSE_MS = 40
 /** What tells of that alone. */
 const WRITING = ['thought', 'answer', 'calls']
+/** How long what the model seems to think may be a note to the user, which it is done with at once: of 4,610, all but 13 took less. */
+const NOTE_MS = 250
 /** How long to wait before a row that joined the conversation is looked for again: Claude Code lists it some 5 to 30 ms later. */
 const ROW_PAUSE_MS = 10
 /** How many times to look for one, which may be listed nowhere. */
@@ -229,6 +231,8 @@ interface Block {
   type?: string
   text?: string
   thinking?: string
+  /** What signs a thought, in base64. */
+  signature?: string
   id?: string
   tool_use_id?: string
 }
@@ -278,6 +282,8 @@ interface Written {
   thought: {
     id: string
     text: string
+    /** When the first of it came. */
+    seen: number
     began: number
     before: number | undefined
     row: string | null
@@ -367,7 +373,7 @@ let lastListed: string | null = null
 let written: Written | null = null
 /** How many texts and thoughts it wrote so far, by whose numbers they go. */
 let texts = 0
-/** What it thought, by the rows Claude Code keeps that in, which it lists without a word of it. */
+/** What it thought, and its notes to the user, by the rows Claude Code keeps those in, which it lists without a word of them. */
 const thoughts = new Map<string, Row>()
 /** How many messages were sent from the input box; its commands are not told of. */
 let submitted = 0
@@ -525,20 +531,46 @@ function blocksOf({ message: { content } }: AppendEvent): readonly Block[] {
   return Array.isArray(content) ? content : []
 }
 
-/** Keeps what a row being appended says the model thought, if that is all it says. */
+/**
+ * Whether a thought is a note to the user, on what the model found and does
+ * next, which it writes between its calls. Only what signs it says so, by
+ * which Claude Code's terminal, too, shows it as an answer.
+ */
+function isNote({ signature = '' }: Block): boolean {
+  try {
+    return atob(signature.slice(0, 64)).includes('narration')
+  } catch {
+    // Not every provider signs thoughts, or in this way.
+    return false
+  }
+}
+
+/** Whether what the model seems to think may be such a note, which its row tells once it is done. */
+function mayBeNote(): boolean {
+  const thought = written?.thought ?? null
+  return thought !== null && thought.row === null && Date.now() - thought.seen < NOTE_MS
+}
+
+/** Keeps what a row being appended says the model thought, or a note to the user, if that is all it says. */
 function keepThought(uuid: string, content: readonly Block[]): void {
   const said = content.map(({ type, thinking = '' }) => (type === 'thinking' ? thinking : null))
   // Where Claude Code does not ask for them, thoughts come without a text.
   if (said.includes(null) || said.join('') === '') return
+  const text = cut(said.join('\n\n'), MAX_TEXT)
   const thought = written?.thought ?? null
-  if (thought !== null) thought.row = uuid
-  thoughts.set(uuid, {
-    id: thought?.id ?? uuid,
-    role: 'thought',
-    text: cut(said.join('\n\n'), MAX_TEXT),
-    began: thought?.began,
-    ended: Date.now(),
-  })
+  if (content.every(isNote)) {
+    if (written !== null) written.thought = null
+    thoughts.set(uuid, { id: uuid, role: 'assistant', text })
+  } else {
+    if (thought !== null) thought.row = uuid
+    thoughts.set(uuid, {
+      id: thought?.id ?? uuid,
+      role: 'thought',
+      text,
+      began: thought?.began,
+      ended: Date.now(),
+    })
+  }
   // Those of the rows Claude Code lists no more.
   for (const old of thoughts.keys()) if (thoughts.size > MAX_LISTED) thoughts.delete(old)
 }
@@ -563,6 +595,7 @@ function write(
       to.thought = {
         id: `thought:${(texts += 1)}`,
         text: '',
+        seen: Date.now(),
         began: to.doneAt,
         before: to.before,
         row: null,
@@ -681,7 +714,8 @@ async function news($: Api, to: Connection, view: Feed | null): Promise<ViewEven
       forgetWritten(rows)
     }
     // Nothing from here on waits, so that it all is from one moment.
-    const { thought = null, answer = null, calls: writes = [] } = written ?? {}
+    const { answer = null, calls: writes = [] } = written ?? {}
+    const thought = mayBeNote() ? null : (written?.thought ?? null)
     const thinks = pieceOf(view.thought, thought)
     if (thinks !== null) {
       const { began, before } = thought ?? {}
@@ -760,6 +794,7 @@ async function tell($: Api): Promise<void> {
       if (requests.at(-1)?.every((event) => WRITING.includes(event.type)) === true) {
         await $.clock.sleep(WRITING_PAUSE_MS)
       }
+      if (view !== null && mayBeNote()) void $.clock.sleep(NOTE_MS).then(look)
       failures = 0
     } catch {
       // All of it anew, unless Hoot has quit (see `run`).

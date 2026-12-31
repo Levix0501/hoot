@@ -1,4 +1,4 @@
-import { ArrowDown02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import {
   memo,
   useCallback,
@@ -16,7 +16,6 @@ import type {
   ChatViewTool,
   PlanMode,
 } from '../../../shared/chat-view'
-import { picturesOf } from '../../../shared/chat-view-pictures'
 import { callWords } from '../../lib/call-words'
 import {
   askedAs,
@@ -50,92 +49,17 @@ import { Approval } from './ask-card'
 import { CARD_FRAME, CARD_HEIGHT, CardScroll, UNFOLDS } from './card'
 import type { AskAnswer } from './choices'
 import { EndKeeper } from './end-keeper'
+import { Message } from './message'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
-import { MessagePictures } from './pictures'
 import { Plan } from './plan'
 import type { PlanAsk } from './plan-reply'
 import { Prose } from './prose'
 import { Questions, type QuestionsAsk } from './questions'
 import { Steps } from './steps'
 
-/** A longer message of the user's scrolls in its bubble. */
-const LONG_MESSAGE = { lines: 16, length: 1_600 }
-/** How high it is then: eleven lines, and half of the next, which tells that it goes on. */
-const LONG_HEIGHT = 'max-h-[calc(0.5rem+17.75*var(--content-rem))]'
-
-/**
- * How far a message is from what came before it, and from what the agent does
- * on it, with the gap there is between any two things in a conversation taken
- * off; those that come one after the other are closer to each other.
- */
-const MESSAGE_GAPS = cn(
-  'not-first:mt-[calc(2*var(--content-rem)-0.75rem)] not-last:mb-[calc(2.875*var(--content-rem)-0.75rem)]',
-  'has-[+[data-chat-message]]:mb-0 [[data-chat-message]+&]:mt-3',
-)
-
 /** How many messages of the user's a conversation has before a rail beside it is of use. */
 const RAIL_FROM = 4
-
-/** A message of the user's: fainter while it is on its way, with a clock while it waits for the agent to read it. */
-function Message({
-  text: message,
-  state,
-}: {
-  text: string
-  /** `null` for one that is in the conversation. */
-  state: 'sending' | 'queued' | null
-}) {
-  const { chatView } = useMessages()
-  const { text, pictures } = useMemo(() => picturesOf(message), [message])
-  const { lines, length } = LONG_MESSAGE
-  const isLong = text.length > length || text.split('\n', lines + 1).length > lines
-  return (
-    <div
-      ref={useArrival('message')}
-      className={cn('flex items-center justify-end gap-2', MESSAGE_GAPS)}
-      data-testid="chat-message"
-      data-state={state ?? undefined}
-      data-chat-message={state ?? 'read'}
-    >
-      {state === 'queued' && (
-        <Icon
-          icon={Clock01Icon}
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-label={chatView.queued}
-        />
-      )}
-      <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-2">
-        {pictures.length > 0 && <MessagePictures paths={pictures} />}
-        {text !== '' && (
-          <div
-            className={cn(
-              'max-w-full overflow-hidden rounded-2xl bg-muted font-content text-(length:--content-font-size)/[calc(1.5*var(--content-rem))]',
-              state !== null && 'text-muted-foreground',
-            )}
-            data-bubble=""
-          >
-            <div
-              className={cn(
-                'pl-3.5 wrap-anywhere whitespace-pre-wrap',
-                isLong
-                  ? [
-                      // The color of the bubble lets the page through, which what lies over its text is not to.
-                      'overflow-y-auto scrollbar-pr-3.5 fade-y-2 [--fade:color-mix(in_srgb,var(--foreground)_4%,var(--background))]!',
-                      LONG_HEIGHT,
-                    ]
-                  : 'py-2 pr-3.5',
-              )}
-              data-user-text=""
-            >
-              {text}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
 
 /** Messages on their way into the conversation. */
 function Sending({ messages }: { messages: readonly SendingMessage[] }) {

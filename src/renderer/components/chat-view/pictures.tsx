@@ -16,9 +16,10 @@ import { useChatSession } from './chat-session'
 
 /**
  * How high a picture shows at most in the conversation, in CSS pixels, and
- * any before its size is known. All of one on a card is in sight at once.
+ * any before its size is known: several of a message's are smaller than one
+ * alone. All of one on a card is in sight at once.
  */
-const HEIGHTS = { prose: 320, message: 240, card: 120 }
+const HEIGHTS = { prose: 320, message: { one: 176, several: 112 }, card: 120 }
 
 /** How large a picture has to show at least to have buttons on it. */
 const FOR_BUTTONS: Size = { width: 80, height: 40 }
@@ -112,11 +113,14 @@ function Picture({
   picture,
   highest,
   says = '',
+  className,
 }: {
   picture: ChatPicture
   highest: number
   /** What is said of it, under it. */
   says?: string
+  /** Of what frames it. */
+  className?: string
 }) {
   const { src, name } = picture
   const size = usePictureSizes((sizes) => sizes[src])
@@ -128,7 +132,10 @@ function Picture({
       <button
         type="button"
         draggable
-        className="block size-full cursor-zoom-in overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={cn(
+          'block size-full cursor-zoom-in overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+          className,
+        )}
         data-picture={src}
         data-testid="chat-picture"
       >
@@ -170,17 +177,29 @@ export function WrittenPicture({ file, says }: { file: string; says: string }) {
 }
 
 /** The pictures of a message sent; the name of each whose file is gone. */
-export function MessagePictures({ paths }: { paths: readonly string[] }) {
+export function MessagePictures({
+  paths,
+  className,
+}: {
+  paths: readonly string[]
+  className?: string
+}) {
   const sizes = usePictureSizes()
+  const { one, several } = HEIGHTS.message
   return (
-    <div className="flex max-w-full flex-wrap justify-end gap-2" data-testid="chat-pictures">
+    <div className={cn('flex flex-wrap justify-end gap-2', className)} data-testid="chat-pictures">
       {paths
         .map(filePicture)
         .map((picture) =>
           sizes[picture.src] === null ? (
             <Gone key={picture.src} name={picture.name} />
           ) : (
-            <Picture key={picture.src} picture={picture} highest={HEIGHTS.message} />
+            <Picture
+              key={picture.src}
+              picture={picture}
+              highest={paths.length === 1 ? one : several}
+              className="rounded-xl"
+            />
           ),
         )}
     </div>

@@ -1,0 +1,26 @@
+/*
+ * A message of the user's in a chat (see `Message`): its code and the names
+ * of its files are as those that an agent writes (see prose.css).
+ */
+[data-bubble] :is(code, [data-command]) {
+  font-family: var(--code-font-family);
+  font-size: 0.9286em;
+}
+
+[data-bubble] code {
+  border-radius: calc(0.3125 * var(--content-rem));
+  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+  padding: calc(0.125 * var(--content-rem)) calc(0.3125 * var(--content-rem));
+}
+
+/* A name stays on one line, where that has the room for it. */
+[data-bubble] [data-file] {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.25;
+}
+
+/* One that is on its way, or waits, is fainter with all that is in it. */
+[data-chat-message]:not([data-chat-message='read']) :is([data-file], [data-page]) {
+  color: inherit;
+}

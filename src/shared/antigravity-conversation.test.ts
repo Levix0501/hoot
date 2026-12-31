@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   antigravityAnswer,
   antigravityAskCard,
+  antigravityAskForm,
   antigravityEditsOf,
+  antigravityFormContent,
   antigravityItems,
   normalizeAntigravityPath,
 } from './antigravity-conversation'
@@ -289,5 +291,217 @@ describe('antigravityAskCard and antigravityAnswer', () => {
     expect(antigravityAnswer(ask, { allow: true })).toBe('allow_once')
     expect(antigravityAnswer(ask, { allow: true, always: true })).toBe('allow_always')
     expect(antigravityAnswer(ask, { allow: false })).toBe('reject_once')
+  })
+})
+
+/** A schema object of `properties`, as agy writes one, with anything else it has beside. */
+const askFormSchema = (properties: Record<string, unknown>, extra: object = {}) =>
+  antigravityAskForm({ type: 'object', properties, ...extra })
+
+describe('antigravityAskForm and antigravityFormContent', () => {
+  // What `agy acp` 1.5.15+ sends as a form elicitation for its two questions: one of a choice, one of several.
+  const SCHEMA = {
+    type: 'object',
+    properties: {
+      q1: {
+        type: 'string',
+        title: 'Which color do I prefer?',
+        oneOf: [
+          { const: '1', title: 'Red' },
+          { const: '2', title: 'Blue' },
+        ],
+      },
+      q1_other: {
+        type: 'string',
+        title: 'Other',
+        description: 'Optional free-form answer to: Which color do I prefer?',
+      },
+      q2: {
+        type: 'array',
+        title: 'Which fruits do I like?',
+        items: {
+          anyOf: [
+            { const: '1', title: 'Apple' },
+            { const: '2', title: 'Pear' },
+            { const: '3', title: 'Plum' },
+          ],
+        },
+      },
+      q2_other: {
+        type: 'string',
+        title: 'Other',
+        description: 'Optional free-form answer to: Which fruits do I like?',
+      },
+    },
+  }
+
+  it('reads each question with its options, kind of choice and room for words', () => {
+    expect(antigravityAskForm(SCHEMA)).toEqual({
+      questions: [
+        {
+          question: 'Which color do I prefer?',
+          header: '',
+          options: [
+            { label: 'Red', description: '' },
+            { label: 'Blue', description: '' },
+          ],
+          multiSelect: false,
+        },
+        {
+          question: 'Which fruits do I like?',
+          header: '',
+          options: [
+            { label: 'Apple', description: '' },
+            { label: 'Pear', description: '' },
+            { label: 'Plum', description: '' },
+          ],
+          multiSelect: true,
+        },
+      ],
+      fields: [
+        { key: 'q1', multiple: false, values: ['1', '2'], other: 'q1_other' },
+        { key: 'q2', multiple: true, values: ['1', '2', '3'], other: 'q2_other' },
+      ],
+    })
+  })
+
+  it('takes a question without its own words field, in agy order', () => {
+    const { q1, q2 } = SCHEMA.properties
+    const form = antigravityAskForm({ type: 'object', properties: { q2, q1 } })
+    expect(form?.questions.map(({ question, takesWords }) => [question, takesWords])).toEqual([
+      ['Which color do I prefer?', false],
+      ['Which fruits do I like?', false],
+    ])
+    expect(form?.fields.map(({ key }) => key)).toEqual(['q1', 'q2'])
+  })
+
+  it('reads a question that only takes words from its qN_other field', () => {
+    const form = antigravityAskForm({
+      type: 'object',
+      properties: {
+        q1_other: { type: 'string', title: 'Which release version should we tag?' },
+      },
+    })
+    expect(form).toEqual({
+      questions: [
+        {
+          question: 'Which release version should we tag?',
+          header: '',
+          options: [],
+          multiSelect: false,
+        },
+      ],
+      fields: [{ key: null, multiple: false, values: [], other: 'q1_other' }],
+    })
+    expect(antigravityFormContent(form!, [{ selected: [], custom: ' v0.1.64 ' }])).toEqual({
+      q1_other: 'v0.1.64',
+    })
+  })
+
+  it('keeps option descriptions, takes enum options, and reads no other shape', () => {
+    const form = antigravityAskForm({
+      type: 'object',
+      properties: {
+        q1: {
+          type: 'string',
+          title: 'Deployment target?',
+          oneOf: [
+            { const: 'staging', title: 'Staging', description: 'Internal QA cluster' },
+            { const: 'prod', title: 'Production', description: '   ' },
+          ],
+        },
+        q2: { type: 'string', title: 'Release channel?', enum: ['beta', 'stable'] },
+        q3: {
+          type: 'array',
+          title: 'Platforms?',
+          items: { type: 'string', enum: ['mac', 'win'] },
+        },
+      },
+    })
+    expect(form?.questions[0]?.options).toEqual([
+      { label: 'Staging', description: 'Internal QA cluster' },
+      { label: 'Production', description: '' },
+    ])
+    expect(
+      antigravityFormContent(form!, [
+        { selected: ['Staging'] },
+        { selected: ['stable'] },
+        { selected: ['mac', 'win'] },
+      ]),
+    ).toEqual({ q1: 'staging', q2: 'stable', q3: ['mac', 'win'] })
+
+    expect(antigravityAskForm(null)).toBeNull()
+    expect(askFormSchema({})).toBeNull()
+    expect(
+      askFormSchema({ q1: SCHEMA.properties.q1, token: { type: 'string', title: 'Token' } }),
+    ).toBeNull()
+    expect(askFormSchema({ q1_other: { type: 'string', title: '   ' } })).toBeNull()
+    expect(askFormSchema({ q1_other: { type: 'number', title: 'Count?' } })).toBeNull()
+    expect(askFormSchema({ q1: SCHEMA.properties.q1 }, { required: ['q1'] })).toBeNull()
+    expect(askFormSchema({ q1: { ...SCHEMA.properties.q1, oneOf: [] } })).toBeNull()
+    expect(askFormSchema({ q1: { ...SCHEMA.properties.q1, title: undefined } })).toBeNull()
+  })
+
+  it('sends picked option values under the field, a list for several, and words in their own field', () => {
+    const form = antigravityAskForm(SCHEMA)!
+    expect(
+      antigravityFormContent(form, [
+        { selected: ['Blue'] },
+        { selected: ['Apple', 'Plum'], custom: ' Kiwi ' },
+      ]),
+    ).toEqual({ q1: '2', q2: ['1', '3'], q2_other: 'Kiwi' })
+    expect(
+      antigravityFormContent(form, [{ selected: [], custom: 'Purple' }, { selected: [] }]),
+    ).toEqual({ q1_other: 'Purple' })
+  })
+
+  it('renders the questions of an ask_question ask in the card and maps the answer back', () => {
+    const form = antigravityAskForm(SCHEMA)!
+    const ask: ChatViewAsk = {
+      id: 3,
+      tool: 'ask_question',
+      input: { questions: form.questions },
+      agent: null,
+      suggestions: [],
+    }
+    expect(antigravityAskCard(ask)).toEqual({
+      kind: 'questions',
+      questions: [
+        {
+          question: 'Which color do I prefer?',
+          header: '',
+          options: [
+            { label: 'Red', description: '', preview: null },
+            { label: 'Blue', description: '', preview: null },
+          ],
+          several: false,
+        },
+        {
+          question: 'Which fruits do I like?',
+          header: '',
+          options: [
+            { label: 'Apple', description: '', preview: null },
+            { label: 'Pear', description: '', preview: null },
+            { label: 'Plum', description: '', preview: null },
+          ],
+          several: true,
+        },
+      ],
+    })
+    expect(
+      antigravityAnswer(ask, {
+        allow: true,
+        answers: {
+          'Which color do I prefer?': 'Blue',
+          'Which fruits do I like?': 'Apple, Plum, Kiwi',
+        },
+      }),
+    ).toEqual({
+      answers: [
+        { id: '', selected: ['Blue'] },
+        { id: '', selected: ['Apple', 'Plum'], custom: 'Kiwi' },
+      ],
+    })
+    expect(antigravityAnswer(ask, { allow: false })).toBeNull()
   })
 })

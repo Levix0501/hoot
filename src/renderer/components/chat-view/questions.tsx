@@ -328,7 +328,7 @@ function Asking({
     isPicked: given[at]!.labels.includes(label),
     testId: 'chat-question-option',
   }))
-  if (question !== undefined && question.current === undefined) {
+  if (question !== undefined && question.current === undefined && question.takesWords !== false) {
     list.push({
       id: OWN,
       kind: 'write',

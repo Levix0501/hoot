@@ -5,8 +5,11 @@ import * as acp from '@agentclientprotocol/sdk'
 import type { AcpSession } from '../shared/acp-session'
 import {
   antigravityAnswer,
+  antigravityAskForm,
   antigravityEditsOf,
+  antigravityFormContent,
   type AntigravityDiff,
+  type AntigravityFormAnswer,
 } from '../shared/antigravity-conversation'
 import type {
   ChatViewAnswer,
@@ -128,6 +131,8 @@ export class AntigravitySession implements Session {
   private readonly calls = new Map<string, TrackedCall>()
   private readonly pictures = new Map<string, Picture[]>()
   private readonly pending = new Map<number, Pending>()
+  /** The questions `agy acp` asks over an elicitation, by the call they belong to, to cancel once that call ends. */
+  private readonly elicitations = new Map<string, () => void>()
   private lastId = 0
 
   /**
@@ -143,6 +148,7 @@ export class AntigravitySession implements Session {
     const listener: AgentListener = {
       updated: (update) => this.updated(update),
       asked: (request, withdrawn) => this.permission(request, withdrawn),
+      elicited: (request, withdrawn) => this.elicited(request, withdrawn),
       told: () => {},
     }
     this.agent = startAgent(given.file, given.args, listener, { ipc: false })
@@ -155,7 +161,8 @@ export class AntigravitySession implements Session {
     const { agent, given, conversation } = this
     await agent.request(acp.methods.agent.initialize, {
       protocolVersion: acp.PROTOCOL_VERSION,
-      clientCapabilities: {},
+      // Told agy takes forms, its `ask_question` asks as an elicitation tied to the call (1.5.15+).
+      clientCapabilities: { elicitation: { form: {} } },
     })
     const place: acp.NewSessionRequest = { cwd: process.cwd(), mcpServers: [] }
     if (given.conversation === null) {
@@ -527,6 +534,8 @@ export class AntigravitySession implements Session {
       }
       this.conversation.add([{ id: `${id}/result`, role: 'user', text: '', results: [result] }])
     }
+    // agy no longer waits for the answer its question belonged to.
+    if (update.status === 'completed' || update.status === 'failed') this.elicitations.get(id)?.()
   }
 
   private appendReplay(role: ReplayBuffer['role'], messageId: string | null, text: string): void {
@@ -672,6 +681,56 @@ export class AntigravitySession implements Session {
   private settle(id: number): void {
     this.pending.delete(id)
     this.conversation.settle(id)
+  }
+
+  /**
+   * Handles an ACP form elicitation: `agy acp` (1.5.15+) asks the questions of
+   * its `ask_question` tool as one, tied to the call, and goes on in the same
+   * turn once the form is accepted. Any other form is refused with an
+   * invalid-params error, which has agy ask it in chat instead.
+   */
+  private elicited(
+    request: acp.CreateElicitationRequest,
+    withdrawn: AbortSignal,
+  ): Promise<acp.CreateElicitationResponse> {
+    if (request.mode !== 'form') return Promise.resolve({ action: 'decline' })
+    const extra = fieldsOf(request)
+    const form = antigravityAskForm(extra.requestedSchema)
+    if (form === null) {
+      return Promise.reject(
+        acp.RequestError.invalidParams(undefined, 'Unrecognized form elicitation'),
+      )
+    }
+    const toolCallId = textOf(extra.toolCallId)
+    return new Promise((resolve) => {
+      let isOver = false
+      const finish = (response: acp.CreateElicitationResponse) => {
+        if (isOver) return
+        isOver = true
+        withdrawn.removeEventListener('abort', cancel)
+        if (this.elicitations.get(toolCallId) === cancel) this.elicitations.delete(toolCallId)
+        resolve(response)
+      }
+      const cancel = () => {
+        if (isOver) return
+        this.settle(id)
+        finish({ action: 'cancel' })
+      }
+      const id = this.ask('ask_question', { questions: form.questions }, [], false, (given) => {
+        if (given === null) {
+          finish({ action: 'cancel' })
+          return
+        }
+        const answers = listOf((given as { answers?: unknown }).answers) as AntigravityFormAnswer[]
+        const content = antigravityFormContent(form, answers)
+        finish(
+          Object.keys(content).length > 0 ? { action: 'accept', content } : { action: 'decline' },
+        )
+      })
+      if (toolCallId !== '') this.elicitations.set(toolCallId, cancel)
+      withdrawn.addEventListener('abort', cancel)
+      if (withdrawn.aborted) cancel()
+    })
   }
 
   /** Handles an ACP `session/request_permission` call from `agy acp`. */

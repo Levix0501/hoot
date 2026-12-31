@@ -16,6 +16,11 @@ export interface AgentListener {
     request: acp.RequestPermissionRequest,
     withdrawn: AbortSignal,
   ): Promise<acp.RequestPermissionResponse>
+  /** It asks the user for input in a form (an ACP elicitation); the signal aborts once it no longer does. */
+  elicited?(
+    request: acp.CreateElicitationRequest,
+    withdrawn: AbortSignal,
+  ): Promise<acp.CreateElicitationResponse>
   /** What a plugin of Hoot's in it tells, over the channel Node.js gives the two. */
   told(message: unknown): void
 }
@@ -75,6 +80,11 @@ export function startAgent(
     .client({ name: 'hoot' })
     .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
       listener.asked(params, signal),
+    )
+    .onRequest(
+      acp.methods.client.elicitation.create,
+      ({ params, signal }) =>
+        listener.elicited?.(params, signal) ?? Promise.resolve({ action: 'decline' as const }),
     )
     .onNotification(acp.methods.client.session.update, ({ params }) =>
       listener.updated(params.update),

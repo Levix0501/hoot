@@ -659,6 +659,8 @@ export interface AskedQuestion {
   several: boolean
   /** The one of them that holds now, for a question that is to change it. */
   current?: string
+  /** Whether the user may give words of their own; where the agent does not say, they may. */
+  takesWords?: boolean
 }
 
 /** Questions of the agent's, with what the user answered. */

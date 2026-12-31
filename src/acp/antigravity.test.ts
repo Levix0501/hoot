@@ -4,6 +4,7 @@ import path from 'node:path'
 import type * as acp from '@agentclientprotocol/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AcpSession } from '../shared/acp-session'
+import { antigravityAskCard } from '../shared/antigravity-conversation'
 import type { Agent, AgentEnd, AgentListener } from './agent'
 import { AntigravitySession } from './antigravity'
 import { Conversation } from './conversation'
@@ -185,6 +186,24 @@ function makeSent() {
 
 function makePicked() {
   return vi.fn<(conversation: string, model: string) => void>()
+}
+
+/** Has the stand-in agy ask a form elicitation, as it does for its `ask_question` tool. */
+function askForm(
+  schema: unknown,
+  signal: AbortSignal = new AbortController().signal,
+  toolCallId = 'q1',
+): Promise<acp.CreateElicitationResponse> {
+  return server.listener.elicited!(
+    {
+      sessionId: 'conv-1',
+      toolCallId,
+      mode: 'form',
+      message: 'The agent has a question.',
+      requestedSchema: schema,
+    } as unknown as acp.CreateElicitationRequest,
+    signal,
+  )
 }
 
 describe('AntigravitySession', () => {
@@ -424,6 +443,130 @@ describe('AntigravitySession', () => {
     expect(yoloConv.asks).toHaveLength(0)
     expect(autoDecision).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } })
     yolo.quit()
+  })
+
+  it('tells agy it takes forms, asks its question forms in a card, and answers with the form content', async () => {
+    const conversation = new Conversation()
+    const session = new AntigravitySession(makeGiven(), conversation, makeSent(), makePicked())
+    await session.open()
+    expect(server.asked('initialize')[0]).toMatchObject({
+      clientCapabilities: { elicitation: { form: {} } },
+    })
+    const schema = {
+      type: 'object',
+      properties: {
+        q1: {
+          type: 'string',
+          title: 'Which color do I prefer?',
+          oneOf: [
+            { const: '1', title: 'Red' },
+            { const: '2', title: 'Blue' },
+          ],
+        },
+        q1_other: { type: 'string', title: 'Other' },
+        q2: {
+          type: 'array',
+          title: 'Which fruits do I like?',
+          items: {
+            anyOf: [
+              { const: '1', title: 'Apple' },
+              { const: '2', title: 'Pear' },
+              { const: '3', title: 'Plum' },
+            ],
+          },
+        },
+        q2_other: { type: 'string', title: 'Other' },
+      },
+    }
+    const response = askForm(schema)
+    expect(conversation.asks).toHaveLength(1)
+    const [ask] = conversation.asks
+    expect(ask!.tool).toBe('ask_question')
+    expect(antigravityAskCard(ask!)).toEqual({
+      kind: 'questions',
+      questions: [
+        {
+          question: 'Which color do I prefer?',
+          header: '',
+          options: [
+            { label: 'Red', description: '', preview: null },
+            { label: 'Blue', description: '', preview: null },
+          ],
+          several: false,
+        },
+        {
+          question: 'Which fruits do I like?',
+          header: '',
+          options: [
+            { label: 'Apple', description: '', preview: null },
+            { label: 'Pear', description: '', preview: null },
+            { label: 'Plum', description: '', preview: null },
+          ],
+          several: true,
+        },
+      ],
+    })
+    session.answer(ask!, {
+      allow: true,
+      answers: {
+        'Which color do I prefer?': 'Blue',
+        'Which fruits do I like?': 'Apple, Plum, Kiwi',
+      },
+    })
+    expect(await response).toEqual({
+      action: 'accept',
+      content: { q1: '2', q2: ['1', '3'], q2_other: 'Kiwi' },
+    })
+    expect(conversation.asks).toHaveLength(0)
+    session.quit()
+  })
+
+  it('cancels a question form when the user cancels or agy ends its call, and declines other elicitations', async () => {
+    const conversation = new Conversation()
+    const session = new AntigravitySession(makeGiven(), conversation, makeSent(), makePicked())
+    await session.open()
+    const schema = {
+      type: 'object',
+      properties: {
+        q1: { type: 'string', title: 'Pick one', oneOf: [{ const: 'a', title: 'A' }] },
+      },
+    }
+    const cancelled = askForm(schema, new AbortController().signal, 'q1')
+    session.answer(conversation.asks[0]!, { allow: false })
+    expect(await cancelled).toEqual({ action: 'cancel' })
+
+    const ended = askForm(schema, new AbortController().signal, 'q2')
+    expect(conversation.asks).toHaveLength(1)
+    server.emit({ sessionUpdate: 'tool_call_update', toolCallId: 'q2', status: 'failed' })
+    expect(await ended).toEqual({ action: 'cancel' })
+    expect(conversation.asks).toHaveLength(0)
+
+    const withdrawn = new AbortController()
+    const aborted = askForm(schema, withdrawn.signal, 'q3')
+    withdrawn.abort()
+    expect(await aborted).toEqual({ action: 'cancel' })
+    expect(conversation.asks).toHaveLength(0)
+
+    const url = server.listener.elicited!(
+      {
+        sessionId: 'conv-1',
+        mode: 'url',
+        message: 'Sign in',
+        elicitationId: 'e1',
+        url: 'https://example.com',
+      } as unknown as acp.CreateElicitationRequest,
+      new AbortController().signal,
+    )
+    expect(await url).toEqual({ action: 'decline' })
+
+    const unknown = askForm(
+      { type: 'object', properties: { token: { type: 'string', title: 'Token' } } },
+      new AbortController().signal,
+      'q4',
+    )
+    await expect(unknown).rejects.toMatchObject({ code: -32602 })
+    expect(conversation.asks).toHaveLength(0)
+    session.quit()
   })
 
   it('queues messages sent while busy, cancels on stop, and attaches images to prompt blocks', async () => {

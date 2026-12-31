@@ -17,7 +17,7 @@ class FakeAppUpdater extends EventEmitter {
   autoDownload = true
   checkForUpdates = vi.fn<() => Promise<unknown>>(async () => null)
   downloadUpdate = vi.fn<(token: CancellationToken) => Promise<string[]>>(async () => [])
-  quitAndInstall = vi.fn<() => void>()
+  quitAndInstall = vi.fn<(isSilent?: boolean, isForceRunAfter?: boolean) => void>()
 }
 
 let app: FakeAppUpdater
@@ -134,12 +134,12 @@ describe('releaseUpdater', () => {
     expect(app.eventNames()).toEqual([])
   })
 
-  it('restarts Hoot into the update, and reports what goes wrong', () => {
+  it('restarts Hoot into the update without showing the installer, and reports what goes wrong', () => {
     const updater = onMac()
     const errors: string[] = []
     updater.onError((error) => errors.push(error.message))
     updater.restart()
-    expect(app.quitAndInstall).toHaveBeenCalledOnce()
+    expect(app.quitAndInstall.mock.calls).toEqual([[true, true]])
     app.emit('error', new Error('No update available'))
     expect(errors).toEqual(['No update available'])
   })

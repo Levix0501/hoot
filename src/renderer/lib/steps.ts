@@ -29,6 +29,11 @@ export function purposeOf(step: Step): string {
   return given?.kind === 'command' ? (given.purpose ?? '') : ''
 }
 
+/** What it says `steps` are for, each thing once, in their order. */
+export function purposesOf(steps: readonly Step[]): string[] {
+  return [...new Set(steps.map(purposeOf))].filter((purpose) => purpose !== '')
+}
+
 /** The tools called in `steps`. */
 export function callsIn(steps: readonly Step[]): ToolCall[] {
   return steps.filter((step): step is ToolCall => !isThought(step))

@@ -12,6 +12,7 @@ import {
   isThought,
   namedFiles,
   purposeOf,
+  purposesOf,
   thoughtTitle,
   type Piece,
   type Step,
@@ -90,6 +91,33 @@ function stepText(step: Step, folder: string, words: Messages['chatView']): stri
   return stepWords(step, folder, words, (what) => what.map(({ text }) => text).join(''))
     .join('')
     .trim()
+}
+
+/** The class of what a line says after what that is for: where there is no room for both, each has at least half of it. */
+const HALVES = 'grid grid-cols-[repeat(2,minmax(0,max-content))] items-baseline'
+
+/** What a line says, after the `purpose` of that, where there is one. */
+function Purposed({ purpose, children }: { purpose: string; children: ReactNode }) {
+  /** Whether the line was there before that, which then moves what it says aside bit by bit. */
+  const [comesLater] = useState(purpose === '')
+  if (purpose === '') return children
+  return (
+    <>
+      <span
+        className={cn(
+          'w-max max-w-full truncate',
+          comesLater &&
+            'transition-[width,opacity] duration-200 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none starting:w-0 starting:opacity-0',
+        )}
+        data-testid="chat-step-purpose"
+      >
+        {purpose}
+      </span>
+      <span className="truncate before:mx-1.5 before:text-muted-foreground before:content-['·']">
+        {children}
+      </span>
+    </>
+  )
 }
 
 /** How long steps took, all of them, or take so far where that `goesOn`; nothing where it is not known. */
@@ -187,19 +215,6 @@ function StepRow({
   const { text } = useShownThought(thought)
   const shown = thought === null ? step : { ...thought, text }
   const purpose = purposeOf(step)
-  /** Whether the line was there before that, which then moves what it says aside bit by bit. */
-  const [comesLater] = useState(purpose === '')
-  const said = rich(
-    stepWords(shown, folder, chatView, (what) => (
-      <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
-        {what.map(({ text: piece, isCode }, index) => (
-          <span key={index} className={cn(isCode && 'font-mono text-xs')}>
-            {piece}
-          </span>
-        ))}
-      </span>
-    )),
-  )
   const arrives = useArrival(`step:${step.id}`)
   return (
     <Collapsible
@@ -235,30 +250,23 @@ function StepRow({
             className={cn(
               lineClass(open && saysAll(step)),
               'my-1.25 text-foreground',
-              // Where there is no room for both, each has at least half of the line.
-              purpose !== '' && 'grid grid-cols-[repeat(2,minmax(0,max-content))] items-baseline',
+              purpose !== '' && HALVES,
             )}
             data-user-text=""
           >
-            {purpose === '' ? (
-              said
-            ) : (
-              <>
-                <span
-                  className={cn(
-                    'w-max max-w-full truncate',
-                    comesLater &&
-                      'transition-[width,opacity] duration-200 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none starting:w-0 starting:opacity-0',
-                  )}
-                  data-testid="chat-step-purpose"
-                >
-                  {purpose}
-                </span>
-                <span className="truncate before:mx-1.5 before:text-muted-foreground before:content-['·']">
-                  {said}
-                </span>
-              </>
-            )}
+            <Purposed purpose={purpose}>
+              {rich(
+                stepWords(shown, folder, chatView, (what) => (
+                  <span className={cn('ml-1', !runs && 'text-muted-foreground')}>
+                    {what.map(({ text: piece, isCode }, index) => (
+                      <span key={index} className={cn(isCode && 'font-mono text-xs')}>
+                        {piece}
+                      </span>
+                    ))}
+                  </span>
+                )),
+              )}
+            </Purposed>
           </Lit>
         </CollapsibleTrigger>
         {lines !== null && <Changes {...lines} className="h-7.5 items-center" />}
@@ -375,9 +383,10 @@ const BUTTON =
 
 /**
  * The steps an agent took one after the other, on one line: the call it is at
- * while it goes on in them, then all it did. A click opens them, each on a
- * line of its own, or what there is to see of a single one. The last pictures
- * they gave back show small beside the line without that.
+ * while it goes on in them, then all it did, each time after what that is for.
+ * A click opens them, each on a line of its own, or what there is to see of a
+ * single one. The last pictures they gave back show small beside the line
+ * without that.
  */
 export function Steps({
   steps,
@@ -404,6 +413,9 @@ export function Steps({
   const lines = only === null ? null : linesOf(only)
   const thought = only !== null && isThought(only) ? only : null
   const { text } = useShownThought(thought)
+  /** The call the agent is at, or was last, which alone its line is about while it goes on. */
+  const current = goesOn ? currentCall(steps) : null
+  const purpose = purposesOf(current === null ? steps : [current]).join(chatView.betweenNames)
 
   /** The step that was opened while there was no other, which stays open once there is. */
   const [openedAlone, setOpenedAlone] = useState('')
@@ -431,16 +443,22 @@ export function Steps({
       >
         <Lit
           lit={worksSince !== null}
-          className={cn(lineClass(open && only !== null && saysAll(only)), 'font-medium')}
+          className={cn(
+            lineClass(open && only !== null && saysAll(only)),
+            'font-medium',
+            purpose !== '' && HALVES,
+          )}
           data-user-text=""
         >
-          {goesOn ? (
-            nowText(steps, folder, chatView)
-          ) : only !== null ? (
-            stepText(thought === null ? only : { ...thought, text }, folder, chatView)
-          ) : (
-            <Deeds steps={steps} folder={folder} />
-          )}
+          <Purposed key={current?.id} purpose={purpose}>
+            {goesOn ? (
+              nowText(steps, folder, chatView)
+            ) : only !== null ? (
+              stepText(thought === null ? only : { ...thought, text }, folder, chatView)
+            ) : (
+              <Deeds steps={steps} folder={folder} />
+            )}
+          </Purposed>
         </Lit>
         {lines !== null && <Changes {...lines} />}
         {goesOn && done > 0 && only === null && (

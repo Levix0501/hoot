@@ -13,6 +13,7 @@ import {
   doingOf,
   endsInWords,
   purposeOf,
+  purposesOf,
   thoughtTitle,
   withSteps,
   type ShownItem,
@@ -35,6 +36,12 @@ const ofFile = (name: string, path: string, more: Partial<ToolCall> = {}) =>
   call(name, path, { file: path, ...more })
 const command = (text: string, more: Partial<ToolCall> = {}) =>
   call('Bash', text, { parts: [{ kind: 'command', text, language: 'sh' }], ...more })
+/** A command that comes with what it is for. */
+const commandFor = (purpose: string, more: Partial<ToolCall> = {}) =>
+  call('Bash', 'npm test', {
+    parts: [{ kind: 'command', text: 'npm test', language: 'sh', purpose }],
+    ...more,
+  })
 const thought = (text: string, more: Partial<Thought> = {}): Thought => ({
   id: `t${(made += 1)}`,
   text,
@@ -76,18 +83,24 @@ describe('withSteps', () => {
 const title = (text: string) => thoughtTitle(thought(text))
 
 describe('purposeOf', () => {
-  const purpose = 'Run the tests'
-  const parts: ToolCall['parts'] = [{ kind: 'command', text: 'npm test', language: 'sh', purpose }]
-
   it('is what the agent says a command is for, once that is written', () => {
-    expect(purposeOf(call('Bash', 'npm test', { parts, ...running }))).toBe(purpose)
-    expect(purposeOf(call('Bash', 'npm test', { parts, ...running, writing: true }))).toBe('')
+    expect(purposeOf(commandFor('Run the tests', running))).toBe('Run the tests')
+    expect(purposeOf(commandFor('Run the tests', { ...running, writing: true }))).toBe('')
   })
 
   it('is empty for whatever comes without one', () => {
     for (const step of [command('ls'), call('Read'), thought('Hm.')]) {
       expect(purposeOf(step)).toBe('')
     }
+  })
+})
+
+describe('purposesOf', () => {
+  it('has what each command is for once, in their order, and nothing for the rest', () => {
+    const steps = [thought('Hm.'), commandFor('Run the tests'), call('Read'), command('ls')]
+    const more = [commandFor('List the sources'), commandFor('Run the tests')]
+    expect(purposesOf([...steps, ...more])).toEqual(['Run the tests', 'List the sources'])
+    expect(purposesOf([call('Read')])).toEqual([])
   })
 })
 

@@ -2,7 +2,7 @@
   "name": "hoot",
   "version": "0.10.0",
   "private": true,
-  "description": "The all-in-one AI workbench",
+  "description": "See which coding agent needs you.",
   "license": "MIT",
   "type": "module",
   "main": "dist-electron/main/index.js",

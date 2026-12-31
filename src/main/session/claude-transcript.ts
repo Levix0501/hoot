@@ -30,9 +30,8 @@ interface Line {
   isMeta?: boolean
   isSidechain?: boolean
   message?: { content?: string | Block[] }
-  /** How long the model wrote what it gave a call, and how long it thought. */
+  /** How long the model wrote what it gave a call. */
   toolInputStreamMs?: number
-  thinkingDurationMs?: number
   /** Who allowed a call: `config` where nobody had to be asked. */
   permissionDecision?: { source?: string }
   /** The call that begins to run. */
@@ -81,6 +80,13 @@ function textOf(said: string | Block[] = ''): string {
   return typeof said === 'string' ? said : said.map(({ text = '' }) => text).join('')
 }
 
+/** What the model thought, empty where Claude Code does not tell; `null` for a line of anything else. */
+function thoughtOf({ message }: Line): string | null {
+  const blocks = Array.isArray(message?.content) ? message.content : []
+  if (blocks.length === 0 || blocks.some(({ type }) => type !== 'thinking')) return null
+  return blocks.map(({ thinking = '' }) => thinking).join('\n\n')
+}
+
 /** A row that Claude Code shows but does not list, or how long a turn took, as the window has that; `null` for any other line. */
 function unlistedRow(line: Line): ChatViewRow | null {
   const { uuid: id = '', content = '', attachment, rendered, durationMs = 0 } = line
@@ -110,6 +116,8 @@ export class ClaudeTranscript {
   private readonly calls = new Map<string, { began: number; ended: number }>()
   /** What the model thought, by the rows that are listed without a word of it. */
   private readonly thoughts = new Map<string, ChatViewRow>()
+  /** The one read last, until the line before it is, which tells when it began. */
+  private lastThought: ChatViewRow | null = null
   /** What is not listed at all, by the listed row it came after. */
   private readonly unlisted = new Map<string, ChatViewRow[]>()
   /** The rows of that which were told with the listed ones. */
@@ -128,7 +136,7 @@ export class ClaudeTranscript {
     try {
       for await (const line of linesFromEnd(file)) {
         sought.delete(transcript.take(parsed(line)))
-        if (sought.size === 0) break
+        if (sought.size === 0 && transcript.lastThought === null) break
       }
     } catch (error) {
       // There is none before Claude Code has something to write in it.
@@ -159,7 +167,9 @@ export class ClaudeTranscript {
   private take(line: Line): string {
     const { type, uuid = '', toolUseId = '' } = line
     const at = Date.parse(line.timestamp ?? '')
-    if (line.isMeta === true || line.isSidechain === true || Number.isNaN(at)) return ''
+    if (line.isSidechain === true || Number.isNaN(at)) return ''
+    if (type === 'user' || type === 'assistant') this.takeThought(line, uuid, at)
+    if (line.isMeta === true) return ''
     if (type === 'call-started') this.started.set(toolUseId, at)
     else if (type === 'user' || type === 'assistant') this.takeListed(line, uuid, at)
     else {
@@ -184,9 +194,21 @@ export class ClaudeTranscript {
       const began = result.isAsked ? this.started.get(id) : at - toolInputStreamMs
       if (began !== undefined) this.calls.set(id, { began, ended: result.at })
     }
-    const thought = blocks.map(({ thinking = '' }) => thinking).join('\n\n')
-    if (thought.trim() === '' || blocks.some(({ type }) => type !== 'thinking')) return
-    const began = at - (line.thinkingDurationMs ?? 0)
-    this.thoughts.set(uuid, { id: uuid, role: 'thought', text: thought, began, ended: at })
+  }
+
+  /**
+   * What the model thought began once what came before it was there, as in the
+   * terminal: how long Claude Code says it thought leaves out how long the
+   * model took to begin.
+   */
+  private takeThought(line: Line, uuid: string, at: number): void {
+    const text = thoughtOf(line)
+    // One it does not tell is part of the next.
+    if (text?.trim() === '') return
+    if (this.lastThought !== null) this.lastThought.began = at
+    this.lastThought = null
+    if (text === null) return
+    this.lastThought = { id: uuid, role: 'thought', text, ended: at }
+    this.thoughts.set(uuid, this.lastThought)
   }
 }

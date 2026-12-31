@@ -298,6 +298,15 @@ async function startClaudeCode(
         }
         yield { kind: 'stop', stopReason: 'tool_use', usage: { output_tokens: tokens } }
       }, agentId),
+    /** Thinks these one after the other, each for `ms` milliseconds before all it tells of it comes at once. */
+    thinks: (thoughts: readonly string[], ms: number) =>
+      step(async function* () {
+        for (const [index, text] of thoughts.entries()) {
+          await sleep(ms)
+          yield { kind: 'thinking', index, text }
+          await append('assistant', '', 'response', {}, [{ type: 'thinking', thinking: text }])
+        }
+      }),
     /**
      * Thinks a piece at a time, then writes the calls of Bash with these
      * inputs, likewise. Each has a row of its own as it ends, of which Claude
@@ -524,6 +533,21 @@ describe('the conversation', () => {
     views.open(SESSION, 400)
     await sleep(30)
     expect(rows()[1]).toEqual(thought)
+  })
+
+  it('has how long the model thought since it was asked, though what it tells of that comes at once', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    // Of the third it does not tell, so it is part of the last.
+    await claude.thinks(['Let me look.', 'At the tests.', '', 'So it is.'], 200)
+    const thoughts = () => (hoot.content().rows ?? []).filter(({ role }) => role === 'thought')
+    await expect.poll(() => thoughts().length).toBe(3)
+    const times = thoughts().map(({ began, ended }) => ended! - began!)
+    for (const [at, least] of [150, 150, 350].entries()) {
+      expect(times[at]).toBeGreaterThan(least)
+    }
+    expect(thoughts()[1]!.began).toBeGreaterThan(thoughts()[0]!.began! + 150)
   })
 
   it('has how much the model wrote in the turn before it thinks, where that is known', async () => {

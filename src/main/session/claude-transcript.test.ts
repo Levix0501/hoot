@@ -25,6 +25,8 @@ const claude = (uuid: string, seconds: number, block: object, more: object = {})
   ...at(seconds),
   ...more,
 })
+const thinks = (uuid: string, seconds: number, thinking: string) =>
+  claude(uuid, seconds, { type: 'thinking', thinking }, { thinkingDurationMs: 100 })
 const calls = (uuid: string, seconds: number, id: string, writtenMs: number) =>
   claude(uuid, seconds, { type: 'tool_use', id }, { toolInputStreamMs: writtenMs })
 const runs = (id: string, seconds: number) => ({
@@ -132,8 +134,8 @@ describe('what a conversation has from before its session went on with it', () =
         user('u0', 0, 'Before'),
         system('n0', 1, 'informational', { content: 'Of what is not told' }),
         user('u1', 2, 'Go'),
-        claude('t1', 8, { type: 'thinking', thinking: 'So it is.' }, { thinkingDurationMs: 5_000 }),
-        claude('t2', 9, { type: 'thinking', thinking: '' }, { thinkingDurationMs: 100 }),
+        thinks('t1', 8, 'So it is.'),
+        thinks('t2', 9, ''),
         told('q1', 10, 'prompt', 'And this'),
         told('q2', 11, 'task-notification', '<task-notification>Over</task-notification>'),
         user('m1', 12, 'For the model', { isMeta: true }),
@@ -156,13 +158,43 @@ describe('what a conversation has from before its session went on with it', () =
     )
     expect(claudeItems(rows, false)).toMatchObject([
       { kind: 'message', text: 'Go' },
-      { kind: 'thought', text: 'So it is.', began: START + 3_000, ended: START + 8_000 },
+      { kind: 'thought', text: 'So it is.', began: START + 2_000, ended: START + 8_000 },
       { kind: 'message', text: 'And this' },
       { kind: 'prose', text: 'Done.' },
       { kind: 'ended', took: 12_000 },
       { kind: 'message', text: '/cost' },
       { kind: 'message', text: 'Bye' },
       { kind: 'prose', text: 'Bye.' },
+    ])
+  })
+
+  it('has how long the model thought since it was asked, as the terminal says it', async () => {
+    const rows = await completed(
+      [
+        user('u1', 0, 'Go'),
+        user('m1', 1, 'For the model', { isMeta: true }),
+        thinks('t1', 4, 'Let me look.'),
+        thinks('t2', 6, 'At the tests.'),
+        calls('a1', 7, 'call', 500),
+        gives('r1', 9, 'call', 'config'),
+        // Of this one it does not tell, so it is part of the next.
+        thinks('t3', 12, ''),
+        thinks('t4', 15, 'So it is.'),
+      ],
+      [
+        says('t1', 'assistant', ''),
+        says('t2', 'assistant', ''),
+        uses('a1', 'call'),
+        got('r1', 'call'),
+        says('t3', 'assistant', ''),
+        says('t4', 'assistant', ''),
+      ],
+    )
+    const thoughts = rows.filter(({ role }) => role === 'thought')
+    expect(thoughts).toMatchObject([
+      { text: 'Let me look.', began: START + 1_000, ended: START + 4_000 },
+      { text: 'At the tests.', began: START + 4_000, ended: START + 6_000 },
+      { text: 'So it is.', began: START + 9_000, ended: START + 15_000 },
     ])
   })
 

@@ -266,6 +266,12 @@ interface Chunk {
 interface Written {
   /** The part of the response it is at. */
   index?: number
+  /**
+   * When it was asked, or was done with the part before. What it thinks next
+   * begins there, as in the terminal: of that, Claude Code tells nothing
+   * before its words, which can come all at once as it is over.
+   */
+  doneAt: number
   /** How many tokens it wrote in the turn before what it thinks; not known once it wrote something else in the step. */
   before: number | undefined
   /** With the row each became. */
@@ -546,15 +552,18 @@ function write(
   if (!['thinking', 'text', 'tool', 'input'].includes(kind)) return
   const begins = to.index !== index
   to.index = index
-  // One without a row by now gets none.
-  if (begins && to.thought?.row === null) to.thought = null
+  // One without a row by now gets none, and the next takes on how long it took.
+  if (begins && to.thought?.row === null) {
+    to.doneAt = to.thought.began
+    to.thought = null
+  }
   if (kind !== 'thinking') to.before = undefined
   if (kind === 'thinking') {
     if (begins || to.thought === null) {
       to.thought = {
         id: `thought:${(texts += 1)}`,
         text: '',
-        began: Date.now(),
+        began: to.doneAt,
         before: to.before,
         row: null,
       }
@@ -570,6 +579,7 @@ function write(
     const call = to.calls.at(-1)
     if (call !== undefined) call.json += json
   }
+  to.doneAt = Date.now()
   look()
 }
 
@@ -1013,7 +1023,13 @@ export function register(on: On): void {
     const pieces = (async function* () {
       result = yield* step
     })()
-    const own: Written = { before: spent, thought: null, answer: null, calls: [] }
+    const own: Written = {
+      doneAt: Date.now(),
+      before: spent,
+      thought: null,
+      answer: null,
+      calls: [],
+    }
     written = own
     try {
       for await (const piece of pieces) {

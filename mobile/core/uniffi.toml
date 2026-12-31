@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "dev.hootcode.mobile.uniffi"
+cdylib_name = "hoot_mobile_core"
+
+[bindings.swift]
+module_name = "HootMobileCore"
+ffi_module_name = "HootMobileCoreFFI"
+cdylib_name = "hoot_mobile_core"

@@ -1590,5 +1590,7 @@ export const zhCN: Messages = {
     couldNotStartAgent: '无法启动智能体。',
     couldNotAddIssue: '无法添加任务。',
     couldNotQueue: '无法将任务加入队列。',
+    chatUnavailable: (computer: string) => `请在 ${computer} 上的 Hoot 中打开此会话。`,
+    waitsOnComputer: (agent: string, computer: string) => `${agent} 正在 ${computer} 上等待你。`,
   },
 }

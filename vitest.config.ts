@@ -16,14 +16,6 @@ export default defineConfig({
       },
       {
         extends: true,
-        // The phone app's tests, which run its protocol code against the
-        // desktop's own, compiled as the configuration that checks them says:
-        // the app's own extends Expo's, which only the app's install has.
-        tsconfig: 'tsconfig.node.json',
-        test: { name: 'mobile', include: ['mobile/test/**/*.test.ts'] },
-      },
-      {
-        extends: true,
         test: { name: 'relay', include: ['relay/test/**/*.test.ts'] },
       },
       {

@@ -1637,5 +1637,9 @@ export const ja: Messages = {
     couldNotStartAgent: 'エージェントを起動できませんでした。',
     couldNotAddIssue: 'タスクを追加できませんでした。',
     couldNotQueue: 'タスクをキューに追加できませんでした。',
+    chatUnavailable: (computer: string) =>
+      `このセッションは ${computer} の Hoot で開いてください。`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} が ${computer} であなたを待っています。`,
   },
 }

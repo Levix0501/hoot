@@ -1591,5 +1591,7 @@ export const zhTW: Messages = {
     couldNotStartAgent: '無法啟動代理程式。',
     couldNotAddIssue: '無法新增任務。',
     couldNotQueue: '無法將任務加入佇列。',
+    chatUnavailable: (computer: string) => `請在 ${computer} 上的 Hoot 中開啟此工作階段。`,
+    waitsOnComputer: (agent: string, computer: string) => `${agent} 正在 ${computer} 上等待你。`,
   },
 }

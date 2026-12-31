@@ -1,6 +1,6 @@
 # Releases Hoot.
 #
-# On a push to main, once `pnpm check` and the phone app's type check pass:
+# On a push to main, once `pnpm check` and the phone app's checks pass:
 # while there are changesets that no version has taken yet, Changesets opens
 # the Version PR, or updates it. Once it is merged, the version in package.json
 # has no tag yet: Changesets tags it, and the same run builds the installers
@@ -45,8 +45,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
-  # The phone app is made of the desktop's code in part, so a change there can
-  # break it, which `pnpm check` does not see: it goes without the app's packages.
+  # The phone app's Rust core speaks the desktop's protocol and reads its
+  # conversation formats, so a change there can break it, which `pnpm check`
+  # does not see.
   phone:
     runs-on: ubuntu-latest
     steps:
@@ -56,15 +57,19 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
-      # The repository's packages too: they build the app's terminal page.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mobile/core
       - run: pnpm install --frozen-lockfile
-      - run: pnpm install --frozen-lockfile
-        working-directory: mobile
-      - run: pnpm typecheck
-        working-directory: mobile
+      - run: cargo test
+        working-directory: mobile/core
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: mobile/core
+      - run: ./mobile/scripts/test-interop.sh
+      - run: node_modules/.bin/jiti mobile/scripts/sync-i18n.ts --check
 
   version:
     needs: [check, phone]

@@ -1673,5 +1673,7 @@ export const fr: Messages = {
     couldNotStartAgent: 'Impossible de lancer l’agent.',
     couldNotAddIssue: 'Impossible d’ajouter la tâche.',
     couldNotQueue: 'Impossible d’ajouter la tâche à la file d’attente.',
+    chatUnavailable: (computer: string) => `Ouvre cette session dans Hoot sur ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) => `${agent} t’attend sur ${computer}.`,
   },
 }

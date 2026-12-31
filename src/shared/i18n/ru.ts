@@ -1659,5 +1659,7 @@ export const ru: Messages = {
     couldNotStartAgent: 'Не удалось запустить агента.',
     couldNotAddIssue: 'Не удалось добавить задачу.',
     couldNotQueue: 'Не удалось поставить задачу в очередь.',
+    chatUnavailable: (computer: string) => `Откройте этот сеанс в Hoot на ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) => `${agent} ждёт вас на ${computer}.`,
   },
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name" translatable="false">Hoot</string>
+  <string name="camera_permission">컴퓨터에 표시된 QR 코드를 스캔하여 페어링하는 데 사용합니다.</string>
+</resources>

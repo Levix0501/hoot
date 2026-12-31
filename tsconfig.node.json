@@ -32,7 +32,6 @@
     "src/skills",
     "scripts",
     "mobile/scripts",
-    "mobile/test",
     "relay",
     "vite.config.ts",
     "vitest.config.ts"

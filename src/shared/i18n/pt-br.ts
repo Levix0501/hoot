@@ -1663,5 +1663,8 @@ export const ptBR: Messages = {
     couldNotStartAgent: 'Não foi possível iniciar o agente.',
     couldNotAddIssue: 'Não foi possível adicionar a tarefa.',
     couldNotQueue: 'Não foi possível adicionar a tarefa à fila.',
+    chatUnavailable: (computer: string) => `Abra esta sessão no Hoot em ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} está esperando por você em ${computer}.`,
   },
 }

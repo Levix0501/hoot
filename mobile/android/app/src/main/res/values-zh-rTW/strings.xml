@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name" translatable="false">Hoot</string>
+  <string name="camera_permission">Hoot 需要掃描電腦上顯示的 QR Code，才能與電腦配對。</string>
+</resources>

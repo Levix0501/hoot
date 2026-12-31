@@ -1643,5 +1643,8 @@ export const tr: Messages = {
     couldNotStartAgent: 'Ajan başlatılamadı.',
     couldNotAddIssue: 'Görev eklenemedi.',
     couldNotQueue: 'Görev kuyruğa eklenemedi.',
+    chatUnavailable: (computer: string) => `Bu oturumu ${computer} üzerindeki Hoot’ta açın.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} sizi ${computer} üzerinde bekliyor.`,
   },
 }

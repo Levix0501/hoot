@@ -1619,5 +1619,8 @@ export const ko: Messages = {
     couldNotStartAgent: '에이전트를 시작할 수 없습니다.',
     couldNotAddIssue: '작업을 추가할 수 없습니다.',
     couldNotQueue: '작업을 대기열에 추가할 수 없습니다.',
+    chatUnavailable: (computer: string) => `${computer}의 Hoot에서 이 세션을 열어 주세요.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent}가 ${computer}에서 기다리고 있습니다.`,
   },
 }

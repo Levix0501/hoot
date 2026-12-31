@@ -1,0 +1,107 @@
+package dev.hootcode.mobile.theme
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/** The desktop's colors, as the phone shows them (see the RN `theme.ts`). */
+data class HootColors(
+    val scheme: String,
+    val background: Color,
+    val foreground: Color,
+    val muted: Color,
+    val faint: Color,
+    val accent: Color,
+    val border: Color,
+    val field: Color,
+    val destructive: Color,
+    val ring: Color,
+    val idle: Color,
+    val waiting: Color,
+    val error: Color,
+    val done: Color,
+    val offline: Color,
+    val card: Color,
+    val bubble: Color,
+    val codeBg: Color,
+    val primary: Color,
+    val primaryForeground: Color,
+    val emerald: Color,
+    val amber: Color,
+    val diffAddedBg: Color,
+    val diffRemovedBg: Color,
+    val calloutNote: Color,
+    val calloutTip: Color,
+    val calloutImportant: Color,
+    val calloutWarning: Color,
+    val calloutCaution: Color,
+)
+
+val LightColors = HootColors(
+    scheme = "light",
+    background = Color(0xFFFFFFFF),
+    foreground = Color(0xFF1A1C1F),
+    muted = Color(26, 28, 31, 128),
+    faint = Color(26, 28, 31, 77),
+    accent = Color(26, 28, 31, 14),
+    border = Color(26, 28, 31, 20),
+    field = Color(26, 28, 31, 10),
+    destructive = Color(0xFFDC3B2F),
+    ring = Color(0xFF3D83F2),
+    idle = Color(0xFF00BC7D),
+    waiting = Color(0xFFFE9A00),
+    error = Color(0xFFFB2C36),
+    done = Color(0xFF339CFF),
+    offline = Color(26, 28, 31, 64),
+    card = Color(0xFFFFFFFF),
+    bubble = Color(26, 28, 31, 14),
+    codeBg = Color(26, 28, 31, 10),
+    primary = Color(0xFF1A1C1F),
+    primaryForeground = Color(0xFFFFFFFF),
+    emerald = Color(0xFF059669),
+    amber = Color(0xFFD97706),
+    diffAddedBg = Color(16, 185, 129, 31),
+    diffRemovedBg = Color(220, 59, 47, 28),
+    calloutNote = Color(0xFF2563EB),
+    calloutTip = Color(0xFF059669),
+    calloutImportant = Color(0xFF7C3AED),
+    calloutWarning = Color(0xFFD97706),
+    calloutCaution = Color(0xFFDC3B2F),
+)
+
+val DarkColors = HootColors(
+    scheme = "dark",
+    background = Color(0xFF181818),
+    foreground = Color(0xFFFFFFFF),
+    muted = Color(255, 255, 255, 128),
+    faint = Color(255, 255, 255, 77),
+    accent = Color(255, 255, 255, 20),
+    border = Color(255, 255, 255, 21),
+    field = Color(255, 255, 255, 15),
+    destructive = Color(0xFFF47272),
+    ring = Color(0xFF3D83F2),
+    idle = Color(0xFF00BC7D),
+    waiting = Color(0xFFFE9A00),
+    error = Color(0xFFFB2C36),
+    done = Color(0xFF339CFF),
+    offline = Color(255, 255, 255, 64),
+    card = Color(0xFF202020),
+    bubble = Color(255, 255, 255, 20),
+    codeBg = Color(255, 255, 255, 14),
+    primary = Color(0xFFFFFFFF),
+    primaryForeground = Color(0xFF181818),
+    emerald = Color(0xFF34D399),
+    amber = Color(0xFFFBBF24),
+    diffAddedBg = Color(52, 211, 153, 36),
+    diffRemovedBg = Color(244, 114, 114, 38),
+    calloutNote = Color(0xFF60A5FA),
+    calloutTip = Color(0xFF34D399),
+    calloutImportant = Color(0xFFA78BFA),
+    calloutWarning = Color(0xFFFBBF24),
+    calloutCaution = Color(0xFFF47272),
+)
+
+val LocalHootColors = staticCompositionLocalOf { LightColors }
+
+/** The hairline of borders and dividers. */
+val Hairline = 0.5.dp

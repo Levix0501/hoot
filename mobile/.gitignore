@@ -1,14 +1,27 @@
-# Expo
-.expo/
-expo-env.d.ts
-.metro-health-check*
+# Rust core build output
+/core/target/
 
-# The native projects, which `expo prebuild` makes from app.json
-/ios
-/android
-.kotlin/
+# Generated UniFFI bindings and frameworks
+/ios/Hoot/Generated/
+/ios/Frameworks/
+/android/app/src/main/java/dev/hootcode/mobile/uniffi/
+/android/app/src/main/jniLibs/
 
-# Signing
+# Generated Xcode project and build output
+/ios/Hoot.xcodeproj/
+/ios/build/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+DerivedData/
+
+# Android Gradle output
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+
+# Signing material
 *.jks
 *.p8
 *.p12
@@ -17,11 +30,4 @@ expo-env.d.ts
 *.pem
 
 *.tsbuildinfo
-
-# The terminal page, built from mobile/terminal (scripts/build-terminal.mts)
-/.terminal-build
-/src/terminal/page.generated.ts
-
-# Built by Gradle, in the local native modules
-/modules/*/android/build
-/modules/*/android/.cxx
+.DS_Store

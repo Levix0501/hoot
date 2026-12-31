@@ -1769,5 +1769,8 @@ export const en = {
     couldNotStartAgent: 'Could not start the agent.',
     couldNotAddIssue: 'Could not add the issue.',
     couldNotQueue: 'Could not add the issue to the queue.',
+    chatUnavailable: (computer: string) => `Open this session in Hoot on ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} is waiting for you on ${computer}.`,
   },
 }

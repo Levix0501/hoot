@@ -1658,5 +1658,8 @@ export const it: Messages = {
     couldNotStartAgent: 'Impossibile avviare l’agente.',
     couldNotAddIssue: 'Impossibile aggiungere l’attività.',
     couldNotQueue: 'Impossibile mettere in coda l’attività.',
+    chatUnavailable: (computer: string) => `Apri questa sessione in Hoot su ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} ti sta aspettando su ${computer}.`,
   },
 }

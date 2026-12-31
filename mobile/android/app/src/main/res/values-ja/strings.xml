@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name" translatable="false">Hoot</string>
+  <string name="camera_permission">コンピュータに表示された QR コードを読み取り、ペアリングするために使用します。</string>
+</resources>

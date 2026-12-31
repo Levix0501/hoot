@@ -1648,5 +1648,8 @@ export const es: Messages = {
     couldNotStartAgent: 'No se pudo iniciar el agente.',
     couldNotAddIssue: 'No se pudo añadir la tarea.',
     couldNotQueue: 'No se pudo poner la tarea en cola.',
+    chatUnavailable: (computer: string) => `Abre esta sesión en Hoot en ${computer}.`,
+    waitsOnComputer: (agent: string, computer: string) =>
+      `${agent} te está esperando en ${computer}.`,
   },
 }

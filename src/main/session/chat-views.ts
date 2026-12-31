@@ -20,6 +20,7 @@ import {
   claudeDecision,
   claudePlanFile,
   claudeWords,
+  isClaudeCompaction,
   namesPastedPicture,
 } from '../../shared/claude-conversation'
 import type { ContextFill } from '../../shared/info-bar'
@@ -582,13 +583,19 @@ export class ChatViews implements SessionChats {
       return now?.id === view ? now : undefined
     }
     const conversation = events.find((event) => event.type === 'rows')
-    if (link.tool === 'claude' && conversation?.reset === true && shown() !== undefined) {
+    let incremental: ClaudeTranscript | undefined
+    if (link.tool === 'claude' && conversation !== undefined && shown() !== undefined) {
       const file = this.options.transcriptOf(sessionId)
-      const transcript =
-        file === null ? undefined : await ClaudeTranscript.read(file, conversation.rows)
-      // The view, or the plugin, can be another by now.
-      Object.assign(shown() ?? {}, { transcript })
-      if (this.links.get(sessionId) !== link) return false
+      if (conversation.reset) {
+        const transcript =
+          file === null ? undefined : await ClaudeTranscript.read(file, conversation.rows)
+        // The view, or the plugin, can be another by now.
+        Object.assign(shown() ?? {}, { transcript })
+        if (this.links.get(sessionId) !== link) return false
+      } else if (file !== null && conversation.rows.some(isClaudeCompaction)) {
+        incremental = await ClaudeTranscript.read(file, conversation.rows)
+        if (this.links.get(sessionId) !== link) return false
+      }
     }
     const feeds = shown()
     const told = events
@@ -602,8 +609,9 @@ export class ChatViews implements SessionChats {
           feeds !== undefined,
       )
       .map((event) => {
-        if (event.type === 'rows' && feeds?.transcript !== undefined) {
-          return { ...event, rows: feeds.transcript.complete(event.rows) }
+        if (event.type === 'rows') {
+          const transcript = incremental ?? feeds?.transcript
+          if (transcript !== undefined) return { ...event, rows: transcript.complete(event.rows) }
         }
         return event
       })

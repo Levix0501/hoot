@@ -102,6 +102,9 @@ const timesIn = (rows: readonly ChatViewRow[]) =>
       ]),
   )
 
+const compactSummary = (label: string) =>
+  `This session is being continued from a previous conversation that ran out of context.\n\nSummary:\n${label}`
+
 describe('what a conversation has from before its session went on with it', () => {
   it('has when each call began and was done, but not how long the user took to allow one', async () => {
     const rows = await completed(
@@ -301,5 +304,87 @@ describe('what a conversation has from before its session went on with it', () =
     const rows = [says('u1', 'user', 'Go'), uses('a1', 'call')]
     const transcript = await ClaudeTranscript.read(path.join(folder, 'none.jsonl'), rows)
     expect(transcript.complete(rows)).toEqual(rows)
+  })
+
+  it('places a compact summary after the rows Claude Code preserved from before it', async () => {
+    const summaryText = compactSummary('So far.')
+    const boundary = (
+      uuid: string,
+      seconds: number,
+      anchorUuid: string,
+      headUuid: string,
+      tailUuid: string,
+    ) =>
+      system(uuid, seconds, 'compact_boundary', {
+        logicalParentUuid: tailUuid,
+        compactMetadata: { preservedSegment: { headUuid, anchorUuid, tailUuid } },
+      })
+    const rows = await completed(
+      [
+        user('u1', 0, 'Check status'),
+        calls('c1', 2, 'call-1', 500),
+        gives('r1', 5, 'call-1', 'config'),
+        thinks('t2', 8, 'Answer in Chinese.'),
+        claude('a1', 10, { type: 'text', text: 'All committed.' }),
+        system('d1', 10.5, 'turn_duration', { durationMs: 10_500 }),
+        boundary('b1', 30, 's1', 't2', 'd1'),
+        user('s1', 30, summaryText, { isCompactSummary: true }),
+        user('u2', 40, 'Next question'),
+      ],
+      // Claude Code lists preserved rows (t2, a1) after the compact summary (s1).
+      [
+        says('u1', 'user', 'Check status'),
+        uses('c1', 'call-1'),
+        got('r1', 'call-1'),
+        says('s1', 'user', summaryText),
+        says('t2', 'assistant', ''),
+        says('a1', 'assistant', 'All committed.'),
+        says('u2', 'user', 'Next question'),
+      ],
+    )
+    expect(claudeItems(rows, false)).toMatchObject([
+      { kind: 'message', text: 'Check status' },
+      { kind: 'calls' },
+      { kind: 'thought', text: 'Answer in Chinese.', began: START + 5_000, ended: START + 8_000 },
+      { kind: 'prose', text: 'All committed.' },
+      { kind: 'ended', took: 10_500 },
+      { kind: 'compacted', summary: 'So far.' },
+      { kind: 'message', text: 'Next question' },
+    ])
+  })
+
+  it('places back-to-back and live-thought preserved compactions in chronological order', async () => {
+    const boundary = (uuid: string, seconds: number, anchorUuid: string) =>
+      system(uuid, seconds, 'compact_boundary', {
+        compactMetadata: { preservedMessages: { anchorUuid, uuids: ['t1', 'a1'] } },
+      })
+    const rows = await completed(
+      [
+        user('u1', 0, 'Go'),
+        thinks('t1', 3, 'Thinking.'),
+        claude('a1', 5, { type: 'text', text: 'Done.' }),
+        system('d1', 5.2, 'turn_duration', { durationMs: 5_200 }),
+        boundary('b1', 20, 's1'),
+        user('s1', 20, compactSummary('First')),
+        boundary('b2', 30, 's2'),
+        user('s2', 30, compactSummary('Second'), { isCompactSummary: true }),
+      ],
+      // Live plugin replaced `t1` with a synthetic thought id, and both summaries precede it.
+      [
+        says('u1', 'user', 'Go'),
+        says('s1', 'user', compactSummary('First')),
+        says('s2', 'user', compactSummary('Second')),
+        { id: 'thought:1', role: 'thought', text: 'Thinking.', began: START, ended: START + 3_000 },
+        says('a1', 'assistant', 'Done.'),
+      ],
+    )
+    expect(claudeItems(rows, false)).toMatchObject([
+      { kind: 'message', text: 'Go' },
+      { kind: 'thought', text: 'Thinking.' },
+      { kind: 'prose', text: 'Done.' },
+      { kind: 'ended', took: 5_200 },
+      { kind: 'compacted', summary: 'First' },
+      { kind: 'compacted', summary: 'Second' },
+    ])
   })
 })

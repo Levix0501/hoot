@@ -30,6 +30,12 @@ interface Line {
   /** Of what is for Claude Code itself, and of what a subagent does. */
   isMeta?: boolean
   isSidechain?: boolean
+  /** Set on the user row that summarizes what came before a compaction. */
+  isCompactSummary?: boolean
+  compactMetadata?: {
+    preservedSegment?: { anchorUuid?: string }
+    preservedMessages?: { anchorUuid?: string }
+  }
   message?: { content?: string | Block[] }
   /** How long the model wrote what it gave a call. */
   toolInputStreamMs?: number
@@ -136,6 +142,11 @@ export class ClaudeTranscript {
   private readonly unlisted = new Map<string, ChatViewRow[]>()
   /** The rows of that which were told with the listed ones. */
   private readonly told = new Set<string>()
+  /** Chronological rank of each transcript line (earlier lines have smaller ranks). */
+  private readonly order = new Map<string, number>()
+  private seen = 0
+  /** Ids of compact summary rows, which Claude Code may list before the rows it preserved. */
+  private readonly compactions = new Set<string>()
   /** What was read of the lines after the one to read next: when calls ran, what came of them, and what is not listed. */
   private readonly started = new Map<string, number>()
   private readonly results = new Map<string, { at: number; isAsked: boolean }>()
@@ -164,7 +175,34 @@ export class ClaudeTranscript {
   /** `rows` as the plugin would tell them had it been there all along: those told next, one time after the other. */
   complete(rows: readonly ChatViewRow[]): ChatViewRow[] {
     const ids = new Set(rows.map(({ id }) => id))
-    return rows.flatMap((row) => {
+    // Claude Code puts preserved tail rows after the compact summary in its
+    // active message list; restore each summary after the last earlier row it kept.
+    const deferred = new Map<number, ChatViewRow[]>()
+    const moved = new Set<number>()
+    if (this.compactions.size > 0) {
+      for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i]!
+        if (!this.compactions.has(row.id)) continue
+        const rank = this.order.get(row.id)
+        if (rank === undefined) continue
+        let target = -1
+        for (let j = i + 1; j < rows.length; j += 1) {
+          const other = this.order.get(rows[j]!.id)
+          if (other !== undefined && other < rank) target = j
+        }
+        if (target === -1) continue
+        moved.add(i)
+        const list = deferred.get(target)
+        if (list === undefined) deferred.set(target, [row])
+        else list.push(row)
+      }
+      for (const list of deferred.values()) {
+        if (list.length > 1) {
+          list.sort((a, b) => (this.order.get(a.id) ?? 0) - (this.order.get(b.id) ?? 0))
+        }
+      }
+    }
+    const expand = (row: ChatViewRow): ChatViewRow[] => {
       if (this.told.has(row.id)) return []
       const { uses, role, text, at = this.sent.get(row.id) } = row
       const others = (this.unlisted.get(row.id) ?? []).filter(({ id }) => !ids.has(id))
@@ -175,6 +213,11 @@ export class ClaudeTranscript {
         ...(uses && { uses: uses.map((use) => ({ ...this.calls.get(use.id), ...use })) }),
       }
       return [(role === 'assistant' && this.thoughts.get(row.id)) || known, ...others]
+    }
+    return rows.flatMap((row, index) => {
+      if (moved.has(index)) return []
+      const after = deferred.get(index)
+      return after === undefined ? expand(row) : [...expand(row), ...after.flatMap(expand)]
     })
   }
 
@@ -185,9 +228,17 @@ export class ClaudeTranscript {
     if (line.isSidechain === true || Number.isNaN(at)) return ''
     if (type === 'user' || type === 'assistant') this.takeThought(line, uuid, at)
     if (line.isMeta === true) return ''
+    if (uuid !== '' && !this.order.has(uuid)) this.order.set(uuid, -(this.seen += 1))
+    if (line.isCompactSummary === true && uuid !== '') this.compactions.add(uuid)
     if (type === 'call-started') this.started.set(toolUseId, at)
     else if (type === 'user' || type === 'assistant') this.takeListed(line, uuid, at)
     else {
+      if (line.subtype === 'compact_boundary') {
+        const anchor =
+          line.compactMetadata?.preservedSegment?.anchorUuid ??
+          line.compactMetadata?.preservedMessages?.anchorUuid
+        if (anchor) this.compactions.add(anchor)
+      }
       const row = unlistedRow(line, at)
       if (row !== null) this.later.unshift(row)
     }

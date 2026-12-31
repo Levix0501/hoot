@@ -337,6 +337,19 @@ async function startClaudeCode(
     /** Sums a conversation up, for as long as `work` takes. */
     compacts: (work: Promise<void>, agentId?: string) =>
       fire('session.compact', { trigger: 'auto', messages: [], agentId }, () => work),
+    /** Sums a conversation up while keeping the last `kept` rows after the summary in `session.messages`. */
+    compactKeeping: (kept: number, summary: string, summaryUuid: string) =>
+      fire('session.compact', { trigger: 'manual', messages: [] }, async () => {
+        const at = Math.max(0, rows.length - kept)
+        rows.splice(at, 0, { uuid: summaryUuid, role: 'user', text: summary })
+        await fire('session.append', {
+          uuid: summaryUuid,
+          door: 'compact',
+          message: { type: 'user', content: summary },
+        })
+      }),
+    /** Lists the current rows' uuids in order. */
+    rowIds: () => rows.map(({ uuid }) => uuid),
     says: (text: string) => append('user', text, 'prompt'),
     /** The model makes a call `id`. */
     calls: (id: string) =>
@@ -897,6 +910,128 @@ describe('the conversation', () => {
     await claude.state('busy')
     await expect.poll(() => hoot.told.length).toBeGreaterThan(count)
     expect(isCompacting()).toBe(false)
+  })
+
+  it('reloads and orders a live compaction whose summary precedes preserved rows', async () => {
+    const dir = fs.mkdtempSync(join(os.tmpdir(), 'hoot-compact-'))
+    const file = join(dir, 'transcript.jsonl')
+    try {
+      const { hoot, claude, views } = await startSession({ transcriptOf: () => file })
+      views.open(SESSION, 400)
+      await claude.says('Check it')
+      await claude.writes(['All good.'])
+      await expect.poll(hoot.texts).toEqual(['user: Check it', 'assistant: All good.'])
+      const [userId, replyId] = claude.rowIds()
+      const summary =
+        'This session is being continued from a previous conversation that ran out of context.\n\nSummary:\nChecked.'
+      const start = Date.parse('2026-12-31T13:45:00.000Z')
+      const at = (seconds: number) => ({
+        timestamp: new Date(start + seconds * 1000).toISOString(),
+      })
+      const lines = [
+        { type: 'user', uuid: userId, message: { role: 'user', content: 'Check it' }, ...at(0) },
+        {
+          type: 'assistant',
+          uuid: replyId,
+          message: { role: 'assistant', content: [{ type: 'text', text: 'All good.' }] },
+          ...at(5),
+        },
+        { type: 'system', subtype: 'turn_duration', uuid: 'dur-1', durationMs: 5_000, ...at(5.1) },
+        {
+          type: 'system',
+          subtype: 'compact_boundary',
+          uuid: 'bound-1',
+          logicalParentUuid: 'dur-1',
+          compactMetadata: {
+            preservedSegment: { headUuid: replyId, anchorUuid: 'sum-1', tailUuid: 'dur-1' },
+          },
+          ...at(20),
+        },
+        {
+          type: 'user',
+          uuid: 'sum-1',
+          isCompactSummary: true,
+          message: { role: 'user', content: summary },
+          ...at(20),
+        },
+      ]
+      fs.writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+      await claude.compactKeeping(1, summary, 'sum-1')
+      await expect
+        .poll(() => (hoot.content().rows ?? []).map(({ id, role }) => `${role}:${id}`))
+        .toEqual([`user:${userId}`, `assistant:${replyId}`, 'ended:ended:dur-1', 'user:sum-1'])
+    } finally {
+      removeTestFolder(dir)
+    }
+  })
+
+  it('orders a compact summary even when reported in a non-reset batch', async () => {
+    const dir = fs.mkdtempSync(join(os.tmpdir(), 'hoot-compact-inc-'))
+    const file = join(dir, 'transcript.jsonl')
+    try {
+      const hoot = startHoot(() => null, file)
+      const { views } = hoot
+      const next = await views.next(SESSION, connecting, never())
+      views.open(SESSION, 400)
+      const opened = await views.next(
+        SESSION,
+        { tool: 'claude', connection: next.connection, view: null },
+        never(),
+      )
+      const summary =
+        'This session is being continued from a previous conversation that ran out of context.\n\nSummary:\nChecked.'
+      const start = Date.parse('2026-12-31T13:45:00.000Z')
+      const at = (seconds: number) => ({
+        timestamp: new Date(start + seconds * 1000).toISOString(),
+      })
+      const lines = [
+        { type: 'user', uuid: 'u1', message: { role: 'user', content: 'Check it' }, ...at(0) },
+        {
+          type: 'assistant',
+          uuid: 'a1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'All good.' }] },
+          ...at(5),
+        },
+        {
+          type: 'system',
+          subtype: 'compact_boundary',
+          uuid: 'b1',
+          logicalParentUuid: 'a1',
+          compactMetadata: {
+            preservedSegment: { headUuid: 'a1', anchorUuid: 's1', tailUuid: 'a1' },
+          },
+          ...at(10),
+        },
+        {
+          type: 'user',
+          uuid: 's1',
+          isCompactSummary: true,
+          message: { role: 'user', content: summary },
+          ...at(10),
+        },
+      ]
+      fs.writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+      const report = (rows: ChatViewRow[], reset: boolean) =>
+        views.report(
+          SESSION,
+          chatViewReport.parse({
+            connection: next.connection,
+            view: opened.view!.id,
+            events: [{ type: 'rows', rows, reset, earlier: false }],
+          }),
+        )
+      await report([{ id: 'u1', role: 'user', text: 'Check it' }], true)
+      await report(
+        [
+          { id: 's1', role: 'user', text: summary },
+          { id: 'a1', role: 'assistant', text: 'All good.' },
+        ],
+        false,
+      )
+      expect((hoot.content().rows ?? []).map(({ id }) => id)).toEqual(['u1', 'a1', 's1'])
+    } finally {
+      removeTestFolder(dir)
+    }
   })
 
   it('has nothing of what a subagent writes', async () => {

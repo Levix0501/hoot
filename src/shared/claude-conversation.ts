@@ -71,6 +71,11 @@ const SUMMARY_END = '\nIf you need specific details from before compaction '
 /** What Claude Code adds for the model to a message, or to that row. */
 const REMINDERS = /<system-reminder>[\s\S]*?<\/system-reminder>/g
 
+/** Whether a row is the summary Claude Code writes after compacting a conversation. */
+export function isClaudeCompaction({ role, text }: Pick<ChatViewRow, 'role' | 'text'>): boolean {
+  return role === 'user' && text.trimStart().startsWith(SUMMARY_START)
+}
+
 /** The summary in that row, without what Claude Code tells the model around it. */
 function summaryIn(row: string): string {
   const end = row.indexOf(SUMMARY_END)

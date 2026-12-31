@@ -824,6 +824,7 @@ async function newRows(
     add(message.uuid ?? null)
   }
   to.last = found.at(-1)?.uuid ?? (reset ? null : to.last)
+  if (lastListed !== null && found.some(({ uuid }) => uuid === lastListed)) to.looks = 0
   return { rows, reset, earlier }
 }
 
@@ -1310,7 +1311,12 @@ export function register(on: On): void {
     compacting = true
     look()
     try {
-      return await next(event)
+      const done = await next(event)
+      // Compaction can keep recent rows after its summary, so `after: last`
+      // still finds the end of the conversation and misses the summary before it.
+      if (feed !== null) feed.last = null
+      changed()
+      return done
     } finally {
       compacting = false
       look()

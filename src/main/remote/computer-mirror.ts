@@ -270,6 +270,7 @@ export class ComputerMirror {
     // The Tasks page shows this computer's work alone, and its chat writes here.
     queueChanged: () => {},
     issueChatActivity: () => {},
+    chatViewEvents: () => {},
   }
 
   /**

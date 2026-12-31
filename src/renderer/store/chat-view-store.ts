@@ -2,8 +2,6 @@ import type { Terminal } from '@xterm/xterm'
 import { create } from 'zustand'
 import {
   CHAT_VIEW_ROWS,
-  claudeHasChatView,
-  codexHasChatView,
   EMPTY_CHAT_VIEW,
   MAX_CHAT_VIEW_ROWS,
   ROWS_ALONE,
@@ -18,6 +16,7 @@ import {
   type ChatViewRow,
   type ChatViewTool,
 } from '../../shared/chat-view'
+import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view-versions'
 import type { AgentsState } from '../../shared/agents'
 import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
 import { namesPastedPicture } from '../../shared/claude-conversation'

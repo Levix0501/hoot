@@ -165,6 +165,7 @@ import {
 } from './session/launch'
 import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
 import { ChatViews, type ResolvedPluginModel } from './session/chat-views'
+import { ChatViewHub } from './session/chat-view-hub'
 import { CodexChats } from './session/codex-chats'
 import { connectToCodex } from './session/codex-client'
 import {
@@ -1689,8 +1690,9 @@ function startWithDatabase(database: DatabaseSync): void {
   // Antigravity CLI's and DeepSeek Harness's by Hoot's ACP program that runs
   // them, Codex's by the server each has, and OpenCode's by the server they
   // share.
-  const tellChatView = (id: string, events: ChatViewEvent[]) =>
-    getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
+  /** The hub that shares the chat views of a session between the window and the computers connected. */
+  let chatViewHub: ChatViewHub | null = null
+  const tellChatView = (id: string, events: ChatViewEvent[]) => chatViewHub?.take(id, events)
   const recordChatChange = (id: string, change: ChatViewChange) => {
     const chatId = sessions.savedSessionIdOf(id)
     if ('model' in change) {
@@ -1835,6 +1837,7 @@ function startWithDatabase(database: DatabaseSync): void {
     pluginChats.forget(id)
     codexChats.forget(id)
     openCodeChats.forget(id)
+    chatViewHub?.forget(id)
   }
   sessions.on('updated', (session) => {
     if (session.status === 'exited') forgetChat(session.id)
@@ -1916,6 +1919,14 @@ function startWithDatabase(database: DatabaseSync): void {
     isLocal: (id) => sessions.knows(id) || chats.get(id) !== undefined,
   })
   remoteService = remote
+  const hub = new ChatViewHub(chatViews, {
+    tellLocal: (id, events) => getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events),
+    tellViewer: (viewer, id, events) => remote.tell(viewer, 'chatViewEvents', id, events),
+    broadcast: (id, events) => remote.broadcast('chatViewEvents', id, events),
+    broadcastExcept: (excluded, id, events) =>
+      remote.broadcastExcept(excluded, 'chatViewEvents', id, events),
+  })
+  chatViewHub = hub
   // Markdown files Hoot is asked to open, each in a tab of the window.
   const requests = new FileOpenRequests((request) => {
     const window = getWindow()
@@ -2011,7 +2022,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    chatViews,
+    chatViews: hub,
     thoughtTranslator,
     worktrees: worktreeService,
     worktreeMerges,

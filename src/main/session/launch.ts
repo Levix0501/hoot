@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { quote } from 'shell-quote'
 import type { AcpSession, AcpWords } from '../../shared/acp-session'
-import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view'
+import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view-versions'
 import {
   agentLaunchArguments,
   ANTIGRAVITY_SERVER_ARGUMENTS,

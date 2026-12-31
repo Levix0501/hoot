@@ -182,6 +182,15 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
     this.host.broadcast(event, ...args)
   }
 
+  /** Tells the computers connected to this one something, except those whose viewers are in `excluded`. */
+  readonly broadcastExcept = <K extends keyof HostEvents>(
+    excluded: ReadonlySet<string>,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void => {
+    this.host.broadcastExcept(excluded, event, ...args)
+  }
+
   /** Tells one connected computer's window something meant for it alone (see `HostApi`). */
   readonly tell = <K extends keyof HostEvents>(
     viewer: string,

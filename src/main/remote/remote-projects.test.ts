@@ -266,6 +266,19 @@ function fakeApi(
     })),
     deleteRoutine: vi.fn<HostApi['deleteRoutine']>(async () => ({ ok: true })),
     runRoutine: vi.fn<HostApi['runRoutine']>(async () => ({ ok: false, message: 'Not now.' })),
+    listChatViews: vi.fn<HostApi['listChatViews']>(async () => ({})),
+    openChatView: vi.fn<HostApi['openChatView']>(),
+    closeChatView: vi.fn<HostApi['closeChatView']>(),
+    sendChatViewMessage: vi.fn<HostApi['sendChatViewMessage']>(async () => 'refused'),
+    retractChatViewMessage: vi.fn<HostApi['retractChatViewMessage']>(async () => ({
+      isBack: false,
+      rest: '',
+    })),
+    stopChatView: vi.fn<HostApi['stopChatView']>(async () => ''),
+    answerChatView: vi.fn<HostApi['answerChatView']>(),
+    listChatViewCommands: vi.fn<HostApi['listChatViewCommands']>(async () => []),
+    changeChatViewSettings: vi.fn<HostApi['changeChatViewSettings']>(async () => false),
+    compactChatView: vi.fn<HostApi['compactChatView']>(async () => false),
   } satisfies HostApi
 }
 

@@ -1,5 +1,13 @@
 import path from 'node:path'
 import { z } from 'zod'
+import type {
+  ChatViewAnswer,
+  ChatViewChange,
+  ChatViewCommand,
+  ChatViewEvent,
+  ChatViewRetraction,
+  ChatViewSendResult,
+} from '../../shared/chat-view'
 import type { ArchivedSessionInfo, NewSessionOptions, SavedSessionInfo } from '../../shared/chats'
 import {
   isEntryPath,
@@ -22,6 +30,7 @@ import {
 import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
 import type {
   ArchiveChatResult,
+  ChatViewState,
   CreateSavedSessionResult,
   DeleteChatResult,
   StartSessionRequest,
@@ -270,6 +279,19 @@ export interface HostFunctions {
    * shows.
    */
   windowFocused(): void
+  /** Active chat views on this computer, with each session's current state. */
+  listChatViews(): Promise<Record<string, ChatViewState>>
+  /** Subscribes this viewer to a session's chat view from its last `rows` rows on. */
+  openChatView(sessionId: string, rows: number): void
+  /** Unsubscribes this viewer from a session's chat view. */
+  closeChatView(sessionId: string): void
+  sendChatViewMessage(sessionId: string, text: string): Promise<ChatViewSendResult>
+  retractChatViewMessage(sessionId: string, text: string): Promise<ChatViewRetraction>
+  stopChatView(sessionId: string): Promise<string>
+  answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
+  listChatViewCommands(sessionId: string): Promise<ChatViewCommand[]>
+  changeChatViewSettings(sessionId: string, change: ChatViewChange): Promise<boolean>
+  compactChatView(sessionId: string): Promise<boolean>
   /*
    * What the host's own window does with its issues, by the host's ids.
    * What it changes is told before the answer comes (see
@@ -351,6 +373,9 @@ export const HOST_EVENTS = [
   'setSavedSessionTitle',
   'watchFiles',
   'windowFocused',
+  'openChatView',
+  'closeChatView',
+  'answerChatView',
   'stopIssueChat',
   'forgetIssueChat',
 ] as const satisfies (keyof HostFunctions)[]
@@ -440,6 +465,8 @@ export interface ClientFunctions {
    * conversations (see `HostFunctions.sendIssueChat`), as it changes.
    */
   issueChatActivity(conversation: string, activity: ChatActivity): void
+  /** What a session's chat view is told, in the order it happens (see `ChatViewEvent`). */
+  chatViewEvents(sessionId: string, events: ChatViewEvent[]): void
 }
 
 /** Every function of `ClientFunctions`, all of which the host sends as events. */
@@ -468,6 +495,7 @@ export const CLIENT_EVENTS = [
   'routinesListed',
   'queueChanged',
   'issueChatActivity',
+  'chatViewEvents',
 ] as const satisfies (keyof ClientFunctions)[]
 
 /** The changes the host tells every paired computer it serves. */
@@ -498,7 +526,11 @@ export const helloVersion = z.object({
   protocol: z.number(),
 })
 
-export const helloMessage = helloVersion.extend({ name })
+export const helloMessage = helloVersion.extend({
+  name,
+  /** Whether this client wants raw terminal output (`sessionData`). Chat-only clients set `false`. */
+  terminalData: z.boolean().default(true),
+})
 
 /** What a `welcome` says of the version it speaks, which is read before the rest of it. */
 export const welcomeVersion = z.object({
@@ -591,6 +623,7 @@ export const hostSession = z
     exit: sessionExit.nullable(),
     program: z.string().max(1_000).nullable(),
     sentFirstMessage: z.boolean().optional(),
+    chatView: z.literal(true).optional(),
   })
   .transform(({ chatId: _chatId, ...session }) => session) satisfies z.ZodType<SessionInfo>
 

@@ -228,7 +228,8 @@ import {
   type AgentLaunch,
   type SentIssue,
 } from './session/launch'
-import type { SessionChats } from './session/session-chats'
+import { WINDOW, type SessionChatViews } from './session/chat-view-hub'
+import { NOT_BACK } from './session/session-chats'
 import { saveGivenPicture } from './session/given-picture'
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
@@ -326,7 +327,7 @@ export interface IpcDependencies {
    */
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   /** The chat views of this computer's sessions. */
-  chatViews: SessionChats
+  chatViews: SessionChatViews
   /** Says what their agents thought in the language of the interface. */
   thoughtTranslator: Pick<ThoughtTranslator, 'translate'>
   worktrees: WorktreeService
@@ -877,7 +878,6 @@ export function registerIpc(deps: IpcDependencies): void {
    * the computers connected to it, each a viewer of its own.
    */
   const sizes = new SessionSizes()
-  const WINDOW = 'window'
 
   /** Tells every window that may show a session the size its terminal has now. */
   const tellSize = (id: string, size: TerminalSize) => {
@@ -918,6 +918,7 @@ export function registerIpc(deps: IpcDependencies): void {
       deps.sessions.resize(id, size.cols, size.rows)
       tellSize(id, size)
     }
+    deps.chatViews.viewerLeft(viewer)
   }
 
   // A window that loads, as after it reloaded, shows no session yet.
@@ -1862,11 +1863,11 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z
       .tuple([sessionId, z.number().int().positive().max(MAX_CHAT_VIEW_ROWS)])
       .safeParse(args)
-    if (parsed.success) deps.chatViews.open(...parsed.data)
+    if (parsed.success) deps.chatViews.open(WINDOW, ...parsed.data)
   })
   on(IpcChannel.closeChatView, (value) => {
     const parsed = sessionId.safeParse(value)
-    if (parsed.success) deps.chatViews.close(parsed.data)
+    if (parsed.success) deps.chatViews.close(WINDOW, parsed.data)
   })
   handle(IpcChannel.getChatViewDraft, async (_event, value): Promise<string | null> => {
     const parsed = sessionId.safeParse(value)
@@ -3614,6 +3615,45 @@ export function registerIpc(deps: IpcDependencies): void {
     windowFocused: () => {
       deps.worktrees.refreshAll()
       deps.projectFolders.refreshAll()
+    },
+    listChatViews: async () => deps.chatViews.list(),
+    openChatView: (viewer, ...args) => {
+      const parsed = z
+        .tuple([sessionId, z.number().int().positive().max(MAX_CHAT_VIEW_ROWS)])
+        .safeParse(args)
+      if (parsed.success) deps.chatViews.open(viewer, ...parsed.data)
+    },
+    closeChatView: (viewer, value) => {
+      const parsed = sessionId.safeParse(value)
+      if (parsed.success) deps.chatViews.close(viewer, parsed.data)
+    },
+    sendChatViewMessage: async (...args) => {
+      const parsed = chatViewText.safeParse(args)
+      return parsed.success ? deps.chatViews.send(...parsed.data) : 'refused'
+    },
+    retractChatViewMessage: async (...args) => {
+      const parsed = chatViewText.safeParse(args)
+      return parsed.success ? deps.chatViews.retract(...parsed.data) : NOT_BACK
+    },
+    stopChatView: async (value) => {
+      const parsed = sessionId.safeParse(value)
+      return parsed.success ? deps.chatViews.stop(parsed.data) : ''
+    },
+    answerChatView: (...args) => {
+      const parsed = z.tuple([sessionId, z.number().int(), chatViewAnswer]).safeParse(args)
+      if (parsed.success) deps.chatViews.answer(...parsed.data)
+    },
+    listChatViewCommands: async (value) => {
+      const parsed = sessionId.safeParse(value)
+      return parsed.success ? deps.chatViews.commands(parsed.data) : []
+    },
+    changeChatViewSettings: async (...args) => {
+      const parsed = z.tuple([sessionId, chatViewChange]).safeParse(args)
+      return parsed.success && (await deps.chatViews.change?.(...parsed.data)) === true
+    },
+    compactChatView: async (value) => {
+      const parsed = sessionId.safeParse(value)
+      return parsed.success && (await deps.chatViews.compact?.(parsed.data)) === true
     },
     // Those of this computer alone: an id of another computer's means nothing here.
     issues: () => deps.issues.list(),

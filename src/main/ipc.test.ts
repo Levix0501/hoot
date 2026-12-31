@@ -812,8 +812,10 @@ const claudeLaunch = {
 /** The sessions shown as a chat. */
 const chatViews = {
   list: vi.fn<() => unknown>(() => ({ s1: {} })),
-  open: vi.fn<(id: string, rows: number) => void>(),
-  close: vi.fn<(id: string) => void>(),
+  open: vi.fn<(viewer: string, id: string, rows: number) => void>(),
+  close: vi.fn<(viewer: string, id: string) => void>(),
+  viewerLeft: vi.fn<(viewer: string) => void>(),
+  forget: vi.fn<(id: string) => void>(),
   draft: vi.fn<(id: string) => Promise<string | null>>(async () => 'half'),
   setDraft: vi.fn<(id: string, text: string) => Promise<boolean>>(async () => true),
   send: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
@@ -1513,8 +1515,8 @@ describe('the sessions shown as a chat', () => {
     expect(await invoke(IpcChannel.stopChatView, 's1')).toBe('unread')
     say(IpcChannel.answerChatView, 's1', 3, { allow: true, answers: { 'Which?': 'This' } })
     expect(await invoke(IpcChannel.listChatViewCommands, 's1')).toEqual([{ name: 'compact' }])
-    expect(chatViews.open).toHaveBeenCalledExactlyOnceWith('s1', 400)
-    expect(chatViews.close).toHaveBeenCalledExactlyOnceWith('s1')
+    expect(chatViews.open).toHaveBeenCalledExactlyOnceWith('window', 's1', 400)
+    expect(chatViews.close).toHaveBeenCalledExactlyOnceWith('window', 's1')
     expect(chatViews.setDraft).toHaveBeenCalledExactlyOnceWith('s1', 'more')
     expect(chatViews.send).toHaveBeenCalledExactlyOnceWith('s1', 'Hello')
     expect(chatViews.retract).toHaveBeenCalledExactlyOnceWith('s1', 'Later')

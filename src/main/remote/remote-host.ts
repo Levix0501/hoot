@@ -64,7 +64,12 @@ export const MAX_CONNECTIONS = 64
 export const MAX_CONNECTIONS_PER_ADDRESS = 8
 
 /** What a paired computer's window does as a viewer of the host's sessions and files. */
-type ViewerFunctions = 'resizeSession' | 'leaveSession' | 'watchFiles'
+type ViewerFunctions =
+  | 'resizeSession'
+  | 'leaveSession'
+  | 'watchFiles'
+  | 'openChatView'
+  | 'closeChatView'
 
 /** What a paired computer does as itself, from any of its connections: its talks with the agent that writes issues. */
 type ComputerFunctions = 'sendIssueChat' | 'stopIssueChat' | 'forgetIssueChat'
@@ -157,7 +162,11 @@ export interface RemoteHostOptions {
 
 /** A paired computer connected to this one. */
 interface Session {
+  /** The viewer this connection's window is. */
+  viewer: string
   fingerprint: string
+  /** Whether it wants raw terminal output (`sessionData`). */
+  terminalData: boolean
   rpc: BirpcReturn<ClientFunctions, HostFunctions>
 }
 
@@ -294,7 +303,27 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
 
   /** Tells every connected computer something that happened here. */
   broadcast<K extends keyof HostEvents>(event: K, ...args: Parameters<HostEvents[K]>): void {
+    this.tellSessions(null, event, ...args)
+  }
+
+  /** Tells every connected computer except those whose viewers are in `excluded`. */
+  broadcastExcept<K extends keyof HostEvents>(
+    excluded: ReadonlySet<string>,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void {
+    this.tellSessions(excluded, event, ...args)
+  }
+
+  private tellSessions<K extends keyof HostEvents>(
+    excluded: ReadonlySet<string> | null,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void {
     for (const session of this.sessions.values()) {
+      // Chat-only clients opt out of raw terminal output.
+      if ((event as string) === 'sessionData' && !session.terminalData) continue
+      if (excluded?.has(session.viewer) === true) continue
       const send = session.rpc.$callEvent as (
         name: K,
         ...rest: Parameters<HostEvents[K]>
@@ -797,6 +826,16 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         worktreeLosses: (...args) => api().worktreeLosses(...args),
         deleteWorktree: (...args) => api().deleteWorktree(...args),
         windowFocused: () => api().windowFocused(),
+        listChatViews: () => api().listChatViews(),
+        openChatView: (...args) => api().openChatView(viewer, ...args),
+        closeChatView: (...args) => api().closeChatView(viewer, ...args),
+        sendChatViewMessage: (...args) => api().sendChatViewMessage(...args),
+        retractChatViewMessage: (...args) => api().retractChatViewMessage(...args),
+        stopChatView: (...args) => api().stopChatView(...args),
+        answerChatView: (...args) => api().answerChatView(...args),
+        listChatViewCommands: (...args) => api().listChatViewCommands(...args),
+        changeChatViewSettings: (...args) => api().changeChatViewSettings(...args),
+        compactChatView: (...args) => api().compactChatView(...args),
         createIssue: (issue) => api().createIssue(issue),
         updateIssue: (...args) => api().updateIssue(...args),
         deleteIssue: (id) => api().deleteIssue(id),
@@ -835,7 +874,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         }
         void Promise.resolve(rpcHandler(parsed.data)).catch(() => socket.destroy())
       }
-      const session = { fingerprint, rpc }
+      const session = { viewer, fingerprint, terminalData: hello.data.terminalData, rpc }
       this.sessions.set(socket, session)
       this.viewers.set(viewer, session)
       socket.once('close', () => {

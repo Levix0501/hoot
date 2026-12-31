@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  claudeHasChatView,
-  codexHasChatView,
   EMPTY_CHAT_VIEW,
   matchingCommands,
   unsaidNotices,
@@ -12,6 +10,7 @@ import {
   type ChatViewStatus,
   type PlanMode,
 } from './chat-view'
+import { claudeHasChatView, codexHasChatView } from './chat-view-versions'
 
 it('is there for a Claude Code new enough for its plugin, by its version', () => {
   for (const version of ['2.1.339', '2.1.400', '3.0.0']) {

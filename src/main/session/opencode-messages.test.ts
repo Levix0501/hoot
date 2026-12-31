@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Fields } from '../../shared/conversation-parts'
 import {
   lightMessage,
+  shownInbox,
   shownMessages,
   withOpenCodeEvent,
   type OpenCodeConversation,
@@ -235,6 +236,17 @@ it('hides what the user took back, which goes once they go on from there', () =>
   expect(shown(back, ['revert.committed', { to: 'b' }])).toEqual(['a'])
   // One that is further back than what was read.
   expect(shownMessages({ ...before, revertedFrom: 'z' })).toEqual([])
+})
+
+it('has what was sent since go with what the user took back, of which the server tells nothing', () => {
+  const back: Happened = ['revert.staged', { revert: { messageID: 'b' } }]
+  const waiting = (...happened: Happened[]) => {
+    const sentBefore = [sent('a', 'Before'), sent('b', 'No'), read('b'), sent('c', 'Since')]
+    return shownInbox(after([...sentBefore, back, ...happened])).map(({ id }) => id)
+  }
+  expect(waiting()).toEqual(['a'])
+  expect(waiting(['revert.cleared'])).toEqual(['a', 'c'])
+  expect(waiting(['revert.committed', { to: 'b' }])).toEqual(['a'])
 })
 
 it('leaves out what is in the files of a message', () => {

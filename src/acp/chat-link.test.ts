@@ -89,6 +89,10 @@ function link(hoot: () => Hoot) {
     commands: async () => [{ name: 'compact', description: 'Compact' }],
     picture: async (call: string, index: number) =>
       call === 'c1' && index === 1 ? { type: 'image/png', data: 'AAEC' } : null,
+    rewind: async (before: string) => {
+      conversation.goBack(before)
+      return true
+    },
     quit: vi.fn<Session['quit']>(),
   }
   const terminal = { text: 'Half a thought' }
@@ -120,6 +124,24 @@ describe('a DeepSeek Harness session', () => {
     conversation.setBusy(false)
     await expect.poll(hoot.texts).toEqual(['b', 'c', 'I will do it.'])
     await expect.poll(() => hoot.content()).toMatchObject({ answer: null, status: 'idle' })
+  })
+
+  it('goes back to before a message, and on from there', async () => {
+    const hoot = startHoot()
+    const { conversation } = link(() => hoot)
+    conversation.add(['a', 'b', 'c', 'd'].map(row))
+    await expect.poll(() => SESSION in hoot.views.list()).toBe(true)
+    hoot.views.open(SESSION, 2)
+    await expect.poll(hoot.texts).toEqual(['c', 'd'])
+    expect(await hoot.views.rewind(SESSION, 'd')).toBe(true)
+    // As many come before as it starts with.
+    await expect.poll(hoot.texts).toEqual(['b', 'c'])
+    expect(hoot.content().earlier).toBe(true)
+    expect(await hoot.views.rewind(SESSION, 'b')).toBe(true)
+    // What is said at once goes with what is left.
+    conversation.add([row('e')])
+    await expect.poll(hoot.texts).toEqual(['a', 'e'])
+    expect(hoot.content().earlier).toBe(false)
   })
 
   it('has what the agent thinks and calls as it writes that', async () => {

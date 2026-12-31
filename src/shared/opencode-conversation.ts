@@ -287,8 +287,16 @@ function ownRows(message: Fields): ChatViewRow[] {
   const row = (role: ChatViewRow['role'], text: string): ChatViewRow[] =>
     text === '' ? [] : [{ id, role, text }]
   switch (message.type) {
-    case 'user':
-      return row('user', openCodeMessageText(message))
+    // OpenCode can go back to before any of them.
+    case 'user': {
+      const { created } = fieldsOf(message.time)
+      const sent = typeof created === 'number' ? { at: created } : {}
+      return row('user', openCodeMessageText(message)).map((each) => ({
+        ...each,
+        ...sent,
+        rewinds: true,
+      }))
+    }
     case 'assistant':
       return stepRows(id, message)
     // A command the user ran themselves.

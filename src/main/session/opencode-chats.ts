@@ -39,6 +39,7 @@ import type { OpenCodeConnection, OpenCodeListener } from './opencode-client'
 import {
   isCompacting,
   lightMessage,
+  shownInbox,
   shownMessages,
   withOpenCodeEvent,
   type OpenCodeConversation,
@@ -396,6 +397,24 @@ export class OpenCodeChats implements SessionChats {
       await this.interrupt(link, link.conversation!, '?resume=true')
     }
     return ''
+  }
+
+  /**
+   * As the terminal does it, which can have what is gone again until the next
+   * message is sent. What was taken back before is gone for good then, as
+   * the files that went back with it would not stay so otherwise.
+   */
+  async rewind(sessionId: string, before: string): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    if (link?.conversation == null) return false
+    const { host, conversation } = link
+    const path = pathOf(conversation)
+    const post = (to: string, body?: object) => this.request(host, 'POST', to, body)
+    if (host.running.has(conversation)) await this.interrupt(link, conversation)
+    // It comes to rest some time after it says that a turn is over.
+    await post(`/api/experimental/session/${encodeURIComponent(conversation)}/wait`)
+    await post(`${path}/revert/commit`)
+    return (await post(`${path}/revert/stage`, { messageID: before, files: false })) !== null
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
@@ -836,7 +855,7 @@ export class OpenCodeChats implements SessionChats {
     const thought = written.findLast(({ kind }) => kind === 'reasoning') ?? null
     const texts = written.filter(({ kind, text }) => kind === 'text' && text.trim() !== '')
     const now = Date.now()
-    const waiting = read.inbox
+    const waiting = shownInbox(read)
       .filter(({ type }) => type === 'user')
       .map(({ time, payload }) => ({
         text: openCodeMessageText(fieldsOf(payload)),

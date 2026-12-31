@@ -2,7 +2,8 @@
 // server for the Agent Client Protocol leaves out: each piece of what the
 // model writes, what the harness did to a file, the pictures its tools gave
 // back, what it asks the user, the commands it takes, the messages it has yet
-// to read, and the conversation a session goes on with. Hoot has the harness
+// to read, and the conversation a session goes on with. It also makes the one a
+// conversation goes on in once the user takes it back. Hoot has the harness
 // of each session it starts load it, with `--patch`, beside whatever plugins
 // the user has; the harness runs it in its own process, TypeScript and all.
 //
@@ -16,7 +17,7 @@
 interface Message {
   readonly id: string
   readonly content: readonly { readonly type: string; readonly text?: string }[]
-  readonly source: { readonly kind: string }
+  readonly source: { readonly kind: string; readonly form?: string }
 }
 
 /** What the plugin reads of what a tool gave back. */
@@ -33,6 +34,8 @@ interface ToolMessage {
 interface SessionEvent {
   readonly type: string
   readonly data: unknown
+  /** When it did, in milliseconds since the Unix epoch. */
+  readonly time: number
 }
 
 /** What the plugin reads of an agent, the session's own or one of its subagents. */
@@ -82,9 +85,22 @@ interface Attachments {
   ): Promise<{ readonly data: Uint8Array; readonly ref: { readonly mediaType: string } }>
 }
 
+/** Where the harness keeps its conversations. */
+interface SessionData {
+  open(
+    id: string,
+    how: { mode: 'read' },
+  ): Promise<{
+    /** Keeps another that has what happened in this one, up to and with the event at `at`. */
+    fork(id: string, from: { at: number }): Promise<{ close(): Promise<void> }>
+  }>
+}
+
 /** What the plugin uses of the context the harness gives it. */
 interface Context {
   get(service: 'attachments'): Attachments | undefined
+  get(service: 'sessionData'): SessionData | undefined
+  get(service: 'sessions'): { flush(session: Agent['session']): Promise<unknown> } | undefined
   on(name: string, listener: (...args: never[]) => unknown, options?: { prepend: true }): void
   effect(run: () => () => void): void
   readonly agents: { get(id: string): Agent | undefined }
@@ -103,11 +119,13 @@ type Request =
   | { do: 'commands'; id: number; session: string }
   /** A picture a call gave back, by its place among those. */
   | { do: 'picture'; id: number; session: string; call: string; index: number }
+  /** Another conversation like the session's before a message of the user's, by its id. */
+  | { do: 'fork'; id: number; session: string; before: string }
   /** The user's answer to what was asked, in the harness's own terms; none where it was withdrawn. */
   | { do: 'answer'; id: number; answer: unknown }
 
 /** A request that is answered with what it asks for. */
-type Wanted = Extract<Request, { do: 'commands' | 'picture' }>
+type Wanted = Extract<Request, { do: 'commands' | 'picture' | 'fork' }>
 
 export const name = 'hoot'
 
@@ -149,6 +167,8 @@ export function apply(ctx: Context): void {
   /** What waits for the user's answer, by the number Hoot knows it by. */
   const asked = new Map<number, (answer: unknown) => void>()
   let lastAsk = 0
+  /** The conversations made here, by their ids: what happened in them Hoot knows. */
+  const forks = new Set<string>()
 
   /**
    * Asks the user, and settles with their answer; `null` once the harness
@@ -179,19 +199,25 @@ export function apply(ctx: Context): void {
     tell({ told: 'waiting', session: agent.session.header.id, texts })
   }
 
+  /** What happened, as it is told; only since its version 0.2.3 can the harness make a conversation of another. */
+  const told = ({ type, data, time }: SessionEvent) => {
+    const rewinds = type === 'user/message' && ctx.get('sessionData') !== undefined
+    return { type, data, time, ...(rewinds && { rewinds }) }
+  }
+
   ctx.on('agent/created', async ({ agent, source }: { agent: Agent; source: string }) => {
-    if (!isShown(agent) || source === 'startup') return
     const session = agent.session.header.id
+    if (!isShown(agent) || source === 'startup' || forks.has(session)) return
     const events = (await agent.session.readEvents()).filter(({ type }) => TOLD.test(type))
     for (let at = 0; at < events.length; at += AT_ONCE) {
-      tell({ told: 'before', session, events: events.slice(at, at + AT_ONCE) })
+      tell({ told: 'before', session, events: events.slice(at, at + AT_ONCE).map(told) })
     }
     tell({ told: 'before', session, events: [], all: true })
     tellWaiting({ agent })
   })
   ctx.on('session/event', ({ header }: Agent['session'], event: SessionEvent) => {
     if (header.origin === 'subagent' || !TOLD.test(event.type)) return
-    tell({ told: 'event', session: header.id, event: { type: event.type, data: event.data } })
+    tell({ told: 'event', session: header.id, event: told(event) })
   })
   ctx.on('agent/status', ({ agent, status }: { agent: Agent; status: string }) => {
     if (isShown(agent)) tell({ told: 'status', session: agent.session.header.id, status })
@@ -245,10 +271,24 @@ export function apply(ctx: Context): void {
     return answer
   })
 
+  /** Makes a conversation like an agent's before a message, and gives its id; `null` where there is no such message. */
+  const fork = async ({ session }: Agent, before: string): Promise<string | null> => {
+    const at = lastBefore(await session.readEvents(), before)
+    if (at === null) return null
+    // Of what happened it takes what is stored.
+    await ctx.get('sessions')!.flush(session)
+    const stored = await ctx.get('sessionData')!.open(session.header.id, { mode: 'read' })
+    const id = crypto.randomUUID()
+    forks.add(id)
+    await (await stored.fork(id, { at })).close()
+    return id
+  }
+
   /** What is asked for of the agent of a session; `null` where there is none. */
   const wanted = async (agent: Agent | undefined, request: Wanted): Promise<unknown> => {
     if (agent === undefined) return null
     if (request.do === 'picture') return pictureOf(ctx.get('attachments'), agent, request)
+    if (request.do === 'fork') return fork(agent, request.before)
     const listed = commands.list(agent)
     return listed.map(({ name: command, description }) => ({ name: command, description }))
   }
@@ -256,7 +296,7 @@ export function apply(ctx: Context): void {
   const listen = (request: Request) => {
     if (request.do === 'answer') return asked.get(request.id)?.(request.answer)
     const agent = agents.get(request.session)
-    if (request.do === 'commands' || request.do === 'picture') {
+    if (request.do === 'commands' || request.do === 'picture' || request.do === 'fork') {
       const reply = (value: unknown) => tell({ told: 'reply', id: request.id, value })
       return wanted(agent, request).then(reply, () => reply(null))
     }
@@ -280,6 +320,26 @@ export function apply(ctx: Context): void {
     for (const settle of asked.values()) settle(null)
   })
   tell({ told: 'ready' })
+}
+
+/**
+ * Where a conversation is before a message: the last thing that happened
+ * before the step the agent reads it in, so that it does not wait to be read
+ * any more, or what that step reads before it.
+ */
+function lastBefore(events: readonly SessionEvent[], message: string): number | null {
+  const at = events.findIndex(
+    ({ type, data }) => type === 'user/message' && (data as Message).id === message,
+  )
+  const start = events.slice(0, Math.max(0, at)).findLastIndex(({ type }) => type === 'step/start')
+  if (start < 1) return null
+  const earlier = events
+    .slice(start, at)
+    // What the harness says of the state of things it says anew.
+    .findLastIndex(
+      ({ type, data }) => type === 'user/message' && (data as Message).source.form !== 'snapshot',
+    )
+  return earlier === -1 ? start - 1 : start + earlier
 }
 
 /** The picture at `index` of those a call of a tool gave back; `null` where it is not there, or too long. */

@@ -36,6 +36,7 @@ import {
   codexRows,
   codexThoughtRow,
   codexThoughts,
+  codexTurnOf,
   codexWarning,
   hasAgentEnded,
   isCodexText,
@@ -71,6 +72,8 @@ const UNREAD_MS = 150
 const TERMINAL_MS = 300
 /** Between the Escape that closes a menu of the terminal's and what is done instead of it. */
 const CLOSED_MS = 120
+/** How often to try to take a conversation out of the archive, and how many times. */
+const UNARCHIVE = { waitMs: 100, tries: 20 }
 /** The longest report of a program about itself, of which a part can be at the end of what a terminal wrote (see `parseProgramStatusReport`). */
 const REPORT_LENGTH = 4_096
 
@@ -140,7 +143,11 @@ interface Page {
   held: ((page: Page) => void)[] | null
   /** Whether it could be read, so that the server tells of it: not before it has a message. */
   joined: boolean
+  /** Whether Codex can go back in it, as it cannot in one of an earlier version's. */
+  rewinds: boolean
   turn: string | null
+  /** The message it began with, by its item. */
+  message: string | null
   /** Whether Codex is writing what came before down in short, to go on from. */
   compacting: boolean
   pieces: Piece[]
@@ -191,6 +198,8 @@ interface Link {
   since: number | null
   /** Whether the conversations it begins skip permissions, as it was started to. */
   skips: boolean
+  /** Whether Hoot itself has its conversation go back now, and reads it once it has. */
+  rewinds: boolean
   /** The conversations Hoot itself has just gone on with, which the server tells of as of those the terminal does. */
   resumed: Set<string>
   /** The skills Codex has for the conversation, with the files they are in. */
@@ -308,6 +317,7 @@ export class CodexChats implements SessionChats {
       status: 'idle',
       since: null,
       skips: server.skipsPermissions,
+      rewinds: false,
       resumed: new Set(),
       skills: new Map(),
       asked: new Map(),
@@ -421,6 +431,25 @@ export class CodexChats implements SessionChats {
       await this.request(link, 'turn/interrupt', params)
     }
     return ''
+  }
+
+  /** Codex itself ends the turn that runs as it goes back. */
+  async rewind(sessionId: string, before: string): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    if (link?.conversation == null) return false
+    const { id: threadId } = link.conversation
+    link.rewinds = true
+    try {
+      const params = { threadId, beforeTurnId: codexTurnOf(before) }
+      if ((await this.request(link, 'thread/revert', params)) === null) return false
+      await this.refreshTerminal(link, threadId)
+    } finally {
+      link.rewinds = false
+    }
+    // The server tells it to who had it go back from then on.
+    if (link.rows === null) await this.unsubscribe(link, threadId)
+    await this.read(link)
+    return true
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
@@ -593,13 +622,12 @@ export class CodexChats implements SessionChats {
   private async look(link: Link, id?: string): Promise<void> {
     const { connection } = link
     if (connection === null) return
-    const read = async (threadId: unknown) =>
-      fieldsOf((await connection.request('thread/read', { threadId })).thread)
     try {
-      const loaded = id === undefined ? await connection.request('thread/loaded/list', {}) : null
-      const ids = loaded === null ? [id] : Array.isArray(loaded.data) ? loaded.data : []
-      const threads = (await Promise.all(ids.map(read))).filter(isUsers)
-      const latest = threads.toSorted((a, b) => lastUsed(a) - lastUsed(b)).at(-1)
+      const threads = await threadsOf(connection, id)
+      const latest = threads
+        .filter(isUsers)
+        .toSorted((a, b) => lastUsed(a) - lastUsed(b))
+        .at(-1)
       if (latest === undefined || link.connection !== connection) return
       // One the server told of meanwhile is newer.
       if (id === undefined && link.conversation !== null) return
@@ -668,6 +696,24 @@ export class CodexChats implements SessionChats {
     }
   }
 
+  /**
+   * Has the terminal of a session read its conversation again once that went
+   * back, as it goes on showing all of it otherwise. It does so with one that
+   * comes out of the archive. Going there ends the subagents that run: while
+   * one does, the terminal is left as it is.
+   */
+  private async refreshTerminal(link: Link, threadId: string): Promise<void> {
+    if (link.connection === null) return
+    const threads = await threadsOf(link.connection).catch(() => null)
+    const others = threads?.filter(({ id }) => id !== threadId)
+    if (others?.every(({ status }) => statusOf(status) === 'idle') !== true) return
+    if ((await this.request(link, 'thread/archive', { threadId })) === null) return
+    for (let tries = 1; tries <= UNARCHIVE.tries; tries += 1) {
+      if ((await this.request(link, 'thread/unarchive', { threadId })) !== null) return
+      await sleep(UNARCHIVE.waitMs)
+    }
+  }
+
   private async unsubscribe(link: Link, threadId: string): Promise<void> {
     await link.connection?.request('thread/unsubscribe', { threadId }).catch(() => {})
   }
@@ -694,7 +740,9 @@ export class CodexChats implements SessionChats {
       conversation,
       held: [],
       joined: before?.joined ?? false,
+      rewinds: false,
       turn: before?.turn ?? null,
+      message: null,
       compacting: false,
       pieces: [],
       running: new Map(),
@@ -790,11 +838,14 @@ export class CodexChats implements SessionChats {
     page.held = null
     page.joined = true
     page.asks = page.asks.filter(({ by }) => by.kind === 'request')
-    link.status = statusOf(fieldsOf(resumed.thread).status)
+    const { status, historyMode } = fieldsOf(resumed.thread)
+    link.status = statusOf(status)
+    page.rewinds = historyMode === 'paginated'
     const last = turns.at(-1)
     const runs = last?.status === 'inProgress'
     const over = runs ? turns.slice(0, -1) : turns
-    link.events.push({ type: 'rows', rows: codexConversationRows(over), reset: true, earlier })
+    const rows = codexConversationRows(over, page.rewinds)
+    link.events.push({ type: 'rows', rows, reset: true, earlier })
     page.turn = null
     const all = turns.flatMap(({ items }) => listOf(items))
     noteAgents(page, all)
@@ -858,7 +909,7 @@ export class CodexChats implements SessionChats {
         else if (link.page?.held === null && !link.page.joined) void this.read(link)
         return
       case 'thread/reverted':
-        if (isCurrent) void this.read(link)
+        if (isCurrent && !link.rewinds) void this.read(link)
         return
       case 'serverRequest/resolved':
         this.onPage(link, (page) => {
@@ -898,6 +949,7 @@ export class CodexChats implements SessionChats {
         if (!isCurrent) return
         this.onPage(link, (page) => {
           page.turn = textOf(fieldsOf(params.turn).id)
+          page.message = null
           page.plan = null
           page.asks = page.asks.filter(({ by }) => by.kind !== 'plan')
         })
@@ -1044,7 +1096,8 @@ export class CodexChats implements SessionChats {
     const id = textOf(item.id)
     page.running.delete(id)
     const { type, clientId } = item
-    const rows = codexRows(turn, item, 'done')
+    if (type === 'userMessage') page.message ??= id
+    const rows = codexRows(turn, item, 'done', page.rewinds && id === page.message)
     if (type === 'contextCompaction') page.compacting = false
     if (type === 'enteredReviewMode') link.review = { runs: true, rows }
     if (type === 'exitedReviewMode' && link.review !== null) link.review.runs = false
@@ -1296,6 +1349,16 @@ export class CodexChats implements SessionChats {
     if ((await this.options.programState(link.sessionId)) !== 'blocked') return
     if (this.follows(link)) this.options.write(link.sessionId, '\x1b')
   }
+}
+
+/** The conversation with this id, or all that a server has at hand. */
+async function threadsOf(connection: CodexConnection, id?: string): Promise<Fields[]> {
+  const listed =
+    id === undefined ? await connection.request('thread/loaded/list', {}) : { data: [id] }
+  const ids = Array.isArray(listed.data) ? listed.data : []
+  const read = async (threadId: unknown) =>
+    fieldsOf((await connection.request('thread/read', { threadId })).thread)
+  return Promise.all(ids.map(read))
 }
 
 function isOwn(command: string): boolean {

@@ -53,6 +53,15 @@ export function isSubmitShortcut(
   return true
 }
 
+/** Whether `event` is what undoes in a field: ⌘Z on macOS, Ctrl+Z on Windows and Linux. */
+export function isUndoShortcut(
+  event: ModifierKeyEvent & { key: string },
+  modifier: PrimaryModifier,
+): boolean {
+  if (!hasPrimaryModifier(event, modifier) || event.altKey || event.shiftKey) return false
+  return event.key.toLowerCase() === 'z'
+}
+
 /** Display labels and ARIA names for modifier keys on this platform. */
 export interface ShortcutLabels {
   /** Primary modifier keycap label: `⌘` on macOS, `Ctrl` on Windows and Linux. */

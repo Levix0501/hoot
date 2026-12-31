@@ -178,6 +178,8 @@ const api: HootApi = {
   addChatViewPicture: (sessionId, type, bytes) =>
     ipcRenderer.invoke(IpcChannel.addChatViewPicture, sessionId, type, bytes),
   stopChatView: (sessionId) => ipcRenderer.invoke(IpcChannel.stopChatView, sessionId),
+  rewindChatView: (sessionId, before) =>
+    ipcRenderer.invoke(IpcChannel.rewindChatView, sessionId, before),
   answerChatView: (sessionId, askId, answer) =>
     ipcRenderer.send(IpcChannel.answerChatView, sessionId, askId, answer),
   editChatViewPlan: (sessionId, askId, plan) =>

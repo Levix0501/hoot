@@ -42,6 +42,13 @@ export interface SessionChats {
    * an empty text for none.
    */
   stop(sessionId: string): Promise<string>
+  /**
+   * Takes the conversation back to before a message of the user's, by the id
+   * of its row, where that says it can (see `ChatViewRow.rewinds`), once what
+   * the agent does is stopped. The files stay as they are. Tells whether it
+   * did; where not, the conversation is as it was.
+   */
+  rewind?(sessionId: string, before: string): Promise<boolean>
   /** Gives the agent the user's answer to what it asked. */
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** Has the plan the agent asks about say this, where the user can edit it. */
@@ -66,6 +73,7 @@ export function allChats(
     setDraft: (sessionId, text) => of(sessionId).setDraft(sessionId, text),
     send: (sessionId, text) => of(sessionId).send(sessionId, text),
     stop: (sessionId) => of(sessionId).stop(sessionId),
+    rewind: async (sessionId, before) => (await of(sessionId).rewind?.(sessionId, before)) ?? false,
     answer: (sessionId, askId, answer) => of(sessionId).answer(sessionId, askId, answer),
     editPlan: (sessionId, askId, plan) => of(sessionId).editPlan?.(sessionId, askId, plan),
     commands: (sessionId) => of(sessionId).commands(sessionId),

@@ -1,5 +1,6 @@
 import { ArrowUp02Icon, StopIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
   matchingCommands,
   type ChatViewCommand,
@@ -45,6 +46,16 @@ export function leavesField(event: KeyboardEvent): boolean {
   const lines = field.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
   if (lines < 1.5 * parseFloat(lineHeight)) return true
   return key === 'ArrowUp' ? field.selectionEnd === 0 : field.selectionStart === field.value.length
+}
+
+/** Makes a change to what is in the message box of a session's chat, which gets the keyboard, with the caret at the end of that. */
+export function rewrite(sessionId: string, change: () => void): void {
+  flushSync(change)
+  const field = chatField(sessionId)
+  field?.focus({ preventScroll: true })
+  if (!(field instanceof HTMLTextAreaElement)) return
+  field.setSelectionRange(field.value.length, field.value.length)
+  field.scrollTop = field.scrollHeight
 }
 
 /**

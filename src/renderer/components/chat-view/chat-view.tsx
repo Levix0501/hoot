@@ -17,7 +17,7 @@ import { firstAsk } from '../../lib/chat-readers'
 import type { FilePlace } from '../../lib/file-previews'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
-import { isSubmitKey } from '../../lib/shortcuts'
+import { isSubmitKey, isTypingOrOverlayTarget, isUndoKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import type { UiSession } from '../../store/app-store'
 import {
@@ -25,8 +25,11 @@ import {
   addChatPicture,
   chatAsk,
   chatField,
+  isAsRewound,
   showChat,
+  shownChat,
   stopChatTurn,
+  undoRewind,
   useChatViews,
 } from '../../store/chat-view-store'
 import { findNamedFilesAgain } from '../../store/named-files'
@@ -38,7 +41,7 @@ import { Arrivals, useArrival } from './arrivals'
 import { ChatMenu, pictureUnder } from './chat-menu'
 import { ChatSessionProvider, type ChatSession } from './chat-session'
 import type { AskAnswer } from './choices'
-import { Composer, composes, isAlone } from './composer'
+import { Composer, composes, isAlone, rewrite } from './composer'
 import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
 import { Notices } from './notice'
@@ -122,7 +125,12 @@ function WaitsInTerminal({ session: { id, toolId } }: { session: UiSession }) {
 export function ChatView({ session, focused }: { session: UiSession; focused: boolean }) {
   const { chatView } = useMessages()
   const { id, toolId } = session
-  const view = useChatViews((state) => state.views[id])
+  const told = useChatViews((state) => state.views[id])
+  const rewind = useChatViews((state) => state.rewinds[id])
+  const view = useMemo(
+    () => (told === undefined ? undefined : shownChat(told, rewind)),
+    [told, rewind],
+  )
   const tool = view?.tool ?? null
   const page = useRef<HTMLElement>(null)
   const { now, rows, asks } = view?.content ?? EMPTY_CHAT_VIEW
@@ -208,6 +216,13 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
       } else if (showsAsk(id)) answers.current.answer(false)
       return
     }
+    // Once all they typed since is taken back, and the key is pressed anew.
+    const isOnText = event.target !== chatField(id) && isTypingOrOverlayTarget(event.target)
+    if (isUndoKey(event) && !event.repeat && !isOnText && isAsRewound(id)) {
+      event.preventDefault()
+      rewrite(id, () => undoRewind(id))
+      return
+    }
     // Elsewhere than in the message box, which does so by itself.
     const isOnAsk = event.target === chatAsk(id)
     const isOnPage = event.target === event.currentTarget || isOnAsk
@@ -289,6 +304,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           sessionId={id}
           tool={tool}
           view={view}
+          rewound={rewind !== undefined && view !== told}
           folder={folder}
           asked={asked}
           waitsElsewhere={waitsElsewhere}

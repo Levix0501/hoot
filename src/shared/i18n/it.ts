@@ -413,6 +413,12 @@ export const it: Messages = {
     },
     toLatest: 'Vai alla fine',
     yourMessages: 'I tuoi messaggi',
+    rewind: 'Riavvolgi fino a qui',
+    rewindNote: 'Rimuove dalla conversazione questo messaggio e tutto ciò che segue.',
+    rewindStops: (agent) =>
+      `Interrompe ${agent} e rimuove dalla conversazione questo messaggio e tutto ciò che segue.`,
+    undoRewind: 'Annulla riavvolgimento',
+    rewindUndone: 'Il riavvolgimento è stato annullato perché è arrivato un nuovo messaggio.',
     queued: 'In coda',
     failed: 'Non riuscito',
     stopped: 'Interrotto',

@@ -28,6 +28,8 @@ interface Feed extends ToldAfterRows {
   rows: number
   /** How many of the conversation's rows it was told; `null` before it was told of it. */
   told: number | null
+  /** How many times the conversation had gone back by then. */
+  wentBack: number
 }
 
 /** What a connection to Hoot was told of the session itself. */
@@ -97,7 +99,8 @@ export class ChatLink {
 
   /** What the view was not told of the conversation yet, in requests to send one after the other. */
   private newsOf(view: Feed): ViewEvent[][] {
-    const { rows, thought, answer, calls, waiting: queued } = this.conversation
+    const { rows, wentBack, thought, answer, calls, waiting: queued } = this.conversation
+    if (view.wentBack !== wentBack) Object.assign(view, { told: null, wentBack })
     const reset = view.told === null
     const from = view.told ?? Math.max(0, rows.length - view.rows)
     const news = rows.slice(from)
@@ -204,7 +207,13 @@ export class ChatLink {
         this.feed =
           next.view === null
             ? null
-            : { view: next.view.id, rows: next.view.rows, told: null, ...NOTHING_AFTER_ROWS }
+            : {
+                view: next.view.id,
+                rows: next.view.rows,
+                told: null,
+                wentBack: this.conversation.wentBack,
+                ...NOTHING_AFTER_ROWS,
+              }
       }
       this.look()
       if (next.command !== undefined) {
@@ -238,6 +247,8 @@ export class ChatLink {
         return session.commands()
       case 'picture':
         return session.picture(command.call, command.index)
+      case 'rewind':
+        return session.rewind(command.before)
       default:
         return null
     }

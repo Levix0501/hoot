@@ -85,6 +85,20 @@ export class EndKeeper {
     requestAnimationFrame(step)
   }
 
+  /** Where it is, for `backTo`; `null` while it keeps its end in sight. */
+  get place(): number | null {
+    return this.follows ? null : this.view.scrollTop
+  }
+
+  /** Goes back at once to where it was. */
+  backTo(place: number | null): void {
+    if (place === null) this.toEnd()
+    else {
+      this.follow(false)
+      this.show(place, false)
+    }
+  }
+
   /** Takes in that the conversation was scrolled, by the user or as it grew. */
   scrolled(): void {
     const { scrollTop } = this.view

@@ -3,6 +3,7 @@ import {
   formatShortcut,
   hasPrimaryModifier,
   isSubmitShortcut,
+  isUndoShortcut,
   primaryModifierFor,
   shortcutLabels,
   type SubmitKeyEvent,
@@ -86,6 +87,19 @@ describe('isSubmitShortcut', () => {
     expect(
       isSubmitShortcut(press('Enter', { ctrl: true, alt: true }), 'ctrl', { allowShift: true }),
     ).toBe(false)
+  })
+})
+
+describe('isUndoShortcut', () => {
+  it('matches Command+Z on macOS and Ctrl+Z on Windows/Linux, with nothing else held', () => {
+    expect(isUndoShortcut(press('z', { meta: true }), 'meta')).toBe(true)
+    // As with Caps Lock on.
+    expect(isUndoShortcut(press('Z', { ctrl: true }), 'ctrl')).toBe(true)
+
+    expect(isUndoShortcut(press('z', { ctrl: true }), 'meta')).toBe(false)
+    expect(isUndoShortcut(press('Z', { meta: true, shift: true }), 'meta')).toBe(false)
+    expect(isUndoShortcut(press('z', { ctrl: true, alt: true }), 'ctrl')).toBe(false)
+    expect(isUndoShortcut(press('z'), 'meta')).toBe(false)
   })
 })
 

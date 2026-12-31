@@ -33,6 +33,8 @@ class Harness {
   effort = 'high'
   commands = [{ name: 'compact', description: 'Compact' }]
   picture = { type: 'image/png', data: 'AAEC' }
+  /** The conversation it makes of another, once it is asked to. */
+  fork: string | null = 's-2'
   /** Settles the prompt it is at. */
   finish: (reason: acp.StopReason | Error) => void = () => {}
   private end: (how: AgentEnd) => void = () => {}
@@ -53,6 +55,7 @@ class Harness {
         const { do: what, id } = message as { do: string; id: number }
         if (what === 'commands') this.tell({ told: 'reply', id, value: this.commands })
         if (what === 'picture') this.tell({ told: 'reply', id, value: this.picture })
+        if (what === 'fork') this.tell({ told: 'reply', id, value: this.fork })
       },
       ended,
       close: () => this.end({ code: 0, errors: '' }),
@@ -63,8 +66,8 @@ class Harness {
     this.listener.told(message)
   }
 
-  event(type: string, data: unknown): void {
-    this.tell({ told: 'event', event: { type, data } })
+  event(type: string, data: unknown, session?: string): void {
+    this.tell({ told: 'event', session, event: { type, data, time: 1_000 } })
   }
 
   /** The model writes these pieces, after what it wrote before; `null` is where it begins anew. */
@@ -111,9 +114,14 @@ class Harness {
         if (this.hasPlugin) this.tell({ told: 'ready' })
         return {}
       case 'session/new':
-        return { sessionId: 's-1', configOptions: this.options }
+        return {
+          sessionId: `s-${this.asked('session/new').length}`,
+          configOptions: this.options,
+        }
       case 'session/resume':
         return { configOptions: this.options }
+      case 'session/close':
+        return {}
       case 'session/set_config_option': {
         const value = String(params.value)
         if (params.configId === 'model') {
@@ -202,6 +210,16 @@ async function working(started: Started, text = 'Fix it'): Promise<void> {
   harness.tell({ told: 'status', status: 'running' })
 }
 
+/** A session in which the user wrote these, each by its own text, and the agent is at rest. */
+async function talked(...texts: string[]): Promise<Started> {
+  const started = start()
+  await started.session.open()
+  for (const text of texts) {
+    harness.event('user/message', { id: text, content: words(text), source: { kind: 'user' } })
+  }
+  return started
+}
+
 describe('a session', () => {
   it('begins a conversation on the model and level picked, then sends the first message', async () => {
     const started = start({ model: 'deepseek-v4-pro', effort: 'max', message: 'Fix the tests' })
@@ -255,6 +273,60 @@ describe('a session', () => {
     expect(harness.asked('session/set_config_option')).toEqual([])
     expect(started.texts()).toEqual([])
     expect(started.conversation.isOpen).toBe(true)
+  })
+})
+
+describe('going back', () => {
+  it('goes on in another conversation, like the one it was before the message', async () => {
+    const started = await talked('One', 'Two', 'Three')
+    const { conversation, session } = started
+    // Picked since.
+    const pick = { sessionId: 's-1', configId: 'reasoning_effort', value: 'max' }
+    void session.send('/effort')
+    await settled()
+    session.answer(conversation.asks[0]!, { allow: true, answers: { 'The effort': 'max' } })
+    await settled()
+    expect(harness.asked('session/set_config_option').at(-1)).toEqual(pick)
+    // As the other has it.
+    harness.effort = 'high'
+    expect(await session.rewind('Two')).toBe(true)
+    expect(harness.told.at(-1)).toMatchObject({ do: 'fork', session: 's-1', before: 'Two' })
+    expect(harness.asked('session/resume')).toMatchObject([{ sessionId: 's-2' }])
+    expect(harness.asked('session/close')).toEqual([{ sessionId: 's-1' }])
+    expect(harness.asked('session/set_config_option').at(-1)).toEqual({ ...pick, sessionId: 's-2' })
+    expect(started.texts()).toEqual(['user: One'])
+    // Hoot goes on in that one, whatever is said next.
+    expect(started.sent.at(-1)).toBe('s-2')
+    // What goes on in the one it left is none of this one's.
+    harness.event('user/message', { id: 'x', content: words('x'), source: { kind: 'user' } }, 's-1')
+    harness.tell({ told: 'status', session: 's-1', status: 'running' })
+    expect(started.texts()).toEqual(['user: One'])
+    expect(conversation.turn).toBeNull()
+    await session.send('Four')
+    expect(harness.asked('session/prompt')).toEqual([{ sessionId: 's-2', prompt: words('Four') }])
+  })
+
+  it('begins a new one before the first message, with what is sent meanwhile', async () => {
+    const started = await talked('One', 'Two')
+    const goes = started.session.rewind('One')
+    await started.session.send('Three')
+    expect(await goes).toBe(true)
+    expect(harness.told).toEqual([])
+    expect(started.texts()).toEqual([])
+    expect(harness.asked('session/close')).toEqual([{ sessionId: 's-1' }])
+    expect(harness.asked('session/prompt')).toMatchObject([{ sessionId: 's-2' }])
+  })
+
+  it('stays where it is while a turn runs, and where the harness cannot', async () => {
+    const started = await talked('One', 'Two')
+    harness.fork = null
+    expect(await started.session.rewind('Two')).toBe(false)
+    harness.fork = 's-2'
+    void started.session.send('Three')
+    await settled()
+    expect(await started.session.rewind('Two')).toBe(false)
+    expect(harness.asked('session/resume')).toEqual([])
+    expect(started.texts()).toEqual(['user: One', 'user: Two'])
   })
 })
 

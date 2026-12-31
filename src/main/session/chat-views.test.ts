@@ -129,7 +129,18 @@ async function startClaudeCode(
   let requests = 0
   let lost = 0
   const box = { text: '', cursor: 0, aside: '', takesText: true, sendsOnEnter: true }
-  const conversation = { lists: true }
+  const conversation = {
+    id: 'conversation-1',
+    lists: true,
+    /** Whether a hook of another plugin's keeps it as it is. */
+    keeps: false,
+    /** What happens just as it is to go back. */
+    meanwhile: null as (() => Promise<void>) | null,
+  }
+  /** What the session is at. */
+  let status = 'idle'
+  /** The turn of the session's own agent that runs. */
+  let turn: string | null = null
   /** The permission mode the session is in. */
   let mode = 'plan'
   const aborted: string[] = []
@@ -146,10 +157,26 @@ async function startClaudeCode(
       },
     },
     session: {
-      messages: async (args: { last: number } | { after: string }) => {
+      id: async () => conversation.id,
+      messages: async (args: { last: number } | { after: string } | { id: string }) => {
+        if ('id' in args) return rows.map(({ uuid, ...row }) => ({ ...row, handle: uuid }))
         if ('last' in args) return rows.slice(-args.last)
         const index = rows.findIndex(({ uuid }) => uuid === args.after)
         return index === -1 ? { deny: 'No such message.' } : rows.slice(index + 1)
+      },
+      load: async ({ id, messages }: { id?: string; messages: Array<{ handle: string }> }) => {
+        const { meanwhile } = conversation
+        conversation.meanwhile = null
+        await meanwhile?.()
+        if (turn !== null) throw new Error('A turn is running.')
+        if (conversation.keeps) return { skip: true }
+        if (id !== undefined && messages.length === 0) throw new Error('It needs a message.')
+        rows = rows.filter(({ uuid }) => messages.some(({ handle }) => handle === uuid))
+        if (id === undefined) conversation.id = 'conversation-2'
+        const done = id === undefined ? 'cleared' : 'rewound'
+        const message = { type: 'system', name: 'informational' }
+        await appendUnlisted('notice', message, `hoot-chat: ${done} the conversation`)
+        return { id: conversation.id }
       },
     },
     state: { get: async () => ({ value: mode }) },
@@ -223,15 +250,23 @@ async function startClaudeCode(
     /** Loses the next request that tells Hoot something. */
     loseNext: () => void (lost = 1),
     start: () => fire('session.start', {}),
-    state: (status: string, waitingFor?: string) =>
-      fire('session.state', { status, ...(waitingFor && { waitingFor }) }),
+    state(now: string, waitingFor?: string) {
+      status = now
+      return fire('session.state', { status, ...(waitingFor && { waitingFor }) })
+    },
     /** Goes on in another permission mode. */
     enters(name: string) {
       mode = name
       return fire('state.set', { value: name })
     },
-    startTurn: (agentId?: string, turnId = 't1') => fire('turn.start', { turnId, agentId }),
-    endTurn: (agentId?: string) => fire('turn.complete', { turnId: 't1', agentId }),
+    startTurn: (agentId?: string, turnId = 't1') => {
+      if (agentId === undefined) turn = turnId
+      return fire('turn.start', { turnId, agentId })
+    },
+    endTurn: (agentId?: string) => {
+      if (agentId === undefined) turn = null
+      return fire('turn.complete', { turnId: 't1', agentId })
+    },
     /** Sums a conversation up, for as long as `work` takes. */
     compacts: (work: Promise<void>, agentId?: string) =>
       fire('session.compact', { trigger: 'auto', messages: [], agentId }, () => work),
@@ -757,6 +792,38 @@ describe('the conversation', () => {
     expect(hoot.texts()).toEqual(['user: Start', 'user: And this', 'assistant: Done.'])
   })
 
+  it('has when each message was sent, and which of them it can go back to before', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    const from = Date.now()
+    await claude.says('Start')
+    await claude.says('<bash-input>ls</bash-input>')
+    await claude.gets('call', 'done', {})
+    await claude.prints('/context', '12%')
+    await claude.startTurn()
+    await claude.state('busy')
+    await claude.queue('And this')
+    const sent = Date.now()
+    await sleep(20)
+    await claude.readQueued('And this')
+    await claude.writes(['Done.'])
+    await expect.poll(() => hoot.texts().at(-1)).toBe('assistant: Done.')
+    const told = hoot.content().rows!.map(({ at, rewinds }) => [at !== undefined, rewinds ?? false])
+    expect(told).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [true, false],
+      [true, false],
+      [true, false],
+      [false, false],
+    ])
+    const times = hoot.content().rows!.flatMap(({ at }) => at ?? [])
+    expect(times.every((at) => at >= from && at <= Date.now())).toBe(true)
+    // Not when the turn read it.
+    expect(times.at(-1)).toBeLessThanOrEqual(sent)
+  })
+
   it('has what the model is told during a turn of what ended in the background, as no message of the user', async () => {
     const { hoot, claude, views } = await startSession()
     views.open(SESSION, 400)
@@ -1077,6 +1144,94 @@ describe('stopping', () => {
     await views.stop(SESSION)
     expect(views.list()[SESSION]?.turn).toBe('t2')
     expect(claude.aborted).toEqual([])
+  })
+})
+
+/** A session with two messages and their answers, which the window shows. */
+async function talked() {
+  const session = await startSession()
+  session.views.open(SESSION, 400)
+  await session.claude.says('one')
+  await session.claude.writes(['two'])
+  await session.claude.says('three')
+  await session.claude.writes(['four'])
+  await expect.poll(session.hoot.texts).toHaveLength(4)
+  const back = (text: string) =>
+    session.views.rewind(
+      SESSION,
+      session.hoot.content().rows!.find((row) => row.text === text)?.id ?? 'none',
+    )
+  return { ...session, back }
+}
+
+describe('going back', () => {
+  it('leaves what came before a message, from which the conversation goes on', async () => {
+    const { hoot, claude, back } = await talked()
+    expect(await back('three')).toBe(true)
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: two'])
+    await claude.says('five')
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: two', 'user: five'])
+  })
+
+  it('leaves none before the first', async () => {
+    const { hoot, claude, back } = await talked()
+    expect(await back('one')).toBe(true)
+    await expect.poll(hoot.texts).toEqual([])
+    await claude.says('five')
+    await expect.poll(hoot.texts).toEqual(['user: five'])
+  })
+
+  it('takes what is listed nowhere along where that came after', async () => {
+    const { hoot, claude, views, back } = await talked()
+    await claude.prints('/context', '12%')
+    await claude.says('five')
+    await expect.poll(hoot.texts).toHaveLength(7)
+    expect(await back('five')).toBe(true)
+    await expect.poll(hoot.texts).toHaveLength(6)
+    expect(await back('three')).toBe(true)
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: two'])
+    views.open(SESSION, 400)
+    await sleep(30)
+    expect(hoot.texts()).toEqual(['user: one', 'assistant: two'])
+  })
+
+  it('stops what the agent does first, also what waited for the end of that', async () => {
+    const { hoot, claude, views, back } = await talked()
+    await claude.startTurn()
+    await claude.state('busy')
+    await expect.poll(() => views.list()[SESSION]?.turn).toBe('t1')
+    claude.conversation.meanwhile = async () => {
+      await claude.startTurn(undefined, 't2')
+      await claude.state('busy')
+    }
+    const typed = vi
+      .spyOn(claude, 'type')
+      .mockImplementation(() => void claude.endTurn().then(() => claude.state('idle')))
+    expect(await back('three')).toBe(true)
+    expect(typed.mock.calls).toEqual([['\x1b'], ['\x1b']])
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: two'])
+  })
+
+  it('leaves alone what goes on in the background', async () => {
+    const { hoot, claude, views, back } = await talked()
+    await claude.state('busy')
+    await expect.poll(() => views.list()[SESSION]?.status).toBe('busy')
+    const typed = vi.spyOn(claude, 'type')
+    const began = Date.now()
+    expect(await back('three')).toBe(true)
+    expect(Date.now() - began).toBeLessThan(1_000)
+    expect(typed).not.toHaveBeenCalled()
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: two'])
+  })
+
+  it('is said not to be done where Claude Code does not do it', async () => {
+    const { hoot, claude, views, back } = await talked()
+    expect(await back('none')).toBe(false)
+    claude.conversation.keeps = true
+    expect(await back('three')).toBe(false)
+    expect(hoot.texts()).toHaveLength(4)
+    views.forget(SESSION)
+    expect(await views.rewind(SESSION, 'row-1')).toBe(false)
   })
 })
 

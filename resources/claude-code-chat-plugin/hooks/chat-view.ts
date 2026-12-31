@@ -29,6 +29,7 @@ export type ViewCommand = { id: number } & (
   | { do: 'abort'; turn: string }
   | { do: 'commands' }
   | { do: 'picture'; call: string; index: number }
+  | { do: 'rewind'; before: string }
 )
 
 /** What Hoot answers. */
@@ -78,6 +79,10 @@ export interface Row {
   /** A thought is what the model thought before it went on; a notice is Claude Code's own word to the user, as that there is no such command. */
   role: 'user' | 'assistant' | 'thought' | 'notice'
   text: string
+  /** When a message of the user's was sent, where the plugin was there. */
+  at?: number
+  /** Set for one that the conversation can go back to before. */
+  rewinds?: true
   /** When a thought began, where the plugin was there, and when it was done. */
   began?: number
   ended?: number
@@ -150,6 +155,8 @@ const ROW_LOOKS = 20
 /** What Claude Code lists of a row of the conversation. */
 interface SessionMessage {
   uuid?: string
+  /** The same where the rows of a session are asked for by its id. */
+  handle?: string
   role: 'user' | 'assistant'
   text: string
   toolUses?: ReadonlyArray<{ tool_use_id: string; tool: string; input?: unknown }>
@@ -192,9 +199,12 @@ interface Api {
     ): Promise<{ ok: boolean; text: string }>
   }
   session: {
+    id(): Promise<string>
     messages(
-      args: { last: number } | { after: string },
+      args: { last: number } | { after: string } | { id: string },
     ): Promise<readonly SessionMessage[] | { deny: string }>
+    /** Has the session go on with these rows of it alone, or, without its id, with a new conversation. */
+    load(args: { id?: string; messages: readonly SessionMessage[] }): Promise<{ id?: string }>
   }
   state: { get(value: { plugin: 'engine'; key: 'mode' }): Promise<{ value?: unknown } | undefined> }
   prompt: {
@@ -373,12 +383,14 @@ let lastListed: string | null = null
 let written: Written | null = null
 /** How many texts and thoughts it wrote so far, by whose numbers they go. */
 let texts = 0
+/** When the messages of the user's were sent, by their rows. */
+const sentAt = new Map<string, number>()
 /** What it thought, and its notes to the user, by the rows Claude Code keeps those in, which it lists without a word of them. */
 const thoughts = new Map<string, Row>()
 /** How many messages were sent from the input box; its commands are not told of. */
 let submitted = 0
-/** The messages sent during the turn, until it reads them, and whether the queue has them. */
-let queued: Array<{ text: string; kept: boolean }> = []
+/** The messages sent during the turn, until it reads them, with when they were, and whether the queue has them. */
+let queued: Array<{ text: string; at: number; kept: boolean }> = []
 /**
  * The rows Claude Code shows in the conversation but does not list, each with
  * the listed one it came after: the messages a turn read as it ran, what
@@ -447,6 +459,13 @@ function resultOf(result: NonNullable<SessionMessage['toolResults']>[number]): T
   }
 }
 
+/** What a row says beside its text, if it is a message of the user's: not one that only gives what came of a call. */
+function sentAs({ uuid = '', role, text }: SessionMessage): Pick<Row, 'at' | 'rewinds'> {
+  if (role !== 'user' || text === '') return {}
+  // One that starts with an exclamation mark is a command for the shell, which is run from the input box alone.
+  return { at: sentAt.get(uuid), ...(!text.startsWith('<bash-input>') && { rewinds: true }) }
+}
+
 /** A row Claude Code lists, as it is told. */
 export function rowOf(message: SessionMessage): Row {
   const uses = message.toolUses ?? []
@@ -455,6 +474,7 @@ export function rowOf(message: SessionMessage): Row {
     id: message.uuid ?? '',
     role: message.role,
     text: cut(message.text, MAX_MESSAGE),
+    ...sentAs(message),
     ...(uses.length === 0
       ? {}
       : {
@@ -817,6 +837,35 @@ async function pictureOf($: Api, call: string, index: number): Promise<Picture |
   return found === undefined || found.data.length > MAX_PICTURE ? null : found
 }
 
+/** What came before is gone from the conversation. */
+function startOver(): void {
+  unlisted = []
+  thoughts.clear()
+}
+
+/**
+ * Takes the conversation back to before one of its rows, a message of the
+ * user's, as /rewind does with the conversation alone; false where it has no
+ * such row. One of which nothing is left is another, as after /clear.
+ */
+async function rewind($: Api, before: string): Promise<boolean> {
+  const id = await $.session.id()
+  const listed = await $.session.messages({ id })
+  const rows = Array.isArray(listed) ? (listed as readonly SessionMessage[]) : []
+  const at = rows.findIndex((row) => row.handle === before)
+  if (at === -1) return false
+  const kept = rows.slice(0, at)
+  const now = await $.session.load(at === 0 ? { messages: [] } : { id, messages: kept })
+  // A hook of another plugin's may keep it as it is.
+  if (now.id === undefined) return false
+  const left = new Set(kept.map((row) => row.handle))
+  if (at === 0) startOver()
+  else unlisted = unlisted.filter(({ after }) => after === null || left.has(after))
+  lastListed = kept.at(-1)?.handle ?? null
+  changed()
+  return true
+}
+
 /** Does what Hoot asked for, and gives what came of it; `null` where it could not be done. */
 async function act($: Api, command: ViewCommand): Promise<unknown> {
   try {
@@ -839,6 +888,8 @@ async function act($: Api, command: ViewCommand): Promise<unknown> {
         return await $.command.list()
       case 'picture':
         return await pictureOf($, command.call, command.index)
+      case 'rewind':
+        return await rewind($, command.before)
     }
   } catch {
     return null
@@ -906,21 +957,24 @@ async function startedByHoot($: Api): Promise<boolean> {
   return socket !== '' && session !== ''
 }
 
+/** What Claude Code says of this plugin where it took the conversation back (see `rewind`), which the user did. */
+const TAKEN_BACK = /^hoot-chat: (?:rewound|cleared) the conversation$/
+
 /** What tells the model that something ended which went on in the background, and what that came to. */
 const TASK_ENDED = '<task-notification>'
 
 /** A row Claude Code shows but does not list, as it is told; `null` for one it does not show, or that says nothing. */
 function unlistedRow({ door, uuid, message }: AppendEvent, text: string): Row | null {
   if (door === 'delivery' && message.name === 'queued_command') {
-    const sent = queued.find((entry) => text.includes(entry.text))?.text
+    const { text: words, at } = queued.find((entry) => text.includes(entry.text)) ?? {}
     // It is no message of the user's that may have a word in common with it.
-    const isTask = text.includes(TASK_ENDED) && sent?.includes(TASK_ENDED) !== true
-    const said = isTask ? text : sent
-    return said === undefined ? null : { id: uuid, role: 'user', text: cut(said, MAX_MESSAGE) }
+    const isTask = text.includes(TASK_ENDED) && words?.includes(TASK_ENDED) !== true
+    const said = isTask ? text : words
+    return said === undefined ? null : { id: uuid, role: 'user', text: cut(said, MAX_MESSAGE), at }
   }
-  if (text === '') return null
+  if (text === '' || TAKEN_BACK.test(text.trim())) return null
   if (message.name === 'local_command') {
-    return { id: uuid, role: 'user', text: cut(text, MAX_TEXT) }
+    return { id: uuid, role: 'user', text: cut(text, MAX_TEXT), at: Date.now() }
   }
   // Of the others some are for Claude Code itself.
   if (message.name === 'informational') {
@@ -950,11 +1004,8 @@ function appending(event: AppendEvent): void {
     if (message.isMeta === true) return
     timeCalls(content)
     lastListed = uuid
-    if (text.startsWith('<command-name>/clear<')) {
-      // What came before is gone.
-      unlisted = []
-      thoughts.clear()
-    }
+    if (message.type === 'user' && text !== '') sentAt.set(uuid, Date.now())
+    if (text.startsWith('<command-name>/clear<')) startOver()
     return
   }
   const row = unlistedRow(event, text)
@@ -1008,7 +1059,7 @@ export function register(on: On): void {
     if (event.origin?.kind === 'composer') {
       submitted += 1
       if (event.turnId !== undefined) {
-        queued.push({ text: event.text, kept: false })
+        queued.push({ text: event.text, at: Date.now(), kept: false })
         look()
       }
     }

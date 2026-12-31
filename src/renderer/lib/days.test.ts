@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/languages'
 import { setLanguage } from '../../shared/i18n/set-language'
-import { dayName, dayOf, dayText } from './days'
+import { dayName, dayOf, dayText, momentText } from './days'
 
 const HOUR = 60 * 60_000
 
@@ -61,5 +61,30 @@ describe('dayText', () => {
       'Sat, Dec 26',
       'Mon, Jan 4, 2027',
     ])
+  })
+})
+
+/** What `momentText` says of it today, with plain spaces, which are others before AM and PM. */
+function says(at: Date): string {
+  return momentText(at.getTime(), today).replace(/\s/g, ' ')
+}
+
+describe('momentText', () => {
+  it('gives the time of day, after the day where that is not today', () => {
+    expect(says(new Date(2026, 11, 24, 10, 5))).toBe('10:05 AM')
+    expect(says(new Date(2026, 11, 23, 18, 42))).toBe('Yesterday 6:42 PM')
+    expect(says(new Date(2026, 11, 22, 18, 42))).toBe('Dec 22, 6:42 PM')
+    expect(says(new Date(2025, 11, 22, 18, 42))).toBe('Dec 22, 2025, 6:42 PM')
+  })
+
+  it('takes a time to come, as from before the clock was set back, as one of today', () => {
+    expect(says(new Date(2026, 11, 26, 10, 5))).toBe('10:05 AM')
+  })
+
+  it("writes it as the interface's language does", async () => {
+    await setLanguage('zh-CN')
+    expect(says(new Date(2026, 11, 24, 10, 5))).toBe('10:05')
+    expect(says(new Date(2026, 11, 23, 18, 42))).toBe('昨天 18:42')
+    expect(says(new Date(2026, 11, 22, 18, 42))).toBe('12月22日 18:42')
   })
 })

@@ -398,6 +398,12 @@ export const ko: Messages = {
     },
     toLatest: '맨 끝으로 스크롤',
     yourMessages: '내 메시지',
+    rewind: '여기로 되감기',
+    rewindNote: '이 메시지와 그 이후의 모든 내용을 대화에서 제외합니다.',
+    rewindStops: (agent) =>
+      `${agent}을(를) 중지하고 이 메시지와 그 이후의 모든 내용을 대화에서 제외합니다.`,
+    undoRewind: '되감기 취소',
+    rewindUndone: '새 메시지가 도착해 되감기를 취소했습니다.',
     queued: '대기 중',
     failed: '실패',
     stopped: '중단됨',

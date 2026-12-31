@@ -54,6 +54,20 @@ export function shownMessages({ messages, revertedFrom }: OpenCodeConversation):
   return messages.slice(0, Math.max(0, from))
 }
 
+/**
+ * What waits for the agent to read it: not what was sent since the message
+ * from which on the user took the conversation back, which goes with that.
+ */
+export function shownInbox({
+  messages,
+  inbox,
+  revertedFrom,
+}: OpenCodeConversation): readonly Fields[] {
+  const since = fieldsOf(messages.find(({ id }) => id === revertedFrom)?.time).created
+  if (typeof since !== 'number') return inbox
+  return inbox.filter(({ time }) => Number(fieldsOf(time).created) < since)
+}
+
 /** A step of the agent's that is over, by `error` where nothing else is known to have ended it. */
 function endedStep(message: Fields, at: number, error: unknown): Fields {
   const time = fieldsOf(message.time)
@@ -170,9 +184,11 @@ export function withOpenCodeEvent(
     case 'session.revert.cleared':
       return { ...before, revertedFrom: null }
     case 'session.revert.committed': {
-      const from = messages.findIndex((message) => message.id === data.to)
+      const { to } = data
+      const from = messages.findIndex((message) => message.id === to)
       const after = from === -1 ? messages : messages.slice(0, from)
-      return { ...before, messages: after, revertedFrom: null }
+      const waiting = shownInbox({ ...before, revertedFrom: textOf(to) })
+      return { messages: after, inbox: waiting, revertedFrom: null }
     }
 
     case 'session.agent.selected': {

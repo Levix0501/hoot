@@ -451,7 +451,10 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
     switch (role) {
       case 'user': {
         const item = text === '' ? null : reader.message(id, text)
-        if (item !== null) add(item)
+        const { at, rewinds } = row
+        if (item?.kind === 'message') {
+          add({ ...item, ...(at !== undefined && { at }), ...(rewinds === true && { rewinds }) })
+        } else if (item !== null) add(item)
         break
       }
       case 'assistant':

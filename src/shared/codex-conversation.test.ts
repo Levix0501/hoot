@@ -13,6 +13,7 @@ import {
   codexReply,
   codexRows,
   codexScript,
+  codexTurnOf,
 } from './codex-conversation'
 import { perFile, type Fields } from './conversation-parts'
 
@@ -155,6 +156,34 @@ describe('the conversation', () => {
       'third',
       'last',
     ])
+  })
+
+  it('has when a message was sent, and whether Codex can go back to before it, by its turn', () => {
+    const answer = codexAnswers(
+      { id: 1, agent: null, ...codexQuestions(wrote('', { questions: [{ title: 'Why?' }] }))! },
+      { 'Why?': 'So' },
+    )
+    const turns = [
+      turn([
+        { ...user('Go.'), startedAtMs: 5 },
+        wrote('I go.', { startedAtMs: 6 }),
+        { ...user('That way.'), id: 'n', startedAtMs: 7 },
+      ]),
+      turn([user(answer)], { id: 'u2' }),
+      turn([ran('ls', { source: 'userShell' })], { id: 'u3' }),
+    ]
+    const messages = (rewinds?: boolean) =>
+      codexConversationRows(turns, rewinds).filter(({ role }) => role === 'user')
+    expect(messages(true)).toMatchObject([
+      { text: 'Go.', at: 5, rewinds: true },
+      { text: 'That way.', at: 7 },
+      { text: 'Why?\nSo' },
+      {},
+    ])
+    expect(messages(true).map(({ rewinds }) => rewinds)).toEqual([true, ...Array(3)])
+    expect(messages(true).map(({ id }) => codexTurnOf(id))).toEqual(['u1', 'u1', 'u2', 'u3'])
+    // Codex cannot in one of an earlier version's.
+    expect(messages().map(({ rewinds }) => rewinds)).toEqual(Array(4))
   })
 
   it('has when each call began and was done, a command by how long it ran', () => {

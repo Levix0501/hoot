@@ -13,6 +13,8 @@ const LINE_BREAK = '⏎'
 const ROWS_BEFORE = 200
 /** How many lines are shown of what a call that failed gave back. */
 const FAILED_LINES = 5
+/** Takes all there is away, with what was scrolled out of sight. */
+const CLEAR = '\x1b[H\x1b[2J\x1b[3J'
 /** Within how long a second Ctrl+C ends the session. */
 const TWICE_MS = 1_000
 
@@ -62,8 +64,11 @@ function partText(part: ToolPart): string {
 export class Terminal {
   private readonly line: Interface
   private prompt = ''
-  /** How many of the conversation's rows it shows; `null` before the conversation is open. */
-  private shown: number | null = null
+  /** The first of the conversation's rows it shows, and the first it has yet to show; `Infinity` for none so far. */
+  private from = Infinity
+  private next = Infinity
+  /** How many times the conversation had gone back by then. */
+  private wentBack = 0
   /** What it asks the user now, with the answers they gave of it so far. */
   private asking: { ask: ChatViewAsk; card: AskCard; answers: Record<string, string> } | null = null
   /** What is being pasted. */
@@ -199,15 +204,25 @@ export class Terminal {
   }
 
   private look(): void {
-    const { rows, asks, isOpen } = this.conversation
+    const { rows, wentBack, asks, isOpen } = this.conversation
     let text = ''
+    if (this.wentBack !== wentBack) {
+      this.wentBack = wentBack
+      // It shows what is left anew, and what is asked.
+      text = CLEAR
+      this.next = Infinity
+      this.asking = null
+    }
     if (isOpen) {
-      this.shown ??= Math.max(0, rows.length - ROWS_BEFORE)
-      text = rows
-        .slice(this.shown)
+      if (this.next === Infinity) {
+        this.from = Math.min(this.from, Math.max(0, rows.length - ROWS_BEFORE))
+        this.next = this.from
+      }
+      text += rows
+        .slice(this.next)
         .map((row) => this.rowText(row))
         .join('')
-      this.shown = rows.length
+      this.next = rows.length
     }
     const [ask] = asks
     if (ask?.id !== this.asking?.ask.id) {

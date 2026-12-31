@@ -231,6 +231,35 @@ describe('what a conversation has from before its session went on with it', () =
     ])
   })
 
+  it('has when each message was sent, but nothing of how the conversation went back', async () => {
+    const rows = await completed(
+      [
+        user('u1', 0, 'Go'),
+        told('q1', 2, 'prompt', 'And this'),
+        calls('a1', 5, 'call', 1_000),
+        gives('r1', 9, 'call', 'config'),
+        system('c1', 20, 'local_command', { content: '<command-name>/cost</command-name>' }),
+        system('n1', 21, 'informational', { content: 'hoot-chat: rewound the conversation' }),
+        user('u2', 30, 'Bye'),
+      ],
+      [
+        says('u1', 'user', 'Go'),
+        uses('a1', 'call'),
+        got('r1', 'call'),
+        { ...says('u2', 'user', 'Bye'), at: START + 29_000 },
+      ],
+    )
+    expect(rows.map(({ id, at: sent }) => [id, sent && (sent - START) / 1000])).toEqual([
+      ['u1', 0],
+      ['q1', 2],
+      ['a1', undefined],
+      ['r1', undefined],
+      ['c1', 20],
+      // As the plugin tells it.
+      ['u2', 29],
+    ])
+  })
+
   it('has what the plugin knows itself as that tells it, and only once', async () => {
     const lines = [
       user('u1', 0, 'Go'),

@@ -222,6 +222,17 @@ describe('claudeItems', () => {
     ])
   })
 
+  it('has with a message when it was sent, and whether the conversation can go back to before it', () => {
+    const known = { at: 5, rewinds: true }
+    expect(
+      claudeItems([row('user', 'Look', known), row('user', 'Go'), row('assistant', 'Yes')], false),
+    ).toMatchObject([
+      { kind: 'message', text: 'Look', ...known },
+      expect.not.objectContaining({ at: expect.anything(), rewinds: expect.anything() }),
+      { kind: 'prose', text: 'Yes' },
+    ])
+  })
+
   it('tells of something in the background by the call that began it, not by what Claude says that is for', () => {
     const told = (...lines: string[]) =>
       row('user', `<task-notification>\n<task-id>b1</task-id>\n${lines.join('\n')}`)

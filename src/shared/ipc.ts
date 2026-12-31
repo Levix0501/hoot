@@ -446,6 +446,7 @@ export const IpcChannel = {
   sendChatViewMessage: 'chat-view:send',
   addChatViewPicture: 'chat-view:add-picture',
   stopChatView: 'chat-view:stop',
+  rewindChatView: 'chat-view:rewind',
   answerChatView: 'chat-view:answer',
   editChatViewPlan: 'chat-view:edit-plan',
   listChatViewCommands: 'chat-view:commands',
@@ -997,6 +998,12 @@ export interface HootApi {
    * yet to read where it gives them back; an empty text for none.
    */
   stopChatView(sessionId: string): Promise<string>
+  /**
+   * Takes the conversation of the session's agent back to before a message of
+   * the user's, once that is stopped; tells whether it did (see
+   * `SessionChats.rewind`).
+   */
+  rewindChatView(sessionId: string, before: string): Promise<boolean>
   /** Answers what the session's agent asks (see `ChatViewAsk`), by its id. */
   answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** Has the plan the session's agent asks about say this, where the user can edit it (see `AskCard`). */

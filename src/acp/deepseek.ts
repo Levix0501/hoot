@@ -32,8 +32,10 @@ type Piece =
   | { type: 'reasoning-delta' | 'text-delta'; text: string }
   | { type: 'tool-call-delta'; id: string; name?: string; argumentsDelta: string }
 
-/** What Hoot's plugin in the harness tells (see resources/deepseek-plugin/hoot.ts). */
-type Told =
+/** What Hoot's plugin in the harness tells (see resources/deepseek-plugin/hoot.ts), most of it of a conversation. */
+type Told = { session?: string | null } & ToldThing
+
+type ToldThing =
   | { told: 'ready' }
   | { told: 'before'; events: DeepSeekEvent[] }
   | { told: 'event'; event: DeepSeekEvent }
@@ -95,6 +97,11 @@ function valuesOf(option: acp.SessionConfigOption | undefined): Value[] {
   )
 }
 
+/** The value a choice has now; `null` for none. */
+function currentOf(option: acp.SessionConfigOption | undefined): string | null {
+  return option?.type === 'select' ? option.currentValue : null
+}
+
 /** A model as the harness has it: by the provider it runs it at too. */
 interface Model {
   provider: string
@@ -123,8 +130,8 @@ export class DeepSeekSession implements Session {
   private hasPlugin = false
   private pluginLoaded = () => {}
   private options: readonly acp.SessionConfigOption[] = []
-  /** Settles once the harness took what the user picked last, by which the next message goes. */
-  private picking: Promise<void> = Promise.resolve()
+  /** Settles once what the next message goes by is there: what the user picked last, or the conversation before what they took back. */
+  private settled: Promise<unknown> = Promise.resolve()
   /** Whether a prompt is in the harness's hands, and whether its agent runs, which it also does by itself. */
   private isPrompting = false
   private isRunning = false
@@ -140,7 +147,7 @@ export class DeepSeekSession implements Session {
   private readonly replies = new Map<number, (value: unknown) => void>()
   private lastId = 0
 
-  /** `sent` is told the conversation each message goes to, and `picked` the model picked in it. */
+  /** `sent` is told the conversation each message goes to, or is to go to, and `picked` the model picked in it. */
   constructor(
     private readonly given: AcpSession,
     private readonly conversation: Conversation,
@@ -171,19 +178,7 @@ export class DeepSeekSession implements Session {
       clientCapabilities: {},
     })
     await Promise.race([loaded, sleep(PLUGIN_MS)])
-    const place: acp.NewSessionRequest = { cwd: process.cwd(), mcpServers: [] }
-    if (given.conversation === null) {
-      const begun = await agent.request(acp.methods.agent.session.new, place)
-      this.id = begun.sessionId
-      this.options = begun.configOptions ?? []
-    } else {
-      this.id = given.conversation
-      const resumed = await agent.request(acp.methods.agent.session.resume, {
-        sessionId: this.id,
-        ...place,
-      })
-      this.options = resumed.configOptions ?? []
-    }
+    await this.enter(given.conversation)
     const isPicked = await this.pickModel(given.provider, given.model)
     // How much it is to think is a level of that model's.
     if (isPicked && given.effort !== null) await this.pick(CHOICES.effort, given.effort)
@@ -214,7 +209,7 @@ export class DeepSeekSession implements Session {
       this.answer(ask, { allow: false })
       if (ends) return true
     }
-    await this.picking
+    await this.settled
     this.sent(this.id)
     if (name !== undefined && isChoice(name)) {
       this.choose(name)
@@ -276,8 +271,59 @@ export class DeepSeekSession implements Session {
     return (await this.fromPlugin({ do: 'picture', call, index })) as Picture | null
   }
 
+  rewind(before: string): Promise<boolean> {
+    if (this.conversation.turn !== null) return Promise.resolve(false)
+    const goes = this.settled.then(() => this.goBack(before))
+    this.settled = goes.catch(() => {})
+    return goes
+  }
+
   quit(): void {
     this.agent.close()
+  }
+
+  /** Has the harness begin a conversation, or go on with the one of an id; rejects where it cannot. */
+  private async enter(conversation: string | null): Promise<void> {
+    const { session } = acp.methods.agent
+    const place: acp.NewSessionRequest = { cwd: process.cwd(), mcpServers: [] }
+    const entered =
+      conversation === null
+        ? await this.agent.request(session.new, place)
+        : {
+            sessionId: conversation,
+            ...(await this.agent.request(session.resume, { sessionId: conversation, ...place })),
+          }
+    this.id = entered.sessionId
+    this.options = entered.configOptions ?? []
+  }
+
+  /**
+   * Goes on in another conversation, which is this one before a message: what
+   * happened in one the harness never takes away. Before the first of all that
+   * is a new one, as the harness gives no other a name of its own.
+   */
+  private async goBack(before: string): Promise<boolean> {
+    const { agent, conversation, id: left, options } = this
+    if (conversation.rows[0]?.id === before) await this.enter(null)
+    else {
+      const id = await this.fromPlugin({ do: 'fork', before })
+      if (typeof id !== 'string') return false
+      await this.enter(id)
+    }
+    conversation.goBack(before)
+    // Nothing of the other's runs on in this one.
+    this.isRunning = false
+    this.unread = []
+    this.setBusy()
+    this.showWaiting()
+    void agent.request(acp.methods.agent.session.close, { sessionId: left }).catch(() => {})
+    // How it runs is as it was, not as it was back then.
+    for (const choice of Object.values(CHOICES)) {
+      const value = currentOf(options.find((option) => option.id === choice))
+      if (value !== null && value !== currentOf(this.option(choice))) await this.pick(choice, value)
+    }
+    this.sent(this.id)
+    return true
   }
 
   private option(id: string): acp.SessionConfigOption | undefined {
@@ -303,7 +349,9 @@ export class DeepSeekSession implements Session {
   private async prompt(text: string): Promise<void> {
     const { conversation } = this
     this.isPrompting = true
-    if (!this.hasPlugin) conversation.add([{ id: randomUUID(), role: 'user', text }])
+    if (!this.hasPlugin) {
+      conversation.add([{ id: randomUUID(), role: 'user', text, at: Date.now() }])
+    }
     this.setBusy()
     try {
       const { stopReason } = await this.agent.request(acp.methods.agent.session.prompt, {
@@ -371,7 +419,7 @@ export class DeepSeekSession implements Session {
    */
   private async pickModel(provider: string | null, id: string): Promise<boolean> {
     const option = this.option(CHOICES.model)
-    const current = option?.type === 'select' ? option.currentValue : null
+    const current = currentOf(option)
     const on = current === null ? null : modelOf(current).provider
     const values = valuesOf(option)
     const listed = values.flatMap(({ value, group }) => {
@@ -400,17 +448,14 @@ export class DeepSeekSession implements Session {
         : value.name,
     )
     const options = values.map(({ description }, index) => ({ label: labels[index]!, description }))
-    const current =
-      option?.type === 'select'
-        ? labels[values.findIndex(({ value }) => value === option.currentValue)]
-        : undefined
+    const current = labels[values.findIndex(({ value }) => value === currentOf(option))]
     const questions = [{ id, question: this.given.words[choice], options, current }]
     this.ask('choice', { questions }, null, (given) => {
       const [answer] = listOf((given as { answers?: unknown } | null)?.answers)
       const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
       const value = values[labels.indexOf(String(label))]?.value
       if (value === undefined || label === current) return
-      this.picking = this.pick(id, value).then((isPicked) => {
+      this.settled = this.pick(id, value).then((isPicked) => {
         if (isPicked && choice === 'model') this.picked(this.id, modelOf(value))
       })
     })
@@ -472,6 +517,9 @@ export class DeepSeekSession implements Session {
   }
 
   private told(message: Told): void {
+    const { session = null } = message
+    // One it went back from, or is to go on in, has no say.
+    if (session !== null && this.id !== '' && session !== this.id) return
     switch (message.told) {
       case 'ready':
         this.hasPlugin = true

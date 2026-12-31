@@ -94,20 +94,25 @@ function isNote({ message }: Line): boolean {
   return Buffer.from(signature.slice(0, 64), 'base64').includes('narration')
 }
 
+/** What Claude Code says of Hoot's plugin where that took the conversation back (see `rewind` there). */
+const TAKEN_BACK = /^hoot-chat: (?:rewound|cleared) the conversation$/
+
 /** A row that Claude Code shows but does not list, or how long a turn took, as the window has that; `null` for any other line. */
-function unlistedRow(line: Line): ChatViewRow | null {
+function unlistedRow(line: Line, at: number): ChatViewRow | null {
   const { uuid: id = '', content = '', attachment, rendered, durationMs = 0 } = line
   switch (line.subtype ?? attachment?.type) {
     case 'queued_command': {
       // A message the turn read as it ran, or what the model alone is told of something in the background.
       const isMessage = attachment?.commandMode === 'prompt'
       const text = isMessage ? textOf(attachment?.prompt) : (rendered?.[0]?.content ?? '')
-      return text === '' ? null : { id, role: 'user', text }
+      return text === '' ? null : { id, role: 'user', text, at }
     }
     case 'local_command':
-      return content === '' ? null : { id, role: 'user', text: content }
+      return content === '' ? null : { id, role: 'user', text: content, at }
     case 'informational':
-      return content === '' ? null : { id, role: 'notice', text: content }
+      return content === '' || TAKEN_BACK.test(content.trim())
+        ? null
+        : { id, role: 'notice', text: content }
     case 'turn_duration':
       return durationMs < SHORT_TURN_MS
         ? null
@@ -119,6 +124,8 @@ function unlistedRow(line: Line): ChatViewRow | null {
 
 /** What the end of a transcript has of a conversation that is not listed. */
 export class ClaudeTranscript {
+  /** When the rows of the user's side came, as the messages were sent. */
+  private readonly sent = new Map<string, number>()
   /** When calls began and were done, by the same measure as the plugin's. */
   private readonly calls = new Map<string, { began: number; ended: number }>()
   /** What the model thought, and its notes to the user, by the rows that are listed without a word of them. */
@@ -159,14 +166,15 @@ export class ClaudeTranscript {
     const ids = new Set(rows.map(({ id }) => id))
     return rows.flatMap((row) => {
       if (this.told.has(row.id)) return []
-      const { uses } = row
+      const { uses, role, text, at = this.sent.get(row.id) } = row
       const others = (this.unlisted.get(row.id) ?? []).filter(({ id }) => !ids.has(id))
       for (const { id } of others) this.told.add(id)
-      const known =
-        uses === undefined
-          ? row
-          : { ...row, uses: uses.map((use) => ({ ...this.calls.get(use.id), ...use })) }
-      return [(row.role === 'assistant' && this.thoughts.get(row.id)) || known, ...others]
+      const known = {
+        ...row,
+        ...(role === 'user' && text !== '' && at !== undefined && { at }),
+        ...(uses && { uses: uses.map((use) => ({ ...this.calls.get(use.id), ...use })) }),
+      }
+      return [(role === 'assistant' && this.thoughts.get(row.id)) || known, ...others]
     })
   }
 
@@ -180,7 +188,7 @@ export class ClaudeTranscript {
     if (type === 'call-started') this.started.set(toolUseId, at)
     else if (type === 'user' || type === 'assistant') this.takeListed(line, uuid, at)
     else {
-      const row = unlistedRow(line)
+      const row = unlistedRow(line, at)
       if (row !== null) this.later.unshift(row)
     }
     return uuid
@@ -189,6 +197,7 @@ export class ClaudeTranscript {
   private takeListed(line: Line, uuid: string, at: number): void {
     if (this.later.length > 0) this.unlisted.set(uuid, this.later)
     this.later = []
+    if (line.type === 'user') this.sent.set(uuid, at)
     const { message, permissionDecision: allowed, toolInputStreamMs = 0 } = line
     const blocks = Array.isArray(message?.content) ? message.content : []
     for (const { type, id = '', tool_use_id: call = '' } of blocks) {

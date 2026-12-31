@@ -408,6 +408,13 @@ export const de: Messages = {
     },
     toLatest: 'Zum Ende scrollen',
     yourMessages: 'Ihre Nachrichten',
+    rewind: 'Bis hier zurückspulen',
+    rewindNote: 'Entfernt diese Nachricht und alles danach aus dem Chat.',
+    rewindStops: (agent) =>
+      `Stoppt ${agent} und entfernt diese Nachricht und alles danach aus dem Chat.`,
+    undoRewind: 'Zurückspulen rückgängig machen',
+    rewindUndone:
+      'Das Zurückspulen wurde rückgängig gemacht, da eine neue Nachricht hinzugekommen ist.',
     queued: 'In der Warteschlange',
     failed: 'Fehlgeschlagen',
     stopped: 'Unterbrochen',

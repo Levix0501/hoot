@@ -55,6 +55,10 @@ import {
 export interface DeepSeekEvent {
   type: string
   data: unknown
+  /** When it happened, in milliseconds since the Unix epoch. */
+  time: number
+  /** For a message, whether the conversation can go back to before it. */
+  rewinds?: boolean
 }
 
 /** What a tool did to a file: the places it changed, as they were and as they are. */
@@ -172,13 +176,19 @@ function textRow(id: string, role: ChatViewRow['role'], text: string): ChatViewR
 }
 
 /** The rows of something that happened in a conversation; none for what shows nothing. */
-export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
+export function deepSeekRows({ type, data, time: at, rewinds }: DeepSeekEvent): ChatViewRow[] {
   const event = fieldsOf(data)
   switch (type) {
     case 'user/message': {
       const { kind, summary } = fieldsOf(event.source)
       const id = textOf(event.id)
-      if (kind === 'user') return textRow(id, 'user', printed(event.content))
+      if (kind === 'user') {
+        return textRow(id, 'user', printed(event.content)).map((row) => ({
+          ...row,
+          at,
+          ...(rewinds && { rewinds }),
+        }))
+      }
       return ENDED_WORK.has(textOf(kind)) ? textRow(id, 'notice', textOf(summary)) : []
     }
     case 'assistant/message': {
@@ -211,8 +221,10 @@ export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
       }
       return [{ id: `${id}/result`, role: 'user', text: '', results: [result] }]
     }
-    case 'command/run':
-      return textRow(textOf(event.commandId), 'user', `/${textOf(event.name)}${textOf(event.args)}`)
+    case 'command/run': {
+      const line = `/${textOf(event.name)}${textOf(event.args)}`
+      return textRow(textOf(event.commandId), 'user', line).map((row) => ({ ...row, at }))
+    }
     case 'command/done': {
       const [id, text] = [`${textOf(event.commandId)}/done`, textOf(event.text)]
       return event.kind === 'error' ? errorRow(id, text) : textRow(id, 'output', text)

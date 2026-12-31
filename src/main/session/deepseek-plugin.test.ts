@@ -47,6 +47,13 @@ const message = (id: string, text: string, kind = 'user') => ({
   source: { kind },
 })
 
+/** A step of a turn, up to where the agent has read these messages. */
+const reads = (...messages: object[]) => [
+  { type: 'agent/inbox/spliced' },
+  { type: 'step/start' },
+  ...messages.map((data) => ({ type: 'user/message', data })),
+]
+
 /** An agent of the harness, a subagent where it has that origin. */
 function agentOf(id: string, origin?: string) {
   return {
@@ -65,8 +72,23 @@ function agentOf(id: string, origin?: string) {
   }
 }
 
+/** Where the harness keeps pictures, conversations, and what of those is yet to be stored. */
+const attachments = {
+  readImage: async (picture: string) => ({
+    data: picture === 'small' ? Uint8Array.of(0, 1, 2) : new Uint8Array(6_000_000),
+    ref: { mediaType: 'image/png' },
+  }),
+}
+const sessions = { flush: vi.fn<(session: object) => Promise<boolean>>(async () => true) }
+const fork = vi.fn<(id: string, from: object) => Promise<object>>(async () => ({
+  close: async () => {},
+}))
+const sessionData = {
+  open: vi.fn<(id: string, how: object) => Promise<object>>(async () => ({ fork })),
+}
+
 /** The plugin in a harness, which tells it things by `emit`. */
-function load() {
+function load(services: Record<string, unknown> = { attachments, sessions, sessionData }) {
   const listeners = new Map<string, { listener: Listener; first: boolean }>()
   const agents = new Map<string, ReturnType<typeof agentOf>>()
   const execute = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
@@ -76,12 +98,7 @@ function load() {
     on: (name: string, listener: Listener, options?: { prepend: true }) =>
       listeners.set(name, { listener, first: options?.prepend === true }),
     effect: (run: () => () => void) => ends.push(run()),
-    get: () => ({
-      readImage: async (picture: string) => ({
-        data: picture === 'small' ? Uint8Array.of(0, 1, 2) : new Uint8Array(6_000_000),
-        ref: { mediaType: 'image/png' },
-      }),
-    }),
+    get: (service: string) => services[service],
     agents: { get: (id: string) => agents.get(id) },
     commands: {
       list: () => [{ name: 'plan', description: 'Plan first', argumentHint: 'what' }],
@@ -153,6 +170,57 @@ it('tells what was said before in a conversation gone on with, not in a new one'
     { told: 'waiting', texts: [] },
   ])
   unload()
+})
+
+it('makes a conversation of another before a message, which waits to be read no more', async () => {
+  const { agents, ask, emit, unload } = load()
+  const state = { ...message('state', 'You are in /work', 'context'), source: { form: 'snapshot' } }
+  const agent = agentOf('s-1')
+  agent.session.readEvents = async () =>
+    [
+      { type: 'turn/start' },
+      // 1 to 4
+      ...reads(message('one', 'One'), state),
+      // 5 to 10
+      ...reads(state, message('plan', 'Plan first', 'plan-mode'), message('two', 'Two'), state),
+      { type: 'user/message', data: message('three', 'Three') },
+    ].map((event) => ({ data: {}, ...event })) as never
+  agents.set('s-1', agent)
+  const before = async (id: string) => {
+    told = []
+    await ask({ do: 'fork', id: 1, session: 's-1', before: id })
+    return told[0]!.value as string | null
+  }
+  const made = await before('one')
+  expect(sessions.flush).toHaveBeenCalledExactlyOnceWith(agent.session)
+  expect(sessionData.open).toHaveBeenCalledExactlyOnceWith('s-1', { mode: 'read' })
+  expect(fork).toHaveBeenCalledExactlyOnceWith(made, { at: 1 })
+  // What the agent reads before it, in the same step, stays, but for what it is told each time.
+  await before('two')
+  expect(fork.mock.lastCall![1]).toEqual({ at: 8 })
+  await before('three')
+  expect(fork.mock.lastCall![1]).toEqual({ at: 9 })
+  expect(await before('none')).toBeNull()
+  expect(fork).toHaveBeenCalledTimes(3)
+  // What was said in it Hoot knows.
+  told = []
+  await emit('agent/created', { agent: agentOf(made!), source: 'resume' })
+  expect(told).toEqual([])
+  unload()
+})
+
+it('tells which messages can be gone back to, which are none in a harness that cannot', async () => {
+  const event = { type: 'user/message', data: message('u1', 'Before'), time: 1_000 }
+  for (const [services, more] of [
+    [{ sessionData }, { rewinds: true }],
+    [{}, {}],
+  ]) {
+    const { emit, unload } = load(services)
+    told = []
+    emit('session/event', agentOf('s-1').session, event)
+    expect(told).toEqual([{ told: 'event', session: 's-1', event: { ...event, ...more } }])
+    unload()
+  }
 })
 
 it('gives the agent a message while it works, and tells those it has yet to read', () => {

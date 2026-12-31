@@ -44,3 +44,25 @@ export function capitalized(text: string): string {
 export function dayName(day: number, today: number): string {
   return capitalized(dayText(Math.min(day, today), today))
 }
+
+/**
+ * When something was, as short as says that on the day `today`, given by its
+ * start: the time of day, after the day where that is another, such as
+ * `Yesterday 6:42 PM` or `Dec 28, 6:42 PM`.
+ */
+export function momentText(at: number, today: number): string {
+  const language = currentLanguage()
+  const time: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+  const day = dayOf(at)
+  if (Math.round((today - day) / DAY_MS) > 1) {
+    const sameYear = new Date(day).getFullYear() === new Date(today).getFullYear()
+    return new Date(at).toLocaleString(language, {
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+      ...time,
+    })
+  }
+  const text = new Date(at).toLocaleTimeString(language, time)
+  return day < today ? `${dayName(day, today)} ${text}` : text
+}

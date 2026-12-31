@@ -83,19 +83,26 @@ export function codexScript(command: string): string {
 /** What the user answers a question that Codex asked while it went on with (see `codexAnswers`). */
 const ANSWERS = 'send_user_message_question_reply'
 
-/** What a message of the user's says, with the pictures it has. */
-function messageText(item: Fields): string {
+/** The row of a message of the user's; `rewinds` is whether Codex can go back to before it. */
+function messageRow(id: string, item: Fields, rewinds: boolean): ChatViewRow {
   const content = listOf(item.content)
-  const text = content
+  const said = content
     .filter(({ type }) => type === 'text')
     .map((part) => textOf(part.text))
     .join('\n')
     .trim()
-  const answers = new RegExp(`^<${ANSWERS}>([\\s\\S]*)</${ANSWERS}>$`).exec(text)
+  const [, answers] = new RegExp(`^<${ANSWERS}>([\\s\\S]*)</${ANSWERS}>$`).exec(said) ?? []
   const pictures = content
     .filter(({ type }) => type === 'localImage')
     .map(({ path }) => textOf(path))
-  return withPictures(answers === null ? text : answersIn(answers[1]!), pictures)
+  return {
+    id,
+    role: 'user',
+    text: withPictures(answers === undefined ? said : answersIn(answers), pictures),
+    ...(typeof item.startedAtMs === 'number' && { at: item.startedAtMs }),
+    // Answers say nothing without their questions, so that they are not to be written anew.
+    ...(rewinds && answers === undefined && { rewinds }),
+  }
 }
 
 /** The answers in a reply to questions, each under its question, which shows nowhere else. */
@@ -282,15 +289,22 @@ function changesOf(changes: unknown): FileChange[] {
 
 /**
  * The rows an item of a turn's makes, by the id that `turn` gives them in the
- * conversation; none for one that shows nothing.
+ * conversation (see `codexTurnOf`); none for one that shows nothing. Codex
+ * goes back by whole turns, to before a message that `rewinds`: one that a
+ * turn began with.
  */
-export function codexRows(turn: string, value: unknown, told: CodexItemTold): ChatViewRow[] {
+export function codexRows(
+  turn: string,
+  value: unknown,
+  told: CodexItemTold,
+  rewinds = false,
+): ChatViewRow[] {
   const item = fieldsOf(value)
   const id = `${turn}/${textOf(item.id)}`
   const done = told !== 'started'
   switch (item.type) {
     case 'userMessage':
-      return done ? [{ id, role: 'user', text: messageText(item) }] : []
+      return done ? [messageRow(id, item, rewinds)] : []
     case 'agentMessage':
       return done ? [{ id, role: 'assistant', text: textOf(item.text) }] : []
     case 'plan':
@@ -328,27 +342,35 @@ export function codexRows(turn: string, value: unknown, told: CodexItemTold): Ch
   return [{ id: told === 'done' ? `${id}/done` : id, role: 'assistant', text: '', uses: [use] }]
 }
 
-/** The rows of turns that are over, the first first. */
-export function codexConversationRows(turns: readonly Fields[]): ChatViewRow[] {
+/** The turn a row is of. */
+export function codexTurnOf(row: string): string {
+  return row.split('/', 1)[0]!
+}
+
+/** The rows of turns that are over, the first first; `rewinds` is whether Codex can go back in them. */
+export function codexConversationRows(turns: readonly Fields[], rewinds = false): ChatViewRow[] {
   return turns.flatMap((turn, index) => {
     const [first, ...others] = listOf(turn.items)
     // A review is two turns: one that is what its reviewer is asked and never ends, and its own.
     const [next] = listOf(turns[index + 1]?.items)
     const asksReviewer = first?.type === 'userMessage' && others.length === 0
-    return asksReviewer && next?.type === 'enteredReviewMode' ? [] : turnRows(turn)
+    return asksReviewer && next?.type === 'enteredReviewMode' ? [] : turnRows(turn, rewinds)
   })
 }
 
 /** The rows of a whole turn, in the order things began in it. */
-function turnRows({ id, items, status, error }: Fields): ChatViewRow[] {
+function turnRows({ id, items, status, error }: Fields, rewinds: boolean): ChatViewRow[] {
   const turn = textOf(id)
+  const message = listOf(items).find(({ type }) => type === 'userMessage')
   let last = 0
   const began = listOf(items).map((item) => {
     last = typeof item.startedAtMs === 'number' ? item.startedAtMs : last
     return { item, at: last }
   })
   return [
-    ...began.toSorted((a, b) => a.at - b.at).flatMap(({ item }) => codexRows(turn, item, 'whole')),
+    ...began
+      .toSorted((a, b) => a.at - b.at)
+      .flatMap(({ item }) => codexRows(turn, item, 'whole', rewinds && item === message)),
     ...codexEndRows(turn, status, error),
   ]
 }

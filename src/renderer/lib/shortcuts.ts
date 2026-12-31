@@ -1,7 +1,9 @@
 import {
   formatShortcut,
   isSubmitShortcut,
+  isUndoShortcut,
   shortcutLabels,
+  type ModifierKeyEvent,
   type SubmitKeyEvent,
 } from '../../shared/shortcuts'
 import { api } from './api'
@@ -15,6 +17,11 @@ export function isSubmitKey(
   options?: { allowAlt?: boolean; allowShift?: boolean },
 ): boolean {
   return isSubmitShortcut(event, api.primaryModifier, options)
+}
+
+/** Whether `event` is what undoes in a field on this platform. */
+export function isUndoKey(event: ModifierKeyEvent & { key: string }): boolean {
+  return isUndoShortcut(event, api.primaryModifier)
 }
 
 /** Formats a primary-modifier shortcut for display on this platform. */

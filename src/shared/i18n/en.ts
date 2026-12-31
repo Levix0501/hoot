@@ -443,6 +443,17 @@ export const en = {
     toLatest: 'Scroll to the end',
     /** What goes from one of the user's messages to another. */
     yourMessages: 'Your messages',
+    /** Under one of them: puts it in the message box, and takes the chat back to before it. */
+    rewind: 'Rewind to here',
+    /** What comes of that. */
+    rewindNote: 'Takes this message and everything after it out of the conversation.',
+    /** The same, while the agent is at work. */
+    rewindStops: (agent: string) =>
+      `Stops ${agent} and takes this message and everything after it out of the conversation.`,
+    /** Where that message was: has all of it back. */
+    undoRewind: 'Undo rewind',
+    /** All of it is back, as another message came, such as one from the user's phone. */
+    rewindUndone: 'The rewind was undone, as a new message came in.',
     queued: 'Queued',
     failed: 'Failed',
     /** The user stopped the agent. */

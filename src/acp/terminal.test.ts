@@ -32,6 +32,7 @@ function start() {
     changePlan: vi.fn<Session['changePlan']>((ask) => conversation.settle(ask.id)),
     commands: async () => [],
     picture: async () => null,
+    rewind: async () => false,
     quit: vi.fn<Session['quit']>(),
   }
   const screen = new Screen({ cols: 60, rows: 30, allowProposedApi: true })
@@ -129,6 +130,25 @@ it('shows what is said and done, one under the other, above the line the user wr
   conversation.setBusy(false)
   conversation.add([{ id: 's', role: 'stopped', text: '' }])
   expect(await lines()).toEqual([...shown, 'Interrupted', '> And'])
+})
+
+it('shows what is left once the conversation goes back, and what it asks', async () => {
+  const { conversation, lines, type } = start()
+  const said = Array.from({ length: 300 }, (_, at) => ({ id: `u${at}`, text: `Message ${at}` }))
+  conversation.add(said.map((row) => ({ ...row, role: 'user' })))
+  conversation.isOpen = true
+  conversation.changed()
+  // The last of what came before.
+  expect((await lines())[0]).toBe('> Message 100')
+  await type('And')
+  conversation.goBack('u299')
+  expect((await lines())[0]).toBe('> Message 99')
+  conversation.ask(ask({ questions: [{ question: 'Which?', options: [{ label: 'One' }] }] }))
+  await lines()
+  conversation.goBack('u2')
+  expect(await lines()).toEqual(['> Message 0', '> Message 1', 'Which?', '  1. One', '> And'])
+  conversation.add([{ id: 'a', role: 'assistant', text: 'Hm.' }])
+  expect(await lines()).toContain('Hm.')
 })
 
 it('takes a paste of several lines as one text, and a return after it, as Hoot sends one', async () => {

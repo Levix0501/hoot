@@ -421,6 +421,12 @@ export const ptBR: Messages = {
     },
     toLatest: 'Ir para o fim',
     yourMessages: 'Suas mensagens',
+    rewind: 'Retroceder até aqui',
+    rewindNote: 'Remove da conversa esta mensagem e tudo o que vem depois dela.',
+    rewindStops: (agent) =>
+      `Interrompe o ${agent} e remove da conversa esta mensagem e tudo o que vem depois dela.`,
+    undoRewind: 'Desfazer retrocesso',
+    rewindUndone: 'O retrocesso foi desfeito porque chegou uma nova mensagem.',
     queued: 'Na fila',
     failed: 'Falhou',
     stopped: 'Interrompido',

@@ -1839,6 +1839,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = sessionId.safeParse(value)
     return parsed.success ? deps.chatViews.stop(parsed.data) : ''
   })
+  handle(IpcChannel.rewindChatView, async (_event, ...args): Promise<boolean> => {
+    const parsed = z.tuple([sessionId, z.string().min(1).max(500)]).safeParse(args)
+    return parsed.success && (await deps.chatViews.rewind?.(...parsed.data)) === true
+  })
   on(IpcChannel.answerChatView, (...args) => {
     const parsed = z.tuple([sessionId, z.number().int(), chatViewAnswer]).safeParse(args)
     if (parsed.success) deps.chatViews.answer(...parsed.data)

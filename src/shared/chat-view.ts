@@ -103,6 +103,10 @@ export interface ChatViewRow {
    */
   role: 'user' | 'assistant' | 'thought' | 'notice' | 'output' | 'stopped' | 'compacted' | 'ended'
   text: string
+  /** Of a message of the user's: when it was sent, in milliseconds since the Unix epoch, where that is known. */
+  at?: number
+  /** Set for such a message that the conversation can go back to before (see `SessionChats.rewind`). */
+  rewinds?: boolean
   /** Of a thought: when it began, and when it was done, as for a call (see `ChatViewToolUse`). */
   began?: number
   ended?: number
@@ -518,8 +522,8 @@ export interface ThoughtTranslation {
 
 /** Something of the conversation, as the chat view shows it. */
 export type ChatViewItem =
-  /** A message of the user's. */
-  | { kind: 'message'; id: string; text: string }
+  /** A message of the user's, with when it was sent, and whether the conversation can go back to before it, by the id of its row. */
+  | { kind: 'message'; id: string; text: string; at?: number; rewinds?: boolean }
   /** What the agent wrote, in Markdown. */
   | { kind: 'prose'; id: string; text: string }
   | ({ kind: 'thought' } & Thought)

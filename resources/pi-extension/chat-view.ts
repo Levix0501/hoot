@@ -55,6 +55,8 @@ interface PiToolResult {
 /** What the extension reads of a message, as Pi keeps it. */
 export interface PiMessage extends PiToolResult {
   readonly role: string
+  /** When it was made, in milliseconds since the Unix epoch. */
+  readonly timestamp?: number
   /** How the model ended a message of its own, and what went wrong. */
   readonly stopReason?: string
   readonly errorMessage?: string
@@ -111,6 +113,12 @@ export interface PiChatContext {
   compact(options: { customInstructions?: string }): void
 }
 
+/** What the extension uses of the context Pi gives commands alone. */
+interface PiCommandContext {
+  /** Has the conversation go on from an entry, or from before it, where that is a message of the user's. */
+  navigateTree(entry: string): Promise<unknown>
+}
+
 /** What the extension reads of Pi's events, by their names. */
 interface PiChatEvents {
   session_start: unknown
@@ -161,6 +169,10 @@ export interface PiChatApi {
     readonly description?: string
     readonly source: string
   }[]
+  registerCommand(
+    name: string,
+    options: { handler(args: string, context: PiCommandContext): Promise<void> },
+  ): void
   sendUserMessage(
     content: string | ({ type: 'text'; text: string } | PiPicture)[],
     options: { deliverAs: 'steer'; expandPromptTemplates: true },
@@ -191,6 +203,12 @@ const RESULT_MS = 150
 const PASSING_MS = 300
 /** How long Pi may take to begin with a message. */
 const BEGIN_MS = 3_000
+/**
+ * A command that does nothing, but is given what takes a conversation back
+ * (see `goBack`). It is only there from the first time on, after Pi listed
+ * the commands its input box offers.
+ */
+const GO_BACK = 'hoot-go-back'
 /** What Pi before 1.5.1 says went wrong where the user stopped it between a call and what the model writes next. */
 const STOPPED = /^Th(?:is|e) operation was aborted\.?$/
 
@@ -324,18 +342,21 @@ function answerRows(id: string, message: PiMessage): ChatViewRow[] {
 /** The rows of a command the user ran themselves, with `!` or, for the model not to know of it, `!!`. */
 function commandRows(id: string, message: PiMessage): ChatViewRow[] {
   const { command = '', output = '', exitCode, cancelled, excludeFromContext } = message
+  const { timestamp: at } = message
   const end = cancelled ? '(cancelled)' : exitCode ? `(exit ${exitCode})` : ''
   const text = [shortened(output.trimEnd()), end].filter(Boolean).join('\n')
   return [
-    { id, role: 'user', text: `${excludeFromContext ? '!!' : '!'} ${command}` },
+    { id, role: 'user', text: `${excludeFromContext ? '!!' : '!'} ${command}`, at },
     ...(text === '' ? [] : [{ id: `${id}/output`, role: 'output' as const, text }]),
   ]
 }
 
 function messageRows(id: string, message: PiMessage): ChatViewRow[] {
   switch (message.role) {
-    case 'user':
-      return [{ id, role: 'user', text: cut(textsOf(message).join(''), MAX_MESSAGE) }]
+    case 'user': {
+      const text = cut(textsOf(message).join(''), MAX_MESSAGE)
+      return [{ id, role: 'user', text, at: message.timestamp, rewinds: true }]
+    }
     case 'assistant':
       return answerRows(id, message)
     case 'toolResult': {
@@ -992,29 +1013,79 @@ class PiChat {
       case 'commands':
         return [
           { name: 'compact', description: 'Manually compact the session context' },
-          ...this.pi.getCommands().map(({ name, description = '' }) => ({ name, description })),
+          ...this.pi
+            .getCommands()
+            .filter(({ name }) => name !== GO_BACK)
+            .map(({ name, description = '' }) => ({ name, description })),
         ]
       case 'picture':
         return this.pictureOf(command.call, command.index)
+      case 'rewind':
+        return this.goBack(command.before)
       default:
         return null
     }
   }
 
+  /** The entries of the conversation, the last first. */
+  private *entries(): Generator<PiEntry> {
+    const { sessionManager } = this.context
+    let id = sessionManager.getLeafId()
+    while (id !== null) {
+      const entry = sessionManager.getEntry(id)
+      if (entry === undefined) return
+      yield entry
+      id = entry.parentId
+    }
+  }
+
+  /** The entry of the conversation that `is` the one looked for, the last of them. */
+  private find(is: (entry: PiEntry) => boolean): PiEntry | undefined {
+    for (const entry of this.entries()) if (is(entry)) return entry
+    return undefined
+  }
+
   /** The picture at `index` of those a call gave back; `null` where the conversation does not have it, or it is too long. */
   private pictureOf(call: string, index: number): { type: string; data: string } | null {
-    const { sessionManager } = this.context
-    let result: PiToolResult | undefined =
-      this.ended?.toolCallId === call ? this.ended : this.done.get(call)?.result
-    let id = sessionManager.getLeafId()
-    while (result === undefined && id !== null) {
-      const entry = sessionManager.getEntry(id)
-      if (entry?.message?.toolCallId === call) result = entry.message
-      id = entry?.parentId ?? null
-    }
+    const result: PiToolResult | undefined =
+      this.ended?.toolCallId === call
+        ? this.ended
+        : (this.done.get(call)?.result ??
+          this.find(({ message }) => message?.toolCallId === call)?.message)
     const { mimeType: type, data } = picturesOf(result ?? {})[index] ?? {}
     if (type === undefined || data === undefined || data.length > MAX_PICTURE) return null
     return { type, data }
+  }
+
+  /** Has Pi give what it gives commands alone, by one of Hoot's own; `undefined` where it does not. */
+  private async commandContext(): Promise<PiCommandContext | undefined> {
+    const given = new Promise<PiCommandContext>((resolve) => {
+      this.pi.registerCommand(GO_BACK, { handler: async (_args, context) => resolve(context) })
+      this.pi.sendUserMessage(`/${GO_BACK}`, { deliverAs: 'steer', expandPromptTemplates: true })
+    })
+    return (await Promise.race([given, this.pause(BEGIN_MS)])) ?? undefined
+  }
+
+  /**
+   * Has the conversation go on from before a message of the user's, as `/tree`
+   * does, and tells whether it does. Pi puts the message into its input box,
+   * which has what it had before after this: the chat has it in its own.
+   */
+  private async goBack(before: string): Promise<boolean> {
+    const has = () => this.find(({ id }) => id === before)
+    if (this.asking !== null || has() === undefined) return false
+    const context = await this.commandContext()
+    if (context === undefined) return false
+    const { ui } = this.context
+    const text = ui.getEditorText()
+    await context.navigateTree(before)
+    // Pi before 1.8.0 stays where it is with the last entry.
+    const parent = has()?.parentId ?? null
+    if (parent !== null && this.context.sessionManager.getLeafId() === before) {
+      await context.navigateTree(parent)
+    }
+    if (ui.getEditorText() !== text) setEditorText(this.context, text)
+    return has() === undefined
   }
 
   /**

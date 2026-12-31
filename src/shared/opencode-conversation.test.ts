@@ -88,6 +88,16 @@ describe('the conversation', () => {
     ])
   })
 
+  it('has when each message was sent, before which OpenCode can go back', () => {
+    const own = message('shell', { command: 'ls', time: { created: 7 } })
+    const rows = openCodeRows([user('Look.', { time: { created: 5 } }), user('Go on.'), own])
+    expect(rows.map(({ at, rewinds }) => [at, rewinds])).toEqual([
+      [5, true],
+      [undefined, true],
+      [undefined, undefined],
+    ])
+  })
+
   it('has when OpenCode began with each call and thought, and was done', () => {
     const times = [{ created: 5 }, { created: 5, ran: 10 }, { created: 5, ran: 10, completed: 90 }]
     const thought = { type: 'reasoning', text: 'Hm.', time: { created: 5, completed: 90 } }

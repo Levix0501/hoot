@@ -112,16 +112,22 @@ export function CardScroll({
 export function CardButton({
   icon,
   label,
+  note,
   keys,
   pressed,
+  side,
   className,
   onClick,
   testId,
 }: {
   icon: IconSvgElement
   label: string
+  /** What comes of it, where that is good to know before, under the label. */
+  note?: string
   keys?: ReactNode
   pressed?: boolean
+  /** Where its tooltip shows, if not over it. */
+  side?: 'bottom'
   className?: string
   onClick: () => void
   testId?: string
@@ -138,6 +144,7 @@ export function CardButton({
               className,
             )}
             aria-label={label}
+            aria-description={note}
             aria-pressed={pressed}
             onClick={onClick}
             data-testid={testId}
@@ -154,9 +161,15 @@ export function CardButton({
           )}
         />
       </TooltipTrigger>
-      <TooltipContent>
+      <TooltipContent
+        side={side}
+        className={cn(note !== undefined && 'max-w-80 flex-col items-start gap-0.5 py-1.5')}
+      >
         {label}
         {keys}
+        {note !== undefined && (
+          <span className="text-xs text-balance text-muted-foreground">{note}</span>
+        )}
       </TooltipContent>
     </Tooltip>
   )
@@ -166,11 +179,13 @@ export function CardButton({
 export function CopyButton({
   text,
   label,
+  side,
   className,
 }: {
   text: string
   /** What it says where that is not only to copy. */
   label?: string
+  side?: 'bottom'
   className?: string
 }) {
   const { menu } = useMessages()
@@ -179,6 +194,7 @@ export function CopyButton({
     <CardButton
       icon={copied ? Tick02Icon : Copy01Icon}
       label={label ?? menu.copy}
+      side={side}
       className={className}
       onClick={() => {
         api.writeClipboardText(text)

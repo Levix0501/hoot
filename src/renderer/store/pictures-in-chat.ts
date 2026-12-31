@@ -3,7 +3,7 @@ import { CHAT_READERS } from '../lib/chat-readers'
 import { linkedFile } from '../lib/file-mentions'
 import { isPictureFile } from '../lib/file-previews'
 import { markdownHtml } from '../lib/markdown-html'
-import { useChatViews } from './chat-view-store'
+import { shownChat, useChatViews } from './chat-view-store'
 import { knownFile } from './named-files'
 
 /** The pictures in a Markdown text of a session's agent, as `Prose` shows them: those in files that are there, and in no link. */
@@ -19,11 +19,13 @@ function writtenPictures(sessionId: string, text: string): ChatPicture[] {
   })
 }
 
-/** The pictures of a session's conversation, in the order they come in it. */
+/** The pictures of a session's conversation as it shows, in the order they come in it. */
 export function picturesInChat(sessionId: string): ChatPicture[] {
-  const view = useChatViews.getState().views[sessionId]
+  const { views, rewinds } = useChatViews.getState()
+  const view = views[sessionId]
   if (view === undefined || view.tool === null) return []
-  const items = CHAT_READERS[view.tool].items(view.content.rows ?? [], false)
+  const { content } = shownChat(view, rewinds[sessionId])
+  const items = CHAT_READERS[view.tool].items(content.rows ?? [], false)
   return chatPictures(sessionId, items, (text) => writtenPictures(sessionId, text))
 }
 

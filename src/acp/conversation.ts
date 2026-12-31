@@ -13,8 +13,10 @@ import { writtenInput } from '../shared/conversation-parts'
  * of it changed.
  */
 export class Conversation {
-  /** What was said and done, the first first; only ever more of it. */
+  /** What was said and done, the first first; only ever more of it, until it goes back. */
   readonly rows: ChatViewRow[] = []
+  /** How many times it went back (see `goBack`). */
+  wentBack = 0
   /** What the agent thinks before it goes on, or thought just now, by the id the row of that is to have. */
   thought: ChatViewContent['thought'] = null
   /** The answer being written. */
@@ -70,6 +72,15 @@ export class Conversation {
     if (rows.length === 0) return
     // At rest it takes in what happened before.
     for (const row of rows) this.rows.push(this.turn === null ? row : this.timed(row))
+    this.changed()
+  }
+
+  /** It is what it was before a message: that and all after it is gone. */
+  goBack(before: string): void {
+    const at = this.rows.findIndex(({ id }) => id === before)
+    if (at !== -1) this.rows.splice(at)
+    this.wentBack += 1
+    this.isCompacting = false
     this.changed()
   }
 

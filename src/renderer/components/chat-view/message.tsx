@@ -1,13 +1,21 @@
 import './message.css'
-import { Clock01Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, Redo03Icon, Undo03Icon } from '@hugeicons/core-free-icons'
 import { memo, useMemo } from 'react'
 import { picturesOf } from '../../../shared/chat-view-pictures'
+import { namesPastedPicture } from '../../../shared/claude-conversation'
+import { getTool } from '../../../shared/tools'
+import { momentText } from '../../lib/days'
 import { fileMention } from '../../lib/file-mentions'
 import { messagePieces } from '../../lib/message-pieces'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
+import { rewindChat, undoRewind, useChatViews } from '../../store/chat-view-store'
 import { Icon } from '../icon'
+import { useToday } from '../time-ago'
 import { useArrival } from './arrivals'
+import { CardButton, CopyButton } from './card'
+import { useChatSession } from './chat-session'
+import { rewrite } from './composer'
 import { NamedFile, PageLink } from './named'
 import { MessagePictures } from './pictures'
 
@@ -23,7 +31,7 @@ const LONG_HEIGHT = 'max-h-[calc(0.5rem+17.75*var(--content-rem))]'
  */
 const MESSAGE_GAPS = cn(
   'not-first:mt-[calc(2*var(--content-rem)-0.75rem)] not-last:mb-[calc(2.875*var(--content-rem)-0.75rem)]',
-  'has-[+[data-chat-message]]:mb-0 [[data-chat-message]+&]:mt-3',
+  'has-[+[data-chat-message]]:mb-0 [[data-chat-message]+&]:mt-5',
 )
 
 /** Text of the size of content. */
@@ -64,12 +72,70 @@ const Words = memo(function Words({ text }: { text: string }) {
   })
 })
 
-/** A message of the user's: fainter while it is on its way, with a clock while it waits for the agent to read it. */
+/** What the user can do with a message once the pointer is on it, or the keyboard in it, with when they sent it. */
+function MessageButtons({
+  id,
+  text,
+  at,
+  rewinds,
+}: {
+  id: string
+  text: string
+  at: number | undefined
+  /** Whether the conversation can be taken back to before it. */
+  rewinds: boolean
+}) {
+  const { chatView } = useMessages()
+  const { id: sessionId, tool } = useChatSession()
+  const isAtWork = useChatViews((state) => (state.views[sessionId]?.content.turn ?? null) !== null)
+  const today = useToday()
+  return (
+    // In the room there is between a message and what comes after it.
+    <div className="absolute top-full right-2 z-1 flex h-7 items-center gap-1 pt-0.5 opacity-0 transition-opacity duration-100 group-focus-within/message:opacity-100 group-hover/message:opacity-100">
+      {at !== undefined && (
+        <time
+          dateTime={new Date(at).toISOString()}
+          className="text-xs whitespace-nowrap text-muted-foreground tabular-nums select-none"
+          data-testid="chat-message-time"
+        >
+          {momentText(at, today)}
+        </time>
+      )}
+      <span className="flex shrink-0">
+        {rewinds && (
+          <CardButton
+            icon={Undo03Icon}
+            label={chatView.rewind}
+            note={isAtWork ? chatView.rewindStops(getTool(tool).label) : chatView.rewindNote}
+            side="bottom"
+            onClick={() => rewrite(sessionId, () => rewindChat(sessionId, { id, text }))}
+            testId="chat-rewind"
+          />
+        )}
+        <CopyButton text={picturesOf(text).text || text} side="bottom" />
+      </span>
+    </div>
+  )
+}
+
+/**
+ * A message of the user's: fainter while it is on its way, with a clock while
+ * it waits for the agent to read it. One in the conversation can be copied,
+ * and, where that can go back to before it, taken back to the message box.
+ */
 export function Message({
+  id = null,
   text: message,
+  at,
+  rewinds = false,
   state,
 }: {
+  /** Its id in the conversation, once it is there. */
+  id?: string | null
   text: string
+  /** When it was sent, where that is known. */
+  at?: number
+  rewinds?: boolean
   /** `null` for one that is in the conversation. */
   state: 'sending' | 'queued' | null
 }) {
@@ -80,12 +146,12 @@ export function Message({
   return (
     <div
       ref={useArrival('message')}
-      className={MESSAGE_GAPS}
+      className={cn('group/message', MESSAGE_GAPS)}
       data-testid="chat-message"
       data-state={state ?? undefined}
       data-chat-message={state ?? 'read'}
     >
-      <div className="flex flex-col items-end gap-2">
+      <div className="relative flex flex-col items-end gap-2">
         {pictures.length > 0 && <MessagePictures paths={pictures} className="max-w-[85%]" />}
         <div className="flex max-w-[85%] items-center gap-2">
           {state === 'queued' && (
@@ -122,7 +188,43 @@ export function Message({
             </div>
           )}
         </div>
+        {id !== null && (
+          <MessageButtons
+            id={id}
+            text={message}
+            at={at}
+            // The agent alone has a picture that was pasted in its terminal.
+            rewinds={rewinds && !namesPastedPicture(text)}
+          />
+        )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Where the message was that the user took the chat back to before: the
+ * outline of a bubble, as high as one with a line of text. A click has all of
+ * the chat back, and the message in its place again.
+ */
+export function UndoRewind() {
+  const { chatView } = useMessages()
+  const { id } = useChatSession()
+  return (
+    <div
+      ref={useArrival('undo-rewind')}
+      className={cn('flex justify-end', MESSAGE_GAPS)}
+      data-chat-message="gone"
+    >
+      <button
+        type="button"
+        className="flex cursor-pointer items-center gap-2 rounded-2xl border border-dashed border-foreground/20 px-3.5 py-[calc(0.5rem-1px)] text-sm/[calc(1.5*var(--content-rem))] text-muted-foreground outline-none hover:border-foreground/40 hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        onClick={() => rewrite(id, () => undoRewind(id))}
+        data-testid="chat-undo-rewind"
+      >
+        <Icon icon={Redo03Icon} className="size-3.5" />
+        {chatView.undoRewind}
+      </button>
     </div>
   )
 }

@@ -45,6 +45,18 @@ interface AddedRow {
   after: string | null
 }
 
+/** Where the user took a chat back to: before a message of theirs, which went to the message box (see `rewindChat`). */
+export interface Rewind {
+  /** The message, by its id in the conversation. */
+  id: string
+  /** It, as it went to the message box, with its pictures after its text (see `withPictures`). */
+  text: string
+  /** All that was in the message box then (see `isAsRewound`). */
+  draft: string
+  /** The user's last message in all of the conversation, by its id: with another after that, it went on. */
+  last: string
+}
+
 /** What the window has of a session's chat (see `SessionChats` in the main process). */
 export interface ChatView {
   /** The tool of the session, while it can be shown as a chat; `null` while it cannot. */
@@ -60,6 +72,8 @@ export interface ChatView {
   said: readonly ChatViewNotice[]
   /** What the user answered in the chat last, by the id of what was asked: to each question, in its words, and nothing for no. */
   answered: { ask: number; answers: Readonly<Record<string, string>> } | null
+  /** The message that the one on its way is sent in place of, by its id, for as long as the conversation has it (see `shownChat`). */
+  replaced: string | null
 }
 
 /** What is kept of the chats while Hoot is closed, as their sessions go on. */
@@ -70,6 +84,8 @@ interface KeptChats {
   terminals: readonly string[]
   /** What the user is writing in each, and under its plan (see `planDraft`). */
   drafts: Readonly<Record<string, string>>
+  /** Where the user took each back to that has yet to go on from there. */
+  rewinds: Readonly<Record<string, Rewind>>
 }
 
 export interface ChatViewsState extends KeptChats {
@@ -80,8 +96,12 @@ const KEPT_KEY = 'hoot.chat-view'
 /** How many sessions are kept: those that ended while Hoot was closed are not told apart. */
 const MAX_KEPT = 200
 
-/** How long a message that was sent shows as such, where nothing of it comes into the conversation. */
-const ARRIVAL_MS = 1_500
+/**
+ * How long a message that was sent shows as such, where nothing of it comes
+ * into the conversation: a command can do what it does without a word there,
+ * and what else is slow to come is held up, as by a hook of the user's.
+ */
+const ARRIVAL_MS = { command: 1_500, message: 15_000 }
 
 const NEW_VIEW: ChatView = {
   tool: null,
@@ -91,6 +111,7 @@ const NEW_VIEW: ChatView = {
   added: [],
   said: [],
   answered: null,
+  replaced: null,
 }
 
 /** The ids in what was kept of a list of them. */
@@ -98,19 +119,32 @@ function idsOf(kept: unknown): string[] {
   return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : []
 }
 
+/** What was kept of each session, by its id, where that can be told. */
+function eachOf<T>(kept: unknown, is: (value: unknown) => value is T): Record<string, T> {
+  const entries = Object.entries(typeof kept === 'object' && kept !== null ? kept : {})
+  return Object.fromEntries(entries.filter((entry): entry is [string, T] => is(entry[1])))
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function isRewind(value: unknown): value is Rewind {
+  if (typeof value !== 'object' || value === null) return false
+  const { id, text, draft, last } = value as Partial<Record<keyof Rewind, unknown>>
+  return [id, text, draft, last].every(isText)
+}
+
 /** What was kept, as far as it can be told. */
 export function keptChats(kept: unknown): KeptChats {
-  const { shown, terminals, drafts } = (
+  const { shown, terminals, drafts, rewinds } = (
     typeof kept === 'object' && kept !== null ? kept : {}
   ) as Partial<Record<keyof KeptChats, unknown>>
   return {
     shown: idsOf(shown),
     terminals: idsOf(terminals),
-    drafts: Object.fromEntries(
-      Object.entries(typeof drafts === 'object' && drafts !== null ? drafts : {}).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string',
-      ),
-    ),
+    drafts: eachOf(drafts, isText),
+    rewinds: eachOf(rewinds, isRewind),
   }
 }
 
@@ -167,13 +201,14 @@ export function awaitsChat(
 /** Changes what is kept of the chats. */
 function keep(change: (kept: KeptChats) => KeptChats): void {
   const before = useChatViews.getState()
-  const { shown, terminals, drafts } = change(before)
-  useChatViews.setState({ shown, terminals, drafts })
+  const { shown, terminals, drafts, rewinds } = change(before)
+  useChatViews.setState({ shown, terminals, drafts, rewinds })
   try {
     const kept: KeptChats = {
       shown: shown.slice(0, MAX_KEPT),
       terminals: terminals.slice(0, MAX_KEPT),
       drafts,
+      rewinds,
     }
     localStorage.setItem(KEPT_KEY, JSON.stringify(kept))
   } catch {
@@ -199,7 +234,10 @@ function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): string
   const texts: string[] = []
   if (event.type === 'queued') texts.push(...event.texts)
   if (event.type === 'rows' && tool !== null) {
-    const items = CHAT_READERS[tool].items([...callRows(content, event.rows), ...event.rows], false)
+    // All of a conversation is told anew with what was there before.
+    const told = new Set(content.rows?.map(({ id }) => id))
+    const rows = event.rows.filter(({ id }) => !told.has(id))
+    const items = CHAT_READERS[tool].items([...callRows(content, rows), ...rows], false)
     texts.push(...items.flatMap((item) => (item.kind === 'message' ? [item.text] : [])))
   }
   // Those that waited to be read were told of then.
@@ -218,6 +256,31 @@ function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): string
 function stillSending(sending: readonly SendingMessage[], text: string): readonly SendingMessage[] {
   const same = sending.findIndex((message) => message.text === text)
   return sending.toSpliced(Math.max(same, 0), 1)
+}
+
+/** Whether a message is the command that has the agent write what came before down in short, of which nothing but that comes. */
+function compacts({ text }: SendingMessage): boolean {
+  return /^\/compact(?=\s|$)/.test(text)
+}
+
+/** A chat with these messages on their way: with none, there is none that another is sent in place of either. */
+function withSending(view: ChatView, sending: readonly SendingMessage[]): ChatView {
+  return { ...view, sending, replaced: sending.length === 0 ? null : view.replaced }
+}
+
+/** Those of a chat's messages that are still on their way once `event` is told. */
+function sendingAfter(view: ChatView, event: ChatViewEvent): readonly SendingMessage[] {
+  const { sending, content } = view
+  if (event.type === 'state' && event.compacting === true && !content.compacting) {
+    return sending.filter((message) => !compacts(message))
+  }
+  const told = messagesTold(view, event)
+  // Before the conversation came, it is not known which of its messages are new.
+  const isFirst = event.type === 'rows' && content.rows === null
+  const news = isFirst
+    ? told.filter((text) => sending.some((message) => message.text === text))
+    : told
+  return news.reduce(stillSending, sending)
 }
 
 /** A chat whose conversation was told anew, with what was added to it `before`, each where it came. */
@@ -365,11 +428,14 @@ export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
   }
   const late = withLate(view, event)
   if (late !== null) return late
-  const next: ChatView = {
-    ...view,
-    content: withChatViewEvent(view.content, event),
-    sending: messagesTold(view, event).reduce(stillSending, view.sending),
-  }
+  const content = withChatViewEvent(view.content, event)
+  // What comes until the conversation is back is of what goes, not the message that takes its place.
+  const goesBack =
+    view.replaced !== null && (content.rows ?? []).some(({ id }) => id === view.replaced)
+  const next = withSending(
+    { ...view, content, replaced: goesBack ? view.replaced : null },
+    goesBack ? view.sending : sendingAfter(view, event),
+  )
   if (event.type === 'warned') {
     const after = view.content.rows?.at(-1)?.id ?? null
     return { ...next, added: [...view.added, { row: event.row, after }] }
@@ -379,6 +445,26 @@ export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
     event.type === 'asks' ? answeredRow(view, event.asks) : endRow(view.content, next.content)
   if (row !== null) return withEvent(next, { type: 'warned', row })
   return event.type === 'rows' && event.reset ? withSaid(withAdded(next, view), view.said) : next
+}
+
+/**
+ * A chat as it shows. Where the user took it back to before a message, that
+ * and all that came after it does not, though the agent only goes back there
+ * once the next is sent, for which that goes on until it did.
+ */
+export function shownChat(view: ChatView, rewind?: Rewind): ChatView {
+  const { content, replaced } = view
+  const from = rewind?.id ?? replaced
+  const at = from === null ? -1 : (content.rows ?? []).findIndex(({ id }) => id === from)
+  if (at === -1) return view
+  const { earlier, began, now } = content
+  const rows = content.rows!.slice(0, at)
+  return {
+    ...view,
+    content: { ...EMPTY_CHAT_VIEW, rows, earlier, began, now },
+    // What was on its way as the user took it back goes as well.
+    sending: rewind === undefined ? view.sending : [],
+  }
 }
 
 /**
@@ -426,6 +512,7 @@ function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
     setChatDraft(planDraft(sessionId), '')
     setChatDraft(sessionId, joined(written, drafts[sessionId] ?? '', '\n'))
   }
+  followRewind(sessionId, events)
   for (const event of events) {
     if (event.type === 'available') watches.get(sessionId)?.follow(event.tool)
   }
@@ -516,7 +603,8 @@ export function setChatDraft(place: string, text: string): void {
  * the agent's input box is nowhere else, so that a message Hoot sends there
  * meanwhile does not take it along, but for a text with a picture pasted
  * there, which goes with it. A box that takes no text, as while the agent
- * asks something in its terminal, leaves it in the chat.
+ * asks something in its terminal, leaves it in the chat. Where the user took
+ * the chat back, the agent goes back there as its terminal shows.
  */
 export function showChat(sessionId: string, chat: boolean): void {
   if (chat === showsChat(useChatViews.getState(), sessionId)) return
@@ -524,10 +612,10 @@ export function showChat(sessionId: string, chat: boolean): void {
     const others = ids.filter((id) => id !== sessionId)
     return isPicked ? [sessionId, ...others] : others
   }
-  keep(({ shown, terminals, drafts }) => ({
+  keep(({ shown, terminals, ...kept }) => ({
+    ...kept,
     shown: picked(shown, chat),
     terminals: picked(terminals, !chat),
-    drafts,
   }))
   if (chat) openChat(sessionId)
   else {
@@ -536,6 +624,7 @@ export function showChat(sessionId: string, chat: boolean): void {
       ...view,
       content: { ...view.content, ...ROWS_ALONE, rows: null },
       sending: [],
+      replaced: null,
     }))
   }
   withBox(sessionId, async () => {
@@ -544,6 +633,12 @@ export function showChat(sessionId: string, chat: boolean): void {
     if (showsChat(state, sessionId) !== chat) return
     const draft = state.drafts[sessionId] ?? ''
     if (!chat) {
+      const rewind = state.rewinds[sessionId]
+      if (rewind !== undefined) {
+        // The terminal is to have what the chat has.
+        setRewind(sessionId, null)
+        await api.rewindChatView(sessionId, rewind.id).catch(() => false)
+      }
       if (draft === '' && !leftInBox.has(sessionId)) return
       if (!(await api.setChatViewDraft(sessionId, draft))) return
       leftInBox.delete(sessionId)
@@ -625,13 +720,20 @@ let lastMessage = 0
  * its plan (`place`, see `planDraft`), which shows in the conversation at
  * once. One the agent does not take goes to the message box, which a toast
  * says. What is under a plan is what to change in it, unless the user has
- * just `approved` that.
+ * just `approved` that. Where they took the chat back, the agent goes back
+ * there first.
  */
 export function sendChatMessage(sessionId: string, place = sessionId, approved = false): void {
-  const text = (useChatViews.getState().drafts[place] ?? '').trimEnd()
+  const { drafts, rewinds } = useChatViews.getState()
+  const text = (drafts[place] ?? '').trimEnd()
   if (text === '') return
   const id = (lastMessage += 1)
   setChatDraft(place, '')
+  const rewind = rewinds[sessionId]
+  if (rewind !== undefined) {
+    sendFrom(sessionId, rewind, { id, text })
+    return
+  }
   changeView(sessionId, (view) => {
     const { status, asks } = view.content
     // What is said in place of an answer, as what to change in its plan, the agent goes on with at once.
@@ -640,27 +742,181 @@ export function sendChatMessage(sessionId: string, place = sessionId, approved =
     const answered = isAnswer ? { ask: asks[0]!.id, answers: {} } : view.answered
     return { ...view, answered, sending: [...view.sending, { id, text, waits }] }
   })
-  const arrived = () =>
-    changeView(sessionId, (view) => ({
-      ...view,
-      sending: view.sending.filter((message) => message.id !== id),
-    }))
-  withBox(sessionId, async () => {
-    const result = await api.sendChatViewMessage(sessionId, text).catch(() => 'refused' as const)
-    if (result === 'sent') {
-      setTimeout(arrived, ARRIVAL_MS)
-      return
-    }
-    arrived()
-    setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n'))
-    const { couldNotSend, showTerminal } = messages().chatView
-    toast.error(couldNotSend, {
-      action: { label: showTerminal, onClick: () => showChat(sessionId, false) },
-    })
+  withBox(sessionId, () => deliver(sessionId, { id, text }))
+}
+
+/** Has a message no longer show as on its way. */
+function endSending(sessionId: string, sent: number): void {
+  changeView(sessionId, (view) =>
+    withSending(
+      view,
+      view.sending.filter(({ id }) => id !== sent),
+    ),
+  )
+}
+
+/** Gives a session's agent a message that shows as on its way; one it does not take goes to the message box, which a toast says. */
+async function deliver(
+  sessionId: string,
+  { id, text }: Pick<SendingMessage, 'id' | 'text'>,
+): Promise<void> {
+  const result = await api.sendChatViewMessage(sessionId, text).catch(() => 'refused' as const)
+  if (result === 'sent') {
+    const { command, message } = ARRIVAL_MS
+    setTimeout(() => endSending(sessionId, id), text.startsWith('/') ? command : message)
+    return
+  }
+  notSent(sessionId, { id, text })
+}
+
+/** A message that shows as on its way was not sent: it goes to the message box, which a toast says. */
+function notSent(sessionId: string, { id, text }: Pick<SendingMessage, 'id' | 'text'>): void {
+  endSending(sessionId, id)
+  setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n'))
+  const { couldNotSend, showTerminal } = messages().chatView
+  toast.error(couldNotSend, {
+    action: { label: showTerminal, onClick: () => showChat(sessionId, false) },
   })
 }
 
-/** Stops the turn a session's agent is in; the messages it gives back unread go back where they were written. */
+/** Sends a message from where the user took a session's chat back to. Where the agent cannot go back there, all is as it was before. */
+function sendFrom(
+  sessionId: string,
+  rewind: Rewind,
+  { id, text }: Pick<SendingMessage, 'id' | 'text'>,
+): void {
+  changeView(sessionId, (view) => ({
+    ...view,
+    replaced: rewind.id,
+    sending: [{ id, text, waits: false }],
+  }))
+  setRewind(sessionId, null)
+  withBox(sessionId, async () => {
+    const isBack = await api.rewindChatView(sessionId, rewind.id).catch(() => false)
+    if (isBack) return deliver(sessionId, { id, text })
+    setRewind(sessionId, rewind)
+    notSent(sessionId, { id, text })
+  })
+}
+
+/** Sets where the user took a session's chat back to; `null` for nowhere. */
+function setRewind(sessionId: string, rewind: Rewind | null): void {
+  keep(({ rewinds: { [sessionId]: _before, ...others }, ...kept }) => ({
+    ...kept,
+    rewinds: rewind === null ? others : { ...others, [sessionId]: rewind },
+  }))
+}
+
+/** The id of the user's last message in a conversation; an empty text for none. */
+function lastMessageOf({ tool, content }: ChatView): string {
+  if (tool === null) return ''
+  const items = CHAT_READERS[tool].items(content.rows ?? [], false)
+  return items.findLast(({ kind }) => kind === 'message')?.id ?? ''
+}
+
+/** What is in the message box besides a message that went there, for as long as that is as it was; all of it once it is not. */
+function draftWithout(draft: string, message: string): string {
+  const [all, gone] = [picturesOf(draft), picturesOf(message)]
+  const start = `${gone.text}\n\n`
+  let { text } = all
+  if (text === gone.text) text = ''
+  else if (gone.text !== '' && text.startsWith(start)) text = text.slice(start.length)
+  else if (gone.text !== '') return draft
+  return withPictures(
+    text,
+    all.pictures.filter((picture) => !gone.pictures.includes(picture)),
+  )
+}
+
+/**
+ * Takes a session's chat back to before a message of the user's: that goes
+ * to the message box, above what is there, and all that came after it goes,
+ * which the agent stops at. The agent itself goes back there as the next
+ * message is sent, or its terminal shows: until then the user can have all
+ * of it again (see `undoRewind`), and pick what is to go on from there.
+ */
+export function rewindChat(sessionId: string, { id, text }: Pick<Rewind, 'id' | 'text'>): void {
+  const { views, drafts, rewinds } = useChatViews.getState()
+  const view = views[sessionId]!
+  // In place of one that it was taken back to before.
+  const written = draftWithout(drafts[sessionId] ?? '', rewinds[sessionId]?.text ?? '')
+  const draft = joined(text, written, '\n\n')
+  setRewind(sessionId, { id, text, draft, last: lastMessageOf(view) })
+  setChatDraft(sessionId, draft)
+  if (view.content.turn !== null || view.sending.length > 0) rest(sessionId)
+}
+
+/** Has all of a session's chat back that the user took back, and the message no longer in the message box, unless they changed it. */
+export function undoRewind(sessionId: string): void {
+  const { drafts, rewinds } = useChatViews.getState()
+  const rewind = rewinds[sessionId]
+  if (rewind === undefined) return
+  setRewind(sessionId, null)
+  setChatDraft(sessionId, draftWithout(drafts[sessionId] ?? '', rewind.text))
+}
+
+/** Whether the user took a session's chat back, and wrote nothing since: that is what they did last. */
+export function isAsRewound(sessionId: string): boolean {
+  const { drafts, rewinds } = useChatViews.getState()
+  return rewinds[sessionId] !== undefined && rewinds[sessionId].draft === drafts[sessionId]
+}
+
+/** The sessions whose agents are stopped, as the user took their chats back. */
+const resting = new Set<string>()
+
+/** How long an agent has to be at nothing to have come to rest, as a message that waited for the end of its turn begins the next, and how often to look, in milliseconds. */
+const REST = { quietMs: 300, checkMs: 30 }
+
+/** Stops what the agent of a session is at whose chat the user took back, until it is at nothing. */
+function rest(sessionId: string): void {
+  if (resting.has(sessionId)) return
+  resting.add(sessionId)
+  withBox(sessionId, async () => {
+    try {
+      for (let quiet = 0; quiet < REST.quietMs; quiet += REST.checkMs) {
+        const { views, rewinds } = useChatViews.getState()
+        if (rewinds[sessionId] === undefined) return
+        if ((views[sessionId]?.content.turn ?? null) !== null) {
+          await stopChatTurn(sessionId)
+          quiet = 0
+        }
+        await new Promise((resolve) => setTimeout(resolve, REST.checkMs))
+      }
+    } finally {
+      resting.delete(sessionId)
+    }
+  })
+}
+
+/**
+ * Takes in what was told of a session's chat that the user took back. With
+ * another message of theirs, as from the terminal on their phone, it goes on
+ * as it was; what the agent begins by itself, as once a task in the
+ * background is done, goes with the rest.
+ */
+function followRewind(sessionId: string, events: readonly ChatViewEvent[]): void {
+  const { views, rewinds } = useChatViews.getState()
+  const rewind = rewinds[sessionId]
+  const view = views[sessionId]!
+  const { rows, turn } = view.content
+  if (rewind === undefined || rows === null) return
+  const last = lastMessageOf(view)
+  if (resting.has(sessionId)) {
+    // One that waited, which the agent read before it stopped.
+    if (last !== rewind.last) setRewind(sessionId, { ...rewind, last })
+  } else if (last !== rewind.last || !rows.some(({ id }) => id === rewind.id)) {
+    setRewind(sessionId, null)
+    toast.info(messages().chatView.rewindUndone)
+  } else if (turn !== null && events.some((event) => event.type === 'rows' && !event.reset)) {
+    rest(sessionId)
+  }
+}
+
+/**
+ * Stops the turn a session's agent is in; the messages it gives back unread
+ * go back where they were written, below one that the user took the chat back
+ * to before, which they came after.
+ */
 export async function stopChatTurn(sessionId: string): Promise<void> {
   changeView(sessionId, (view) => {
     const [ask] = view.content.asks
@@ -668,8 +924,14 @@ export async function stopChatTurn(sessionId: string): Promise<void> {
   })
   const unread = await api.stopChatView(sessionId)
   if (unread === '') return
-  const draft = useChatViews.getState().drafts[sessionId] ?? ''
-  setChatDraft(sessionId, joined(unread, draft, '\n\n'))
+  const { drafts, rewinds } = useChatViews.getState()
+  const draft = drafts[sessionId] ?? ''
+  const rewind = rewinds[sessionId]
+  const written = rewind === undefined ? draft : draftWithout(draft, rewind.text)
+  const first = written === draft ? '' : rewind!.text
+  const text = joined(joined(first, unread, '\n\n'), written, '\n\n')
+  setChatDraft(sessionId, text)
+  if (rewind?.draft === draft) setRewind(sessionId, { ...rewind, draft: text })
 }
 
 /** Answers what a session's agent asks, by its id. */
@@ -708,11 +970,12 @@ export function forgetChat(sessionId: string): void {
   watches.get(sessionId)?.stop()
   watches.delete(sessionId)
   leftInBox.delete(sessionId)
-  const { views, shown, terminals, drafts } = useChatViews.getState()
+  const { views, shown, terminals, drafts, rewinds } = useChatViews.getState()
   if (views[sessionId] !== undefined) {
     const { [sessionId]: _gone, ...others } = views
     useChatViews.setState({ views: others })
   }
+  if (rewinds[sessionId] !== undefined) setRewind(sessionId, null)
   const places = [sessionId, planDraft(sessionId)]
   if ([...shown, ...terminals, ...Object.keys(drafts)].some((place) => places.includes(place))) {
     for (const place of places) setChatDraft(place, '')

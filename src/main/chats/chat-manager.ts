@@ -851,12 +851,15 @@ async function realFolder(folder: string): Promise<string> {
 /**
  * The title a chat shows once its agent reported the next conversation: one
  * the agent set since it was told to leave the conversation it was in, while
- * that title was `titleAtSwitch`. Without one, it shows the agent's name.
+ * that title was `titleAtSwitch`. Without one, it shows the agent's name. One
+ * with DeepSeek Harness leaves a conversation only as that goes back, for
+ * another like it, and keeps its title.
  */
 function titleAfterSwitch(
   chat: Pick<SavedSessionInfo, 'toolId' | 'title'>,
   titleAtSwitch: string | undefined,
 ): string {
+  if (chat.toolId === 'deepseek') return chat.title
   if (
     titleAtSwitch !== undefined &&
     defaultSessionName(chat.toolId, chat.title) !== defaultSessionName(chat.toolId, titleAtSwitch)

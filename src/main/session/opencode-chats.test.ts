@@ -1020,6 +1020,40 @@ describe('stopping', () => {
   })
 })
 
+describe('going back', () => {
+  /** What the server is asked for, once the turn that runs is stopped. */
+  const BACK = [
+    ['/api/experimental/session/s1/wait', undefined],
+    ['/api/session/s1/revert/commit', undefined],
+    ['/api/session/s1/revert/stage', { messageID: 'u1', files: false }],
+  ]
+
+  it('is to before a message, as the terminal does it, and leaves the files as they are', async () => {
+    const { server, chats, content } = await showConversation(...HELLO, user('u1', 'No'))
+    expect(content().rows!.map(({ rewinds }) => rewinds === true)).toEqual([true, false, true])
+    expect(await chats.rewind(ID, 'u1')).toBe(true)
+    expect(server.calls).toEqual(BACK)
+  })
+
+  it('stops the turn that runs first, and not to go on with what waits', async () => {
+    const { server, chats } = await showConversation(...HELLO, user('u1', 'No'))
+    server.begins()
+    // Also where the window does not show it any more.
+    chats.close(ID)
+    expect(await chats.rewind(ID, 'u1')).toBe(true)
+    expect(server.calls).toEqual([['/api/session/s1/interrupt', undefined], ...BACK])
+  })
+
+  it('is said not to be done where OpenCode does not do it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { server, chats } = await showConversation(...HELLO, user('u1', 'No'))
+    server.refuses.set('/api/session/s1/revert/stage', new Error('busy'))
+    expect(await chats.rewind(ID, 'u1')).toBe(false)
+    chats.forget(ID)
+    expect(await chats.rewind(ID, 'u1')).toBe(false)
+  })
+})
+
 describe('what it reads', () => {
   it('is what waits to be read before the messages, among which that is after it', async () => {
     const { server } = await showConversation(...HELLO)

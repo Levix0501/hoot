@@ -54,6 +54,8 @@ const row = z.object({
     'ended',
   ]),
   text: z.string(),
+  at: z.number().optional(),
+  rewinds: z.boolean().optional(),
   began: z.number().optional(),
   ended: z.number().optional(),
   level: z.enum(['warning', 'error']).optional(),
@@ -153,6 +155,8 @@ type Command = { id: number } & (
   | { do: 'commands' }
   /** Gives a picture that came of a call. */
   | { do: 'picture'; call: string; index: number }
+  /** Takes the conversation back to before a message, for those that say it can. */
+  | { do: 'rewind'; before: string }
   /** For Claude Code alone. */
   | { do: 'abort'; turn: string }
   /** For Pi and DeepSeek Harness: gives it a message, with the pictures at these paths, which only Pi takes apart from it. */
@@ -184,8 +188,8 @@ const ENTER_DELAY_MS = 50
 const SENT_CHECKS_MS = [100, 200, 400, 800]
 /** How long a turn may take to stop on Escape. */
 const STOP_MS = 400
-/** How often to look whether an agent came to rest. */
-const REST = { checkMs: 30 }
+/** How long an agent may take to come to rest before its conversation goes back, and how often to look whether it has. */
+const REST = { mostMs: 3_000, checkMs: 30 }
 /** How long after an Escape Pi takes another as the second of two, which open something else in its terminal. */
 const ESCAPE_MS = 600
 /** When to look whether Claude Code went on, once it was answered, so that its input box is there again. */
@@ -499,6 +503,22 @@ export class ChatViews implements SessionChats {
     this.options.write(sessionId, '\x1b')
     for (let waited = 0; waited < ESCAPE_MS && asks(); waited += REST.checkMs) {
       await sleep(REST.checkMs)
+    }
+  }
+
+  /** The conversation goes back between turns alone, whatever goes on in the background: a message that waited for the end of one begins another, which is stopped too. */
+  async rewind(sessionId: string, before: string): Promise<boolean> {
+    const latest = Date.now() + REST.mostMs
+    const link = () => this.links.get(sessionId)
+    for (;;) {
+      while ((link()?.turn ?? null) !== null && Date.now() < latest) {
+        await this.stop(sessionId)
+        await sleep(REST.checkMs)
+      }
+      if ((await this.command(sessionId, { do: 'rewind', before })) === true) return true
+      // The next turn can have begun just then.
+      await sleep(REST.checkMs)
+      if ((link()?.status ?? 'idle') === 'idle' || Date.now() >= latest) return false
     }
   }
 

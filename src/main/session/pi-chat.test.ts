@@ -72,7 +72,10 @@ const answer = (text: string, more: Partial<PiMessage> = {}): PiMessage => ({
  */
 function startPi(hoot: { socket: string }, mode = 'tui') {
   type Handler = (event: unknown, context: PiChatContext) => void
+  type Command = Parameters<PiChatApi['registerCommand']>[1]
   const handlers = new Map<string, Handler[]>()
+  /** The commands of Hoot's extension. */
+  const own = new Map<string, Command>()
   const entries = new Map<string, PiEntry>()
   /** What the test looks at, and sets. */
   const pi = {
@@ -160,14 +163,29 @@ function startPi(hoot: { socket: string }, mode = 'tui') {
     if (pi.runs) pi.waiting.push(text)
     else if (pi.hasKey) begin(text)
   }
+  /** Goes to an entry, as Pi before 1.8.0, which stays where it is with the last. */
+  const navigateTree = async (id: string) => {
+    if (pi.runs || pi.compacts) throw new Error('Wait for the current response to finish.')
+    if (id === pi.leaf) return
+    const { parentId, message } = entries.get(id)!
+    pi.leaf = message?.role === 'user' ? parentId : id
+    if (message?.role === 'user') pi.box ||= 'What was said there'
+    emit('session_tree')
+  }
   const api: PiChatApi = {
     on: (event, handler) => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler as Handler])
     },
-    getCommands: () => pi.commands,
+    getCommands: () => [
+      ...pi.commands,
+      ...[...own.keys()].map((name) => ({ name, source: 'extension' })),
+    ],
+    registerCommand: (name, command) => void own.set(name, command),
     sendUserMessage: (content) => {
       const pieces = typeof content === 'string' ? [{ type: 'text', text: content }] : content
       const text = pieces.flatMap((piece) => ('text' in piece ? [piece.text] : [])).join('\n')
+      const command = own.get(text.slice(1))
+      if (command !== undefined) return void command.handler('', { navigateTree })
       pi.given.push(`${text}${' (picture)'.repeat(pieces.length - 1)}`)
       if (!text.startsWith('/hello')) setImmediate(() => take(text))
     },
@@ -682,6 +700,66 @@ describe('stopping', () => {
   })
 })
 
+/** A chat in which the user said two things, with the ids of both. */
+async function talked() {
+  const chat = await startChat()
+  const { hoot, pi } = chat
+  const [first] = [pi.add(user('one')), pi.add(answer('1'))]
+  const [second] = [pi.add(user('two')), pi.add(answer('2'))]
+  await expect.poll(() => hoot.texts().length).toBe(4)
+  return { ...chat, first, second }
+}
+
+describe('going back', () => {
+  it("goes on from before a message of the user's, with the input box as it was", async () => {
+    const { hoot, pi, views, first, second } = await talked()
+    expect(await views.rewind(SESSION, second)).toBe(true)
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: 1'])
+    expect(pi.box).toBe('')
+    await hoot.send('three')
+    await expect.poll(hoot.texts).toEqual(['user: one', 'assistant: 1', 'user: three'])
+    pi.end()
+    pi.box = 'half a thought'
+    expect(await views.rewind(SESSION, first)).toBe(true)
+    await expect.poll(hoot.texts).toEqual([])
+    expect(pi).toMatchObject({ given: ['three'], box: 'half a thought' })
+    // What it does that by is no command for the user.
+    const listed = (await views.commands(SESSION)).map(({ name }) => name)
+    expect(listed).toEqual(['compact', 'hello', 'greet', 'skill:probing'])
+  })
+
+  it('has Pi stop first, at what waits as well', async () => {
+    const { hoot, pi, views } = await talked()
+    await hoot.send('three')
+    await hoot.send('four')
+    await expect.poll(() => hoot.content().queued).toEqual(['four'])
+    expect(await views.rewind(SESSION, hoot.content().rows!.at(-1)!.id)).toBe(true)
+    await expect.poll(() => hoot.texts().length).toBe(4)
+    expect(hoot.content().queued).toEqual([])
+    expect(pi).toMatchObject({ runs: false, waiting: [], box: '' })
+  })
+
+  it('goes back before the last entry too, where Pi before 1.8.0 stays', async () => {
+    const { hoot, pi, views } = await talked()
+    const last = pi.add(user('three'))
+    expect(await views.rewind(SESSION, last)).toBe(true)
+    await expect.poll(() => hoot.texts().length).toBe(4)
+    expect(pi.box).toBe('')
+  })
+
+  it('goes nowhere as an extension asks something, nor from what is not there', async () => {
+    const { hoot, pi, views, second } = await talked()
+    expect(await views.rewind(SESSION, 'nowhere')).toBe(false)
+    pi.emit('ui_prompt_start', { kind: 'select' })
+    await expect.poll(() => hoot.state()?.status).toBe('waiting')
+    const went = views.rewind(SESSION, second)
+    await sleep(100)
+    expect(hoot.texts()).toHaveLength(4)
+    pi.emit('ui_prompt_end')
+    await went
+  })
+})
+
 /** The rows of an entry that is no more than this. */
 const rows = (entry: Partial<PiEntry>): ChatViewRow[] =>
   rowsOf({ type: 'message', id: 'e1', parentId: null, ...entry })
@@ -760,6 +838,12 @@ describe('the rows of an entry', () => {
           },
         ],
       },
+    ])
+  })
+
+  it('are a message of theirs, which the conversation can go back to before', () => {
+    expect(rows({ message: { ...user('Hello'), timestamp: 5 } })).toEqual([
+      { id: 'e1', role: 'user', text: 'Hello', at: 5, rewinds: true },
     ])
   })
 

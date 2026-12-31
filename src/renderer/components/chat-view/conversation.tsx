@@ -49,7 +49,7 @@ import { Approval } from './ask-card'
 import { CARD_FRAME, CARD_HEIGHT, CardScroll, UNFOLDS } from './card'
 import type { AskAnswer } from './choices'
 import { EndKeeper } from './end-keeper'
-import { Message } from './message'
+import { Message, UndoRewind } from './message'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
 import { Plan } from './plan'
@@ -317,7 +317,9 @@ const Item = memo(function Item({
 }) {
   switch (item.kind) {
     case 'message':
-      return <Message text={item.text} state={null} />
+      return (
+        <Message id={item.id} text={item.text} at={item.at} rewinds={item.rewinds} state={null} />
+      )
     case 'prose':
       return <Written text={item.text} />
     case 'steps':
@@ -450,6 +452,7 @@ export function Conversation({
   sessionId,
   tool,
   view,
+  rewound,
   folder,
   asked,
   waitsElsewhere,
@@ -458,6 +461,8 @@ export function Conversation({
   sessionId: string
   tool: ChatViewTool
   view: ChatView
+  /** Whether the user took it back to where it ends. */
+  rewound: boolean
   folder: string
   /** What the agent asks, if anything. */
   asked: Asked | null
@@ -557,6 +562,8 @@ export function Conversation({
   const aside = plan === null && questions === null ? asked : null
   const sends = view.sending.length > 0
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
+  /** Where it was as the user took it back (see `EndKeeper.place`). */
+  const place = useRef<number>(null)
 
   const loaded = rows !== null
   useLayoutEffect(() => {
@@ -575,8 +582,16 @@ export function Conversation({
     if (sent !== undefined) end.current?.toEnd()
   }, [sent])
 
+  // Once all of it is back, it is where they left it.
+  const wasRewound = useRef(rewound)
+  useLayoutEffect(() => {
+    if (wasRewound.current && !rewound && !sends) end.current?.backTo(place.current)
+    wasRewound.current = rewound
+  }, [rewound, sends])
+
   return (
-    <Arrivals ready={loaded && rows[0]?.id !== older}>
+    // What comes back is in its place at once.
+    <Arrivals ready={loaded && rows[0]?.id !== older && !rewound}>
       <div className="@container/conversation relative min-h-0 flex-1 fade-y-4 before:hidden after:absolute after:inset-x-5">
         <div
           ref={scroller}
@@ -590,6 +605,7 @@ export function Conversation({
           }}
           onClickCapture={(event) => {
             const button = event.target instanceof Element && event.target.closest('button')
+            if (!rewound) place.current = end.current?.place ?? null
             // What answers the agent changes what it asks, whose end is to stay in sight.
             if (button && !button.closest('[data-chat-asks]')) end.current?.clicked(button)
           }}
@@ -669,19 +685,25 @@ export function Conversation({
               onAnswer={(ask, given) => answerChat(sessionId, ask, given)}
             />
             {/* What the agent starts on at once has its place already; the rest waits below what it does. */}
-            <Sending messages={view.sending.filter(({ waits }) => !waits)} />
-            <Activity
-              // One for each turn.
-              key={loaded ? before.findLast(isEnd)?.id : ''}
-              doing={doing}
-              wrote={endsInWords(view.content, latest)}
-              content={view.content}
-              end={ending}
-            />
+            <Arrivals>
+              <Sending messages={view.sending.filter(({ waits }) => !waits)} />
+            </Arrivals>
+            {/* Without anything to say, it would be between what is left and where the message was. */}
+            {(ending !== null || !rewound) && (
+              <Activity
+                // One for each turn.
+                key={loaded ? before.findLast(isEnd)?.id : ''}
+                doing={doing}
+                wrote={endsInWords(view.content, latest)}
+                content={view.content}
+                end={ending}
+              />
+            )}
             {queued.map((text, index) => (
               <Message key={index} text={text} state="queued" />
             ))}
             <Sending messages={view.sending.filter(({ waits }) => waits)} />
+            <Arrivals ready={loaded}>{rewound && <UndoRewind />}</Arrivals>
           </div>
         </div>
         {exchanges.length >= RAIL_FROM && (

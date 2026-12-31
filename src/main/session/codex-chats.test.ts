@@ -144,6 +144,10 @@ class FakeCodex {
         }
       case 'thread/turns/list':
         return this.page(kept!, params)
+      case 'thread/revert':
+        kept!.turns.splice(kept!.turns.findIndex(({ id }) => id === params.beforeTurnId))
+        this.tell('thread/reverted', {}, String(params.threadId))
+        return {}
       default:
         return {}
     }
@@ -910,6 +914,89 @@ it('stops the turn that runs, and nothing where none does', async () => {
 
 const APPROVE = 'item/commandExecution/requestApproval'
 const command = (itemId: string) => ({ itemId, command: 'npm publish', cwd: FOLDER })
+
+/** A session that says three things to a Codex that can go back in the conversation, which the window shows. */
+async function talked() {
+  const codex = new FakeCodex()
+  const turns = [HELLO, turn('u1', user('c', 'Go on.')), turn('u2', user('d', 'And this.'))]
+  codex.has('t1', turns, { historyMode: 'paginated' })
+  const session = startSession({ codex })
+  await after()
+  session.chats.open(ID, 400)
+  await after()
+  codex.calls.length = 0
+  return { ...session, methods: () => codex.calls.map(([method]) => method) }
+}
+
+describe('going back', () => {
+  it('leaves what came before a message, which the terminal reads again too', async () => {
+    const { codex, chats, lines, methods } = await talked()
+    expect(await chats.rewind(ID, 'u1/c')).toBe(true)
+    expect(codex.asked('thread/revert')).toEqual([{ threadId: 't1', beforeTurnId: 'u1' }])
+    expect(lines()).toEqual(['message: hello', 'prose: Hi.'])
+    // It is read once, when all of that is done.
+    expect(methods()).toEqual([
+      'thread/revert',
+      'thread/loaded/list',
+      'thread/read',
+      'thread/archive',
+      'thread/unarchive',
+      'thread/resume',
+    ])
+  })
+
+  it('leaves the terminal alone while a subagent works, which that would end', async () => {
+    const { codex, chats, lines } = await talked()
+    codex.has('a1', [], { parentThreadId: 't1', status: { type: 'active', activeFlags: [] } })
+    expect(await chats.rewind(ID, 'u1/c')).toBe(true)
+    expect(codex.asked('thread/archive')).toEqual([])
+    expect(lines()).toHaveLength(2)
+  })
+
+  it('never leaves the conversation in the archive', async () => {
+    const { codex, chats } = await talked()
+    let refuses = 2
+    codex.answers.set('thread/unarchive', () => (refuses-- > 0 ? new Error('not yet') : {}))
+    const went = chats.rewind(ID, 'u1/c')
+    await after(200)
+    expect(await went).toBe(true)
+    expect(codex.asked('thread/unarchive')).toHaveLength(3)
+  })
+
+  it('needs no window that shows the conversation', async () => {
+    const { codex, chats, methods } = await talked()
+    chats.close(ID)
+    expect(await chats.rewind(ID, 'u1/c')).toBe(true)
+    expect(codex.kept.get('t1')!.turns).toHaveLength(1)
+    expect(methods().filter((method) => /resume|unsubscribe/.test(method))).toEqual([
+      'thread/unsubscribe',
+      'thread/unsubscribe',
+    ])
+  })
+
+  it('is said not to be done where Codex does not do it', async () => {
+    const { codex, chats, lines } = await talked()
+    codex.answers.set('thread/revert', () => new Error('no'))
+    expect(await chats.rewind(ID, 'u1/c')).toBe(false)
+    expect([lines().length, codex.asked('thread/archive')]).toEqual([4, []])
+    chats.forget(ID)
+    expect(await chats.rewind(ID, 'u1/c')).toBe(false)
+  })
+
+  it('is to before a message that a turn began with, not one that came to it later', async () => {
+    const { codex, content } = await talked()
+    codex.begin('u3')
+    codex.ends('u3', user('e', 'Look.'))
+    codex.ends('u3', user('f', 'Not there.'))
+    codex.ends('u3', says('g', 'Fine.'))
+    const rows = content().rows!.slice(-3)
+    expect(rows.map(({ text, rewinds }) => [text, rewinds === true])).toEqual([
+      ['Look.', true],
+      ['Not there.', false],
+      ['Fine.', false],
+    ])
+  })
+})
 
 describe('what Codex asks', () => {
   it('is asked in the chat too, until it is answered there or in the terminal', async () => {

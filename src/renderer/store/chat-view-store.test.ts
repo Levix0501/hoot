@@ -19,6 +19,9 @@ const box = {
   takes: true,
   sends: 'sent' as ChatViewSendResult,
   unread: '',
+  /** What comes of it as it is stopped. */
+  stops: () => {},
+  goesBack: true,
 }
 let tell: (sessionId: string, events: ChatViewEvent[]) => void = () => {}
 let listed: Promise<Record<string, ChatViewState>> = Promise.resolve({})
@@ -46,11 +49,20 @@ const api = {
   sendChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewSendResult>>(
     async () => box.sends,
   ),
-  stopChatView: async () => box.unread,
+  stopChatView: vi.fn<(sessionId: string) => Promise<string>>(async () => {
+    box.stops()
+    return box.unread
+  }),
+  rewindChatView: vi.fn<(sessionId: string, before: string) => Promise<boolean>>(
+    async () => box.goesBack,
+  ),
   answerChatView: vi.fn<(sessionId: string, askId: number, answer: ChatViewAnswer) => void>(),
   editChatViewPlan: vi.fn<(sessionId: string, askId: number, plan: string) => void>(),
 }
-const toast = { error: vi.fn<(title: string, options: object) => void>() }
+const toast = {
+  error: vi.fn<(title: string, options: object) => void>(),
+  info: vi.fn<(title: string) => void>(),
+}
 
 /** What follows the terminal of the session, and tells what its agent warns of there. */
 const watch = { follow: vi.fn<(tool: ChatViewTool | null) => void>(), stop: vi.fn<() => void>() }
@@ -75,16 +87,20 @@ const {
   editPlan,
   forgetChat,
   hasEarlier,
+  isAsRewound,
   keptChats,
   planDraft,
+  rewindChat,
   sendChatMessage,
   setChatDraft,
   showChat,
   showEarlier,
+  shownChat,
   showsChat,
   startChatViews,
   stopChatTurn,
   toggleChat,
+  undoRewind,
   useChatViews,
   watchTerminal,
 } = await import('./chat-view-store')
@@ -114,14 +130,26 @@ const draft = () => useChatViews.getState().drafts[ID]
 const under = () => useChatViews.getState().drafts[planDraft(ID)]
 const shows = () => showsChat(useChatViews.getState(), ID)
 const sending = () => view().sending.map(({ text }) => text)
+/** Where the user took the chat back to. */
+const rewind = () => useChatViews.getState().rewinds[ID]
+/** The chat as it shows. */
+const shown = () => shownChat(view(), rewind())
+/** What the conversation says as it shows. */
+const shownTexts = () => shown().content.rows!.map(({ text }) => text)
 /** Lets what was begun with the agent's input box come to its end. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
+/** Lets an agent that was stopped come to rest. */
+const rested = () => new Promise((resolve) => setTimeout(resolve, 450))
+
+/** What there is of the chats without any. */
+const NONE = { views: {}, shown: [], terminals: [], drafts: {}, rewinds: {} }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(box, { text: '', takes: true, sends: 'sent', unread: '' })
+  Object.assign(box, { text: '', takes: true, sends: 'sent', unread: '', goesBack: true })
+  box.stops = () => {}
   listed = Promise.resolve({})
-  useChatViews.setState({ views: {}, shown: [], terminals: [], drafts: {} })
+  useChatViews.setState(NONE)
   startChatViews()
 })
 
@@ -134,10 +162,22 @@ async function shownAsChat(): Promise<void> {
 }
 
 it('takes from what was kept what it can tell', () => {
-  const some = { shown: ['a', 3], terminals: [null, 'b'], drafts: { a: 'half', b: null } }
-  expect(keptChats(some)).toEqual({ shown: ['a'], terminals: ['b'], drafts: { a: 'half' } })
-  for (const kept of [null, 'x', 3, [], { shown: 'a', terminals: 'b', drafts: 'c' }]) {
-    expect(keptChats(kept)).toEqual({ shown: [], terminals: [], drafts: {} })
+  const a = { id: 'First', text: 'Look', draft: 'Look', last: 'Second' }
+  const some = {
+    shown: ['a', 3],
+    terminals: [null, 'b'],
+    drafts: { a: 'half', b: null },
+    rewinds: { a, b: { id: 'First' }, c: null, d: 'e' },
+  }
+  expect(keptChats(some)).toEqual({
+    shown: ['a'],
+    terminals: ['b'],
+    drafts: { a: 'half' },
+    rewinds: { a },
+  })
+  const wrong = { shown: 'a', terminals: 'b', drafts: 'c', rewinds: 'd' }
+  for (const kept of [null, 'x', 3, [], wrong]) {
+    expect(keptChats(kept)).toEqual({ shown: [], terminals: [], drafts: {}, rewinds: {} })
   }
 })
 
@@ -187,7 +227,7 @@ describe('the chats there are', () => {
     await shownAsChat()
     setChatDraft(ID, 'half')
     forgetChat(ID)
-    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], terminals: [], drafts: {} })
+    expect(useChatViews.getState()).toEqual(NONE)
   })
 
   it('show first for an agent without a terminal of its own, until the user picks that', async () => {
@@ -204,7 +244,7 @@ describe('the chats there are', () => {
     toggleChat(ID)
     expect(shows()).toBe(true)
     forgetChat(ID)
-    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], terminals: [], drafts: {} })
+    expect(useChatViews.getState()).toEqual(NONE)
   })
 
   it('are awaited for such an agent from its start on, until it connects', async () => {
@@ -585,7 +625,8 @@ describe('a message sent', () => {
         sendChatMessage(ID)
       }
       expect(view().sending.map(({ waits }) => waits)).toEqual([status !== 'idle', true])
-      tell(ID, [rows(row('First'), row('Second'))])
+      const sent = ['First', 'Second'].map((text) => ({ ...row(text), id: `${status} ${text}` }))
+      tell(ID, [rows(...sent)])
     }
     await settled()
   })
@@ -637,6 +678,263 @@ describe('a message sent', () => {
     setChatDraft(ID, 'Second @/me/b.png')
     await settled()
     expect(draft()).toBe('First\nSecond @/me/a.png @/me/b.png')
+  })
+})
+
+describe('a message on its way', () => {
+  const state = { type: 'state', since: null, waitingFor: null, turn: 't1' } as const
+
+  it('stays so while the conversation is told anew, until that has it', async () => {
+    await shownAsChat()
+    tell(ID, [rows(row('First'), row('Yes', 'assistant'))])
+    setChatDraft(ID, 'Second')
+    sendChatMessage(ID)
+    tell(ID, [anew(row('First'), row('Yes', 'assistant'))])
+    expect(sending()).toEqual(['Second'])
+    tell(ID, [anew(row('First'), row('Yes', 'assistant'), row('Second'))])
+    expect(sending()).toEqual([])
+    await settled()
+  })
+
+  it('is none of those there were before the conversation is told first', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'Second')
+    sendChatMessage(ID)
+    tell(ID, [anew(row('First'), row('Yes', 'assistant'))])
+    expect(sending()).toEqual(['Second'])
+    await settled()
+  })
+
+  it('is gone once the agent is at what it asks, where that is to write down what came before', async () => {
+    await shownAsChat()
+    tell(ID, [rows(row('First'))])
+    for (const text of ['/compact in short', 'Second']) {
+      setChatDraft(ID, text)
+      sendChatMessage(ID)
+    }
+    tell(ID, [{ ...state, status: 'busy', compacting: true }])
+    expect(sending()).toEqual(['Second'])
+    await settled()
+  })
+})
+
+describe('a chat the user takes back', () => {
+  const PICTURE = '@"/me/a shot.png"'
+  const before = [row('First'), row('Yes', 'assistant'), row('Second'), row('No', 'assistant')]
+  const state = { type: 'state', since: null, waitingFor: null, turn: 't1' } as const
+  const idle = { ...state, status: 'idle', turn: null } as const
+  const ask = { id: 1, tool: 'Bash', input: {}, agent: null, suggestions: [] }
+  /** The session, taken back to before a message, which is that of `id` unless it says more. */
+  async function takenBack(id = 'Second', text = id): Promise<void> {
+    await shownAsChat()
+    tell(ID, [rows(...before)])
+    rewindChat(ID, { id, text })
+  }
+
+  /** The same, while its agent is at something. */
+  async function takenBackAtWork(): Promise<void> {
+    await shownAsChat()
+    tell(ID, [
+      rows(...before),
+      { ...state, status: 'waiting' },
+      { type: 'asks', asks: [ask] },
+      { type: 'queued', texts: ['Later'] },
+    ])
+    rewindChat(ID, { id: 'Second', text: 'Second' })
+  }
+
+  it('has the message in the message box, and none of what came after it', async () => {
+    await takenBack()
+    expect([shownTexts(), draft()]).toEqual([['First', 'Yes'], 'Second'])
+    await rested()
+    // The agent has yet to go back.
+    expect(api.stopChatView).not.toHaveBeenCalled()
+    expect(api.rewindChatView).not.toHaveBeenCalled()
+    expect(view().content.rows).toHaveLength(4)
+  })
+
+  it('tells whether they wrote anything since', async () => {
+    await shownAsChat()
+    tell(ID, [rows(...before)])
+    setChatDraft(ID, 'Half')
+    expect(isAsRewound(ID)).toBe(false)
+    rewindChat(ID, { id: 'Second', text: 'Second' })
+    expect(isAsRewound(ID)).toBe(true)
+    setChatDraft(ID, 'Second\n\nHalf one')
+    expect(isAsRewound(ID)).toBe(false)
+    // As once what they typed is taken back.
+    setChatDraft(ID, 'Second\n\nHalf')
+    expect(isAsRewound(ID)).toBe(true)
+    undoRewind(ID)
+    expect([isAsRewound(ID), draft()]).toEqual([false, 'Half'])
+  })
+
+  it('has all of it again where they undo that', async () => {
+    await takenBack()
+    undoRewind(ID)
+    expect(shown()).toBe(view())
+    expect([rewind(), draft()]).toEqual([undefined, undefined])
+    expect(api.rewindChatView).not.toHaveBeenCalled()
+  })
+
+  it('leaves what they were writing below it, and that alone once it is undone', async () => {
+    await shownAsChat()
+    tell(ID, [rows(...before)])
+    setChatDraft(ID, 'Half @"/me/b.png"')
+    rewindChat(ID, { id: 'Second', text: `Second ${PICTURE}` })
+    expect(draft()).toBe(`Second\n\nHalf ${PICTURE} @/me/b.png`)
+    undoRewind(ID)
+    expect(draft()).toBe('Half @/me/b.png')
+    // Pictures alone.
+    rewindChat(ID, { id: 'Second', text: PICTURE })
+    expect(draft()).toBe(`Half ${PICTURE} @/me/b.png`)
+    undoRewind(ID)
+    expect(draft()).toBe('Half @/me/b.png')
+  })
+
+  it('leaves the message where they changed it, as it is undone', async () => {
+    await takenBack()
+    setChatDraft(ID, 'Second one')
+    undoRewind(ID)
+    expect([shownTexts(), draft()]).toEqual([['First', 'Yes', 'Second', 'No'], 'Second one'])
+  })
+
+  it('goes back further with another message in place of the one before', async () => {
+    await takenBack()
+    rewindChat(ID, { id: 'First', text: 'First' })
+    expect([shownTexts(), draft()]).toEqual([[], 'First'])
+    undoRewind(ID)
+    expect([shownTexts(), draft()]).toEqual([['First', 'Yes', 'Second', 'No'], undefined])
+  })
+
+  it('goes on from there with the next message, once the agent went back', async () => {
+    await takenBack()
+    setChatDraft(ID, 'Third')
+    sendChatMessage(ID)
+    expect(rewind()).toBeUndefined()
+    expect(shown().sending).toMatchObject([{ text: 'Third', waits: false }])
+    expect(shownTexts()).toEqual(['First', 'Yes'])
+    await settled()
+    expect(api.rewindChatView).toHaveBeenCalledExactlyOnceWith(ID, 'Second')
+    expect(api.sendChatViewMessage).toHaveBeenCalledExactlyOnceWith(ID, 'Third')
+    // What came yet before it did.
+    tell(ID, [rows(row('Later')), idle])
+    expect([sending(), shownTexts()]).toEqual([['Third'], ['First', 'Yes']])
+    tell(ID, [anew(row('First'), row('Yes', 'assistant'))])
+    expect([sending(), shownTexts()]).toEqual([['Third'], ['First', 'Yes']])
+    expect(shown()).toBe(view())
+    tell(ID, [rows(row('Third'))])
+    expect([sending(), shownTexts()]).toEqual([[], ['First', 'Yes', 'Third']])
+  })
+
+  it('has the message also where that is told with the conversation at once', async () => {
+    await takenBack()
+    setChatDraft(ID, 'Third')
+    sendChatMessage(ID)
+    tell(ID, [anew(row('First'), row('Yes', 'assistant'), row('Third'))])
+    expect([sending(), shownTexts()]).toEqual([[], ['First', 'Yes', 'Third']])
+    await settled()
+  })
+
+  it('is as before the message was sent where the agent cannot go back', async () => {
+    box.goesBack = false
+    await takenBack()
+    setChatDraft(ID, 'Third\n')
+    sendChatMessage(ID)
+    await settled()
+    expect(api.sendChatViewMessage).not.toHaveBeenCalled()
+    expect([sending(), shownTexts(), draft()]).toEqual([[], ['First', 'Yes'], 'Third'])
+    expect(toast.error).toHaveBeenCalledOnce()
+    undoRewind(ID)
+    expect(shown()).toBe(view())
+  })
+
+  it('stays gone back where the agent does not take the message then', async () => {
+    box.sends = 'refused'
+    await takenBack()
+    setChatDraft(ID, 'Third')
+    sendChatMessage(ID)
+    await settled()
+    expect([rewind(), sending(), draft()]).toEqual([undefined, [], 'Third'])
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it('has its agent stop at what goes, and at what waited for that', async () => {
+    box.stops = () => {
+      tell(ID, [idle])
+      box.stops = () => tell(ID, [idle])
+      tell(ID, [{ ...state, status: 'busy', turn: 't2' }, rows(row('Later'))])
+    }
+    await takenBackAtWork()
+    expect(shown()).toMatchObject({ content: { status: 'idle', asks: [], queued: [] } })
+    await rested()
+    expect(api.stopChatView).toHaveBeenCalledTimes(2)
+    expect([shownTexts(), draft()]).toEqual([['First', 'Yes'], 'Second'])
+    expect(toast.info).not.toHaveBeenCalled()
+    undoRewind(ID)
+    expect(shownTexts()).toEqual(['First', 'Yes', 'Second', 'No', 'Later'])
+  })
+
+  it('has what its agent gives back unread below the message, and that alone once it is undone', async () => {
+    box.unread = 'Later'
+    box.stops = () => tell(ID, [idle])
+    setChatDraft(ID, 'Half')
+    await takenBackAtWork()
+    await rested()
+    expect([draft(), isAsRewound(ID)]).toEqual(['Second\n\nLater\n\nHalf', true])
+    undoRewind(ID)
+    expect(draft()).toBe('Later\n\nHalf')
+  })
+
+  it('has its agent stop at what it begins by itself later', async () => {
+    box.stops = () => tell(ID, [idle])
+    await takenBack()
+    tell(ID, [{ ...state, status: 'busy' }])
+    // It is not known what the agent is at before that.
+    expect(api.stopChatView).not.toHaveBeenCalled()
+    tell(ID, [rows(row('It is done.', 'assistant'))])
+    await rested()
+    expect(api.stopChatView).toHaveBeenCalledOnce()
+    expect(shownTexts()).toEqual(['First', 'Yes'])
+  })
+
+  it('goes on as it was with another message from elsewhere, which a toast says', async () => {
+    await takenBack()
+    tell(ID, [{ ...state, status: 'busy' }, rows(row('On the phone'), row('Hi', 'assistant'))])
+    expect(shown()).toBe(view())
+    expect(draft()).toBe('Second')
+    expect(toast.info).toHaveBeenCalledOnce()
+    await rested()
+    expect(api.stopChatView).not.toHaveBeenCalled()
+  })
+
+  it('is no more where the conversation is another', async () => {
+    await takenBack()
+    tell(ID, [anew(row('Elsewhere'))])
+    expect(rewind()).toBeUndefined()
+    expect(shownTexts()).toEqual(['Elsewhere'])
+  })
+
+  it('is still that with Hoot started anew', async () => {
+    await takenBack()
+    tell(ID, [available(false)])
+    expect(rewind()).toMatchObject({ id: 'Second', text: 'Second', last: 'Second' })
+    tell(ID, [available(true), anew(...before)])
+    expect([shownTexts(), draft()]).toEqual([['First', 'Yes'], 'Second'])
+  })
+
+  it('has the agent go back as its terminal shows, which gets the message', async () => {
+    await takenBack()
+    showChat(ID, false)
+    await settled()
+    expect(api.rewindChatView).toHaveBeenCalledExactlyOnceWith(ID, 'Second')
+    expect([rewind(), box.text, draft()]).toEqual([undefined, 'Second', undefined])
+  })
+
+  it('leaves nothing behind once its session is gone', async () => {
+    await takenBack()
+    forgetChat(ID)
+    expect(useChatViews.getState()).toEqual(NONE)
   })
 })
 

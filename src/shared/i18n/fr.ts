@@ -418,6 +418,12 @@ export const fr: Messages = {
     },
     toLatest: 'Aller à la fin',
     yourMessages: 'Vos messages',
+    rewind: 'Rembobiner jusqu’ici',
+    rewindNote: 'Retire ce message et tout ce qui le suit de la conversation.',
+    rewindStops: (agent) =>
+      `Arrête ${agent} et retire ce message et tout ce qui le suit de la conversation.`,
+    undoRewind: 'Annuler le retour en arrière',
+    rewindUndone: 'Le retour en arrière a été annulé, car un nouveau message est arrivé.',
     queued: 'En file d’attente',
     failed: 'Échec',
     stopped: 'Interrompu',

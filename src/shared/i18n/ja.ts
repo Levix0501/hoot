@@ -400,6 +400,12 @@ export const ja: Messages = {
     },
     toLatest: '末尾までスクロール',
     yourMessages: '自分のメッセージ',
+    rewind: 'ここまで巻き戻す',
+    rewindNote: 'このメッセージとそれ以降のすべてを会話から取り除きます。',
+    rewindStops: (agent) =>
+      `${agent} を停止し、このメッセージとそれ以降のすべてを会話から取り除きます。`,
+    undoRewind: '巻き戻しを元に戻す',
+    rewindUndone: '新しいメッセージが届いたため、巻き戻しを元に戻しました。',
     queued: '順番待ち',
     failed: '失敗',
     stopped: '中断しました',

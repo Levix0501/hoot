@@ -413,6 +413,12 @@ export const tr: Messages = {
     },
     toLatest: 'Sona kaydır',
     yourMessages: 'Mesajlarınız',
+    rewind: 'Buraya geri sar',
+    rewindNote: 'Bu mesajı ve sonrasındaki her şeyi konuşmadan çıkarır.',
+    rewindStops: (agent) =>
+      `${agent} durdurulur; bu mesaj ve sonrasındaki her şey konuşmadan çıkarılır.`,
+    undoRewind: 'Geri sarmayı geri al',
+    rewindUndone: 'Yeni bir mesaj geldiği için geri sarma geri alındı.',
     queued: 'Sırada',
     failed: 'Başarısız',
     stopped: 'Kesildi',

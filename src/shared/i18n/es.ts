@@ -411,6 +411,12 @@ export const es: Messages = {
     },
     toLatest: 'Ir al final',
     yourMessages: 'Tus mensajes',
+    rewind: 'Rebobinar hasta aquí',
+    rewindNote: 'Quita de la conversación este mensaje y todo lo que viene después.',
+    rewindStops: (agent) =>
+      `Detiene a ${agent} y quita de la conversación este mensaje y todo lo que viene después.`,
+    undoRewind: 'Deshacer rebobinado',
+    rewindUndone: 'El rebobinado se deshizo porque llegó un mensaje nuevo.',
     queued: 'En cola',
     failed: 'Error',
     stopped: 'Interrumpido',

@@ -2039,14 +2039,20 @@ describe('ChatManager', () => {
     const saved = manager.createSavedSession('/work/project', folder, agentOf('deepseek'))
     await start(saved.id)
     manager.noteHookEvent(saved.id, messageIn('dsh-one', folder))
-    // Whatever is typed, its program stays in one conversation.
+    // It leaves one only as that goes back, for another by the same title.
+    manager.setTitle(saved.id, 'Fix the login')
     manager.typed(saved.id, 'session-saved', '/new\r')
+    manager.noteHookEvent(saved.id, messageIn('dsh-two', folder))
     manager.sessionEnded(endedSaved(saved.id, folder, 'deepseek'))
     await manager.flush()
     const again = await restarted()
-    expect(again.get(saved.id)).toMatchObject({ conversationId: 'dsh-one', hasMessages: true })
+    expect(again.get(saved.id)).toMatchObject({
+      conversationId: 'dsh-two',
+      title: 'Fix the login',
+      hasMessages: true,
+    })
     expect((await again.prepareSession(saved.id))?.launch).toEqual({
-      conversationId: 'dsh-one',
+      conversationId: 'dsh-two',
       resume: true,
     })
     // No other session takes its conversation up, so nothing of it need be kept.

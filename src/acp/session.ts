@@ -20,6 +20,8 @@ export interface Session {
   commands(): Promise<ChatViewCommand[]>
   /** The picture at `index` of those a call of a tool gave back; `null` where it cannot be had. */
   picture(call: string, index: number): Promise<Picture | null>
+  /** Has the conversation, at rest, go on from before a message of the user's; tells whether it does. */
+  rewind(before: string): Promise<boolean>
   /** Ends the agent, and the session with it. */
   quit(): void
 }

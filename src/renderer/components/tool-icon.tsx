@@ -7,6 +7,7 @@ import OpenCodeOnDarkIcon from '../assets/brand-icons/opencode-on-dark.svg?react
 import OpenCodeOnLightIcon from '../assets/brand-icons/opencode-on-light.svg?react'
 import PiIcon from '../assets/brand-icons/pi.svg?react'
 import DeepSeekIcon from '../assets/provider-icons/deepseek-color.svg?react'
+import XAIIcon from '../assets/provider-icons/xai.svg?react'
 import { cn } from '../lib/utils'
 import { Icon } from './icon'
 
@@ -42,6 +43,9 @@ export function ToolIcon({ toolId, className }: { toolId: ToolId; className?: st
     case 'deepseek':
       // DeepSeek's mark in its own blue, without its file's title, as Claude Code's.
       return <DeepSeekIcon {...props} title="" aria-hidden />
+    case 'grok':
+      // Grok's mark in the text's color, without its file's title, as DeepSeek's.
+      return <XAIIcon {...props} title="" aria-hidden />
     case 'shell':
       return <Icon icon={ComputerTerminal01Icon} {...props} />
   }

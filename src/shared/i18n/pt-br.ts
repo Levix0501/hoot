@@ -1329,6 +1329,7 @@ export const ptBR: Messages = {
         antigravity: 'Google AI',
         pi: 'Provedores do Pi',
         deepseek: 'Conta do DeepSeek',
+        grok: 'Conta do Grok',
       },
     },
     skills: {

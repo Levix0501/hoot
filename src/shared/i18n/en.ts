@@ -1417,6 +1417,7 @@ export const en = {
         antigravity: 'Google AI',
         pi: 'Pi providers',
         deepseek: 'DeepSeek account',
+        grok: 'Grok account',
       },
     },
     /** The Skills page, in the words of the skills program (`npx skills`). */

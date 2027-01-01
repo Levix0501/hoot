@@ -21,6 +21,15 @@ export interface AgentListener {
     request: acp.CreateElicitationRequest,
     withdrawn: AbortSignal,
   ): Promise<acp.CreateElicitationResponse>
+  /**
+   * A request of the agent's that no method of the protocol handles, as an
+   * extension of the agent's; the signal aborts once the agent no longer
+   * waits for it. Registered only where given, so that other agents answer
+   * such a request as the protocol says.
+   */
+  extRequested?(method: string, params: unknown, withdrawn: AbortSignal): Promise<unknown>
+  /** A notification of the agent's that no method of the protocol handles. */
+  extNotified?(method: string, params: unknown): void
   /** What a plugin of Hoot's in it tells, over the channel Node.js gives the two. */
   told(message: unknown): void
 }
@@ -76,7 +85,7 @@ export function startAgent(
     })
     child.on('close', (code) => resolve({ code, errors: errors.trim() }))
   })
-  const connection = acp
+  let app = acp
     .client({ name: 'hoot' })
     .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) =>
       listener.asked(params, signal),
@@ -89,12 +98,32 @@ export function startAgent(
     .onNotification(acp.methods.client.session.update, ({ params }) =>
       listener.updated(params.update),
     )
-    .connect(
-      acp.ndJsonStream(
-        Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>,
-        Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>,
-      ),
-    )
+  if (listener.extRequested !== undefined) {
+    const extRequested = listener.extRequested
+    app = app.onRequest('*', (context) => {
+      const { method, params, signal } = context as unknown as {
+        method: string
+        params: unknown
+        signal: AbortSignal
+      }
+      return extRequested(method, params, signal)
+    })
+  }
+  if (listener.extNotified !== undefined) {
+    const extNotified = listener.extNotified
+    app = app.onNotification('*', (context) => {
+      const { method, params } = context as unknown as { method: string; params: unknown }
+      // The SDK invokes wildcard notification handlers alongside named ones.
+      if (method === acp.methods.client.session.update) return
+      extNotified(method, params)
+    })
+  }
+  const connection = app.connect(
+    acp.ndJsonStream(
+      Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>,
+      Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>,
+    ),
+  )
   const { agent } = connection
   return {
     request: agent.request.bind(agent),

@@ -9,11 +9,13 @@ import { HootClient } from '../cli/client'
 import type { AcpSession } from '../shared/acp-session'
 import { antigravityAskCard, antigravityItems } from '../shared/antigravity-conversation'
 import { deepSeekAskCard, deepSeekItems } from '../shared/deepseek-conversation'
+import { grokAskCard, grokItems } from '../shared/grok-conversation'
 import { HOOT_ENV } from '../shared/hoot-cli'
 import { AntigravitySession } from './antigravity'
 import { ChatLink } from './chat-link'
 import { Conversation } from './conversation'
 import { DeepSeekSession } from './deepseek'
+import { GrokSession } from './grok'
 import { Terminal } from './terminal'
 
 // What the protocol's library cannot make out, it would write into the terminal.
@@ -68,29 +70,44 @@ const session =
           })
           .catch(() => {})
       })
-    : new DeepSeekSession(
-        given,
-        conversation,
-        onSent,
-        (conversationId, { provider: name, id: model }) => {
-          const provider = name === given.provider ? (given.reportedAs ?? name) : name
+    : tool === 'grok'
+      ? new GrokSession(given, conversation, onSent, (conversationId, model) => {
           const event = { event: 'ModelSelected', subagent: false, turn: null } as const
           void hoot
             ?.reportHookEvent({
               ...event,
               startedAt: Date.now(),
               conversationId,
-              provider,
+              provider: given.reportedAs ?? 'grok-account',
               model,
             })
             .catch(() => {})
-        },
-      )
+        })
+      : new DeepSeekSession(
+          given,
+          conversation,
+          onSent,
+          (conversationId, { provider: name, id: model }) => {
+            const provider = name === given.provider ? (given.reportedAs ?? name) : name
+            const event = { event: 'ModelSelected', subagent: false, turn: null } as const
+            void hoot
+              ?.reportHookEvent({
+                ...event,
+                startedAt: Date.now(),
+                conversationId,
+                provider,
+                model,
+              })
+              .catch(() => {})
+          },
+        )
 
 const reader =
   tool === 'antigravity'
     ? { items: antigravityItems, askCard: antigravityAskCard }
-    : { items: deepSeekItems, askCard: deepSeekAskCard }
+    : tool === 'grok'
+      ? { items: grokItems, askCard: grokAskCard }
+      : { items: deepSeekItems, askCard: deepSeekAskCard }
 
 const terminal = new Terminal(conversation, session, given.words, process, reader)
 conversation.onChange(report)

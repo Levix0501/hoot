@@ -1332,6 +1332,7 @@ export const ru: Messages = {
         antigravity: 'Google AI',
         pi: 'Провайдеры Pi',
         deepseek: 'Аккаунт DeepSeek',
+        grok: 'Аккаунт Grok',
       },
     },
     skills: {

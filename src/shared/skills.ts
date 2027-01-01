@@ -13,7 +13,7 @@ import type { CodingToolId } from './tools'
  */
 export const SKILL_FOLDERS = {
   claude: ['claude'],
-  shared: ['codex', 'opencode', 'antigravity', 'pi', 'deepseek'],
+  shared: ['codex', 'opencode', 'antigravity', 'pi', 'deepseek', 'grok'],
 } as const satisfies Record<string, readonly CodingToolId[]>
 
 export type SkillFolder = keyof typeof SKILL_FOLDERS

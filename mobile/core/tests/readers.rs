@@ -73,6 +73,7 @@ fn every_reader_shows_the_common_conversation() {
         ToolId::Antigravity,
         ToolId::Pi,
         ToolId::DeepSeek,
+        ToolId::Grok,
     ] {
         let items = items_of_tool(tool, &rows_with_bash(), false);
         assert!(

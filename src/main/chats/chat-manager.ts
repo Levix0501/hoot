@@ -90,14 +90,17 @@ const SWITCH_COMMANDS: Readonly<Record<CodingToolId, readonly string[]>> = {
   pi: ['/new', '/resume', '/fork', '/clone'],
   // Hoot's program for it stays in one conversation.
   deepseek: [],
+  // Hoot's program for it stays in one conversation.
+  grok: [],
 }
 
 /**
  * The agents that tell of the conversation each message goes to whatever the
  * user set, so that Hoot reads none of their records: Claude Code, by its
- * hooks, and DeepSeek Harness, by Hoot's own program for it (see src/acp).
+ * hooks, and DeepSeek Harness and Grok Build, by Hoot's own program for them
+ * (see src/acp).
  */
-const ALWAYS_REPORT: readonly CodingToolId[] = ['claude', 'deepseek']
+const ALWAYS_REPORT: readonly CodingToolId[] = ['claude', 'deepseek', 'grok']
 
 /** How a run of a chat's agent went, as Hoot saw it, once its process ended. */
 interface EndedRun {
@@ -772,6 +775,7 @@ export class ChatManager extends EventEmitter<{
     switch (chat.toolId) {
       case 'claude':
       case 'deepseek':
+      case 'grok':
         return Promise.resolve(null)
       case 'codex':
         return this.conversations.codexConversations(chat.folder)
@@ -871,7 +875,7 @@ function titleAfterSwitch(
   chat: Pick<SavedSessionInfo, 'toolId' | 'title'>,
   titleAtSwitch: string | undefined,
 ): string {
-  if (chat.toolId === 'deepseek') return chat.title
+  if (chat.toolId === 'deepseek' || chat.toolId === 'grok') return chat.title
   if (
     titleAtSwitch !== undefined &&
     defaultSessionName(chat.toolId, chat.title) !== defaultSessionName(chat.toolId, titleAtSwitch)

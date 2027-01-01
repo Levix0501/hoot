@@ -3,6 +3,7 @@ import type { ChatViewAsk } from '../../shared/chat-view'
 import {
   askedAs,
   askedId,
+  CHAT_READERS,
   firstAsk,
   keptQuestions,
   thoughtItems,
@@ -70,4 +71,17 @@ it('has where an agent keeps the questions it asks itself, which is where it ask
   ]
   expect(keptQuestions(items, asks('Which?'))).toBe('2')
   expect(keptQuestions(items, asks('How?'))).toBeNull()
+})
+
+it('reads Grok Build, whose calls and plans it shows in the chat', () => {
+  expect(CHAT_READERS.grok).toMatchObject({ takesAllCommands: true, showsFirst: true })
+  expect(CHAT_READERS.grok.askCard).not.toBeNull()
+  const plan = ask(1, 'exit_plan_mode', { plan: '# Plan' })
+  expect(firstAsk('grok', [plan])).toEqual({
+    ask: plan,
+    card: expect.objectContaining({ kind: 'plan', plan: '# Plan' }),
+  })
+  expect(
+    writtenItems('grok', [{ id: 'c1', name: 'Bash', input: { command: 'ls' } }]),
+  ).toMatchObject([{ kind: 'calls', id: 'c1' }])
 })

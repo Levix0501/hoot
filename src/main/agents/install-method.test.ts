@@ -199,6 +199,25 @@ describe('detectInstallMethod', () => {
     expect(await detectInstallMethod(getCodingTool('antigravity'), manual, withLocal)).toEqual({
       kind: 'unknown',
     })
+
+    // Grok Build's installer puts its command in the bin folder of where it keeps its files.
+    const grok = file(path.join(home, '.grok', 'bin', program('grok')))
+    expect(await detectInstallMethod(getCodingTool('grok'), grok, context())).toEqual({
+      kind: 'official',
+    })
+    // Where GROK_HOME says Grok Build keeps its files.
+    const grokHome = path.join(root, 'grok-home')
+    const installed = file(path.join(grokHome, 'bin', program('grok')))
+    expect(
+      await detectInstallMethod(
+        getCodingTool('grok'),
+        installed,
+        context({ env: { GROK_HOME: grokHome } }),
+      ),
+    ).toEqual({ kind: 'official' })
+    expect(await detectInstallMethod(getCodingTool('grok'), installed, context())).toEqual({
+      kind: 'unknown',
+    })
   })
 
   it.runIf(process.platform === 'win32')(

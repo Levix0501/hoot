@@ -53,7 +53,7 @@ describe('LaunchSettingsStore', () => {
     expect(store.all()).toEqual({ yoloMode: false })
     const earlier = {
       defaultAgent: 'agent-1',
-      harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi', 'deepseek'],
+      harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi', 'deepseek', 'grok'],
     }
     expect(store.earlierOrder()).toEqual(earlier)
     // Kept while other settings change.
@@ -72,7 +72,7 @@ describe('LaunchSettingsStore', () => {
     })
     expect(new LaunchSettingsStore(directory).earlierOrder()).toEqual({
       defaultAgent: null,
-      harnessOrder: ['opencode', 'claude', 'codex', 'antigravity', 'pi', 'deepseek'],
+      harnessOrder: ['opencode', 'claude', 'codex', 'antigravity', 'pi', 'deepseek', 'grok'],
     })
     writeSettings({ launchSettings: { defaultAgentId: null, harnessOrder: 'codex' } })
     expect(new LaunchSettingsStore(directory).earlierOrder()).toEqual({

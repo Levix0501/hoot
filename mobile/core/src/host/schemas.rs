@@ -12,9 +12,11 @@ use crate::pairing::address::{parse_relay_address, RemoteAddress};
 use crate::protocol::clean_name::clean_name;
 use crate::protocol::constants::MAX_LISTED;
 
-const CODING_TOOLS: [&str; 6] = ["claude", "codex", "opencode", "antigravity", "pi", "deepseek"];
-const ALL_TOOLS: [&str; 7] = [
-    "claude", "codex", "opencode", "antigravity", "pi", "deepseek", "shell",
+const CODING_TOOLS: [&str; 7] = [
+    "claude", "codex", "opencode", "antigravity", "pi", "deepseek", "grok",
+];
+const ALL_TOOLS: [&str; 8] = [
+    "claude", "codex", "opencode", "antigravity", "pi", "deepseek", "grok", "shell",
 ];
 const PLAN_MODES: [&str; 4] = ["default", "acceptEdits", "auto", "bypassPermissions"];
 const REPORTED_EVENTS: [&str; 9] = [

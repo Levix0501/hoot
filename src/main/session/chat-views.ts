@@ -45,7 +45,7 @@ import {
  */
 export const chatViewNextRequest = z.object({
   /** The tool the plugin runs in; that of Claude Code does not say. */
-  tool: z.enum(['claude', 'pi', 'deepseek', 'antigravity']).default('claude'),
+  tool: z.enum(['claude', 'pi', 'deepseek', 'antigravity', 'grok']).default('claude'),
   connection: z.number().int().nullable(),
   view: z.number().int().nullable(),
   reply: z.object({ id: z.number().int(), value: z.unknown() }).optional(),
@@ -277,6 +277,7 @@ export type ResolvedPluginModel =
       register?: { name: string; reportedAs: string; config: Record<string, unknown> }
     }
   | { tool: 'deepseek'; provider: string | null; model: string }
+  | { tool: 'grok'; provider: string | null; model: string }
 
 /** Pending setting changes queued while Claude Code is busy or waiting. */
 interface PendingClaude {
@@ -750,7 +751,9 @@ export class ChatViews implements SessionChats {
    */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
     const tool = this.links.get(sessionId)?.tool
-    if (tool === 'pi' || tool === 'antigravity') return this.sendWithPictures(sessionId, text)
+    if (tool === 'pi' || tool === 'antigravity' || tool === 'grok') {
+      return this.sendWithPictures(sessionId, text)
+    }
     if (tool === 'deepseek') return this.give(sessionId, text, [])
     const asked = this.asks.get(sessionId)?.[0]
     // What a subagent asks is of no account to the agent the user talks to.
@@ -851,7 +854,7 @@ export class ChatViews implements SessionChats {
   async stop(sessionId: string): Promise<string> {
     const { tool, turn = null } = this.links.get(sessionId) ?? {}
     if (turn === null) return ''
-    if (tool === 'pi' || tool === 'deepseek' || tool === 'antigravity') {
+    if (tool === 'pi' || tool === 'deepseek' || tool === 'antigravity' || tool === 'grok') {
       const unread = await this.command(sessionId, { do: 'stop', turn })
       if (tool === 'pi') await this.dismiss(sessionId)
       if (typeof unread !== 'string') return ''
@@ -926,6 +929,7 @@ export class ChatViews implements SessionChats {
     if (link === undefined) return false
     if (link.tool === 'claude') return this.changeClaude(sessionId, link, change)
     if (link.tool === 'pi') return this.changePi(sessionId, change)
+    if (link.tool === 'grok') return this.changeGrok(sessionId, change)
     return this.changeDeepSeek(sessionId, change)
   }
 
@@ -1112,6 +1116,28 @@ export class ChatViews implements SessionChats {
     }
     const resolved = this.options.resolveModel?.(sessionId, change.providerId, change.model)
     if (resolved?.tool !== 'deepseek') return false
+    const ok =
+      (await this.command(sessionId, {
+        do: 'pickModel',
+        provider: resolved.provider,
+        model: resolved.model,
+      })) === true
+    if (ok) this.options.onChanged?.(sessionId, change)
+    return ok
+  }
+
+  private async changeGrok(sessionId: string, change: ChatViewChange): Promise<boolean> {
+    if ('mode' in change) {
+      return (await this.command(sessionId, { do: 'pickMode', mode: change.mode })) === true
+    }
+    if ('effort' in change) {
+      const ok =
+        (await this.command(sessionId, { do: 'pickEffort', effort: change.effort })) === true
+      if (ok) this.options.onChanged?.(sessionId, change)
+      return ok
+    }
+    const resolved = this.options.resolveModel?.(sessionId, change.providerId, change.model)
+    if (resolved?.tool !== 'grok') return false
     const ok =
       (await this.command(sessionId, {
         do: 'pickModel',

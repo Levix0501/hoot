@@ -135,5 +135,18 @@ describe('hootModelOf', () => {
       providerId: 'p1',
       model: 'deepseek-pro',
     })
+    expect(hootModelOf('grok', { provider: null, id: 'grok-4.5' }, null)).toEqual({
+      providerId: 'grok-account',
+      model: 'grok-4.5',
+    })
+    // On a provider of the user's, Grok Build knows the model by the key Hoot gives it.
+    expect(hootModelOf('grok', { provider: 'hoot-p1', id: 'hoot-claude-x' }, 'p1')).toEqual({
+      providerId: 'p1',
+      model: 'claude-x',
+    })
+    expect(hootModelOf('grok', { provider: 'hoot-p1', id: 'claude-x' }, 'p1')).toEqual({
+      providerId: 'p1',
+      model: 'claude-x',
+    })
   })
 })

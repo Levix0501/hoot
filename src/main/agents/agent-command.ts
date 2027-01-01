@@ -24,7 +24,8 @@ function pathRules(platform: NodeJS.Platform): path.PlatformPath {
  * Antigravity CLI's `~/.local/bin`, on Windows `%LOCALAPPDATA%\agy\bin`;
  * Pi's the `bin` folder of where it keeps its files (see `piAgentFolder`),
  * which holds its launcher, and outside Windows its command too where no
- * folder on PATH took it. DeepSeek Harness has no such installer.
+ * folder on PATH took it; Grok Build's `bin` folder of where it keeps its
+ * files, `$GROK_HOME` or `~/.grok`. DeepSeek Harness has no such installer.
  */
 export function installerFolders(
   tool: CodingToolId,
@@ -56,6 +57,12 @@ export function installerFolders(
       return [paths.join(piAgentFolder(home, env, platform), 'bin')]
     case 'deepseek':
       return []
+    case 'grok': {
+      const configured = envVariable(env, 'GROK_HOME', platform)
+      const grokHome =
+        configured && paths.isAbsolute(configured) ? configured : paths.join(home, '.grok')
+      return [paths.join(grokHome, 'bin')]
+    }
   }
 }
 

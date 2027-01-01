@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CODING_TOOL_IDS, CODING_TOOLS, getCodingTool, TOOL_IDS, TOOLS } from './tools'
 
 describe('tools', () => {
-  it('defines the six tools with their commands', () => {
+  it('defines the seven tools with their commands', () => {
     expect(TOOLS.map((tool) => [tool.id, tool.label, tool.command])).toEqual([
       ['claude', 'Claude Code', 'claude'],
       ['codex', 'Codex', 'codex'],
@@ -10,6 +10,7 @@ describe('tools', () => {
       ['antigravity', 'Antigravity CLI', 'agy'],
       ['pi', 'Pi', 'pi'],
       ['deepseek', 'DeepSeek Harness', 'dsh'],
+      ['grok', 'Grok Build', 'grok'],
       ['shell', 'Terminal', null],
     ])
   })
@@ -22,6 +23,7 @@ describe('tools', () => {
       ['antigravity', null, false],
       ['pi', '@earendil-works/pi-coding-agent', true],
       ['deepseek', '@deepseek-ai/dsh', true],
+      ['grok', '@xai-official/grok', true],
     ])
     expect(getCodingTool('codex').npmPackage).toBe('@openai/codex')
     expect(() => getCodingTool('shell' as never)).toThrow(/Unknown coding tool/)
@@ -35,6 +37,7 @@ describe('tools', () => {
       ['antigravity', '1.5.1'],
       ['pi', '1.1.0'],
       ['deepseek', '0.4.0-rc.1'],
+      ['grok', '1.0.92'],
     ])
   })
 
@@ -50,6 +53,7 @@ describe('tools', () => {
       'antigravity',
       'pi',
       'deepseek',
+      'grok',
     ])
     expect(TOOLS.filter((tool) => tool.command !== null).map((tool) => tool.id)).toEqual([
       ...CODING_TOOL_IDS,

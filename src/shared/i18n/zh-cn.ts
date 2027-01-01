@@ -1268,6 +1268,7 @@ export const zhCN: Messages = {
         antigravity: 'Google AI',
         pi: 'Pi 供应商',
         deepseek: 'DeepSeek 账号',
+        grok: 'Grok 账号',
       },
     },
     skills: {

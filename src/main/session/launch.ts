@@ -8,7 +8,10 @@ import {
   agentLaunchArguments,
   ANTIGRAVITY_SERVER_ARGUMENTS,
   DEEPSEEK_SERVER_ARGUMENTS,
+  extraArgumentKinds,
+  GROK_SERVER_ARGUMENTS,
   skipsPermissions,
+  YOLO_ARGUMENTS,
 } from '../../shared/launch-command'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import { HOOK_EVENTS, HOOT_ENV, MODEL_SWITCH_EVENT } from '../../shared/hoot-cli'
@@ -41,7 +44,7 @@ import { belowMinimumVersion, minimumVersionText } from '../../shared/agents'
 import { messages } from '../../shared/i18n/messages'
 import { findAgentCommand } from '../agents/agent-command'
 import type { CodexTrust } from '../agents/codex-options'
-import { setEnvVariable, type Env } from '../env/env'
+import { removeEnvVariable, setEnvVariable, type Env } from '../env/env'
 import {
   buildSessionEnv,
   type HootCliEnvOptions,
@@ -73,6 +76,7 @@ import {
   type DeepSeekPatchRow,
 } from './deepseek-session'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig, openCodeShownFilePath } from './opencode-plugin'
+import { buildGrokConfigEnv, GROK_KEY_ENV, prepareGrokHome, type GrokHome } from './grok-session'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
 import { SessionError, type SessionLaunch } from './session-manager'
 
@@ -688,6 +692,131 @@ async function antigravityLaunch(
 }
 
 /**
+ * What a Grok Build session runs: Hoot's ACP program (see src/acp), which
+ * starts `grok agent --no-leader stdio` and shows it in the chat view and
+ * fallback terminal, by the user's Node.js. `agent` options go between
+ * `--no-leader` and `stdio`: `--always-approve` while YOLO mode is on, and
+ * the user's extra arguments. Model and effort go over ACP, and the session's
+ * own updater is off through `GROK_CONFIG` where Hoot keeps it up to date.
+ * On a provider of the user's, the session runs with a mirror of the user's
+ * Grok Build folder of its own (see `prepareGrokHome`), which its cleanup
+ * removes, and with the provider's configuration and key.
+ */
+/** Whether extra arguments of Grok Build enable always-approve (YOLO) mode on their own. */
+function skipsGrokPermissions(args: readonly string[]): boolean {
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index] ?? ''
+    if (argument === '--always-approve' || argument === '--yolo') return true
+    if (argument === '--permission-mode') {
+      if (args[index + 1] === 'bypassPermissions') return true
+      index += 1
+    } else if (argument === '--permission-mode=bypassPermissions') {
+      return true
+    }
+  }
+  return false
+}
+
+async function grokLaunch(
+  context: LaunchContext,
+  program: CommandProgram,
+  env: Env,
+  { yoloMode, agent }: { yoloMode: boolean; agent: AgentLaunchSettings },
+  chat: ChatLaunch | null,
+): Promise<SessionLaunch> {
+  const node = await findCommand(process.platform === 'win32' ? 'node.exe' : 'node', env)
+  if (node === null) {
+    throw new SessionError(messages().agents.programs.nodeNotOnPath(program.file))
+  }
+  removeEnvVariable(env, GROK_KEY_ENV)
+  const { provider } = context
+  const kinds = extraArgumentKinds('grok', agent.extraArgs)
+  const addYolo = yoloMode && !kinds.permission
+  const skips = addYolo || skipsGrokPermissions(agent.extraArgs)
+  const disableAutoUpdate = !context.updatesItself('grok')
+  const args = [
+    ...program.args,
+    ...GROK_SERVER_ARGUMENTS.slice(0, 2),
+    ...(addYolo ? YOLO_ARGUMENTS.grok : []),
+    ...agent.extraArgs,
+    ...GROK_SERVER_ARGUMENTS.slice(2),
+  ]
+  let custom: GrokHome | null = null
+  let reported: string | null = null
+  let model: string | null = agent.model
+  if (provider !== null && provider.own === null) {
+    const catalogs = context.catalogs()
+    const listed = agentModels('grok', provider, catalogs).map(bareModel)
+    const wanted = bareModel(agent.model ?? providerFirstModel('grok', provider, catalogs) ?? '')
+    const models = [...new Set([...listed, ...(wanted === '' ? [] : [wanted])])]
+    const given =
+      models.length === 0
+        ? null
+        : await prepareGrokHome({
+            home: context.home,
+            env,
+            folder: context.settingsFolder,
+            sessionId: context.hoot.sessionId,
+            provider,
+            models,
+            model: wanted === '' ? null : wanted,
+            catalogs,
+            skills: context.skills,
+            disableAutoUpdate,
+          })
+    if (given === null) {
+      const { label } = getTool('grok')
+      throw new SessionError(messages().agents.cannotRunProvider(label, provider.name))
+    }
+    custom = given
+    reported = reportedProvider(provider)
+    model = wanted === '' ? null : wanted
+  }
+  const session: AcpSession = {
+    tool: 'grok',
+    file: program.file,
+    args,
+    conversation: chat?.resume === true ? chat.conversationId : null,
+    provider: reported,
+    reportedAs: reported,
+    model,
+    effort: agent.effort,
+    skipsPermissions: skips,
+    ...(custom !== null && { modelMap: custom.keyByModelId }),
+    message: chat?.firstMessage === undefined ? null : withoutNul(chat.firstMessage),
+    words: acpWords(),
+  }
+  let launchEnv = env
+  if (custom !== null) {
+    launchEnv = custom.env
+  } else {
+    const skillDirs = [...new Set(context.skills.map((skill) => path.dirname(skill)))]
+    if (disableAutoUpdate || skillDirs.length > 0) {
+      const config = buildGrokConfigEnv({
+        defaultModelKey: null,
+        disableAutoUpdate,
+        skillDirs,
+        existing: env,
+      })
+      launchEnv = { ...env }
+      setEnvVariable(launchEnv, 'GROK_CONFIG', config.GROK_CONFIG)
+    }
+  }
+  return {
+    file: node,
+    args: [context.acpProgram, JSON.stringify(session)],
+    env: launchEnv,
+    chatView: true,
+    ...(custom !== null && {
+      cleanup: () => rmSync(custom.cleanupDir, { recursive: true, force: true }),
+      cleanupPaths: [custom.cleanupDir],
+    }),
+    ...(chat?.firstMessage !== undefined &&
+      givesWork(chat.firstMessage) && { sendsFirstMessage: true }),
+  }
+}
+
+/**
  * What a DeepSeek Harness session runs: Hoot's own program (see src/acp),
  * which starts the harness as a server for the Agent Client Protocol and
  * shows it in the terminal and the chat view, by the user's Node.js, which
@@ -855,8 +984,8 @@ function picksServer(extraArgs: readonly string[]): boolean {
   )
 }
 
-/** The tools whose own command their sessions run: all but Antigravity CLI and DeepSeek Harness (see `antigravityLaunch` and `deepSeekLaunch`). */
-type CommandToolId = Exclude<CodingToolId, 'deepseek' | 'antigravity'>
+/** The tools whose own command their sessions run: all but Antigravity CLI, DeepSeek Harness and Grok Build (see `antigravityLaunch`, `deepSeekLaunch` and `grokLaunch`). */
+type CommandToolId = Exclude<CodingToolId, 'deepseek' | 'antigravity' | 'grok'>
 
 /**
  * The arguments that continue a chat's conversation: Claude Code's
@@ -1034,6 +1163,7 @@ export async function resolveLaunch(
   }
   if (tool.id === 'deepseek') return deepSeekLaunch(context, program, env, launch, chat)
   if (tool.id === 'antigravity') return antigravityLaunch(context, program, env, launch, chat)
+  if (tool.id === 'grok') return grokLaunch(context, program, env, launch, chat)
   if (tool.id === 'opencode') {
     const settings = await openCodeCliConfig({
       env: login.env,

@@ -44,6 +44,7 @@ import {
   OWN_PROVIDER_IDS,
   providerFirstModel,
   providerFormat,
+  reportedProvider,
 } from '../shared/providers'
 import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
@@ -66,6 +67,7 @@ import { claudeManagedSettingsPath, readClaudeLaunchOptions } from './agents/cla
 import { readCodexConfig, readCodexLaunchOptions, readCodexTrust } from './agents/codex-options'
 import { readAntigravityLaunchOptions } from './agents/antigravity'
 import { readDeepSeekLaunchOptions } from './agents/deepseek'
+import { readGrokLaunchOptions } from './agents/grok'
 import { readPiLaunchOptions } from './agents/pi'
 import { fetchAgentRelease } from './agents/latest-version'
 import { fetchReleases } from './agents/releases'
@@ -953,6 +955,9 @@ const agents = new AgentService({
       const patch = deepSeekModelsPatch(baseDeepSeekPlugin)
       return readDeepSeekLaunchOptions({ command, env, home: os.homedir(), patch })
     }
+    if (tool === 'grok') {
+      return readGrokLaunchOptions({ command, env, home: os.homedir() })
+    }
     return readCodexLaunchOptions({ command, env, home: os.homedir() })
   },
 })
@@ -1745,6 +1750,17 @@ function startWithDatabase(database: DatabaseSync): void {
       const picked = bareModel(model ?? providerFirstModel('deepseek', provider, catalogs) ?? '')
       if (picked === '') return null
       return { tool: 'deepseek', provider: deepSeekRoute(provider), model: picked }
+    }
+    if (tool === 'grok') {
+      const sessionProvider = sessions.providerIdOf(id) ?? OWN_PROVIDER_IDS.grok
+      if (providerId !== sessionProvider) return null
+      if (provider.own !== null) {
+        if (model === null) return null
+        return { tool: 'grok', provider: null, model: bareModel(model) }
+      }
+      const picked = bareModel(model ?? providerFirstModel('grok', provider, catalogs) ?? '')
+      if (picked === '') return null
+      return { tool: 'grok', provider: reportedProvider(provider), model: picked }
     }
     return null
   }

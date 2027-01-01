@@ -4,6 +4,7 @@ import type { CodingToolId } from '../../shared/tools'
 import type { Env } from '../env/env'
 import { commandProgram, type CommandProgram } from '../tools/command-program'
 import { withoutAntigravityUpdates } from './antigravity'
+import { withoutGrokUpdates } from './grok'
 import { runCommand } from './processes'
 import { terminalText } from './terminal-text'
 
@@ -76,8 +77,9 @@ export async function readVersion(
 
 /**
  * Reads the version an agent's command reports (see `readVersion`), with the
- * login shell environment `env`, but for Antigravity CLI, which would
- * otherwise update itself even on a run that only says its version.
+ * login shell environment `env`, but for Antigravity CLI and Grok Build,
+ * which would otherwise update themselves even on a run that only says its
+ * version.
  */
 export function readAgentVersion(
   tool: CodingToolId,
@@ -87,6 +89,11 @@ export function readAgentVersion(
   platform: NodeJS.Platform = process.platform,
   timeoutMs = VERSION_TIMEOUT_MS,
 ): Promise<VersionReading> {
-  const runEnv = tool === 'antigravity' ? withoutAntigravityUpdates(env) : env
+  const runEnv =
+    tool === 'antigravity'
+      ? withoutAntigravityUpdates(env)
+      : tool === 'grok'
+        ? withoutGrokUpdates(env)
+        : env
   return readVersion(command, runEnv, cwd, platform, timeoutMs)
 }

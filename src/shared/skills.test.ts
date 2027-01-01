@@ -5,11 +5,20 @@ import {
   MAX_SKILL_SOURCE_LENGTH,
   namesSkillSource,
   placeHasSkill,
+  SKILL_FOLDERS,
   skillFolderName,
   withSkill,
   type InstalledSkill,
   type SkillPlace,
 } from './skills'
+import { CODING_TOOL_IDS } from './tools'
+
+describe('SKILL_FOLDERS', () => {
+  it('gives every agent but Claude Code the folder the others share', () => {
+    expect(SKILL_FOLDERS.shared).toEqual(CODING_TOOL_IDS.filter((tool) => tool !== 'claude'))
+    expect(SKILL_FOLDERS.claude).toEqual(['claude'])
+  })
+})
 
 function skill(name: string): InstalledSkill {
   return {

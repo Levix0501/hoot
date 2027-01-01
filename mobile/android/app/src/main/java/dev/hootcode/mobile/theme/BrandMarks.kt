@@ -46,6 +46,9 @@ private val MARKS: Map<String, Mark> = mapOf(
     "antigravity" to Mark(24f, 24f, 0f, listOf(
         MarkPath("M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z", "#3186FF"),
     )),
+    "grok" to Mark(24f, 24f, 0f, listOf(
+        MarkPath("M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z", null),
+    )),
 )
 
 private fun parseColor(fill: String?): Color? = when (fill) {

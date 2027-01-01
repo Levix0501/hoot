@@ -2070,6 +2070,230 @@ describe('resolveLaunch', () => {
     expect(own.env).not.toHaveProperty('HOOT_PROVIDER_KEY')
   })
 
+  it("runs Grok Build in Hoot's program, which is given all the session starts with", async () => {
+    const node = path.dirname(process.execPath)
+    const loginEnv = { PATH: onPath(node, bin, '/usr/bin') }
+    await writeNodeCommand(path.join(bin, 'grok'), '')
+    const grok = program(bin, 'grok')
+    const own = { ...context(loginEnv), provider: ownProvider('grok') }
+    /** What a launch gives Hoot's program, and where that is. */
+    const given = ({ file, args }: { file: string; args: string[] }) => {
+      expect(samePath(file, path.join(node, path.basename(process.execPath)))).toBe(true)
+      expect(args).toEqual([acpProgram, expect.any(String)])
+      return JSON.parse(args[1]!) as AcpSession
+    }
+
+    // On its own models, acting without asking while YOLO mode is on.
+    const launch = await resolveLaunch(own, 'grok', project)
+    expect(given(launch)).toEqual({
+      tool: 'grok',
+      file: grok.file,
+      args: [...grok.args, 'agent', '--no-leader', '--always-approve', 'stdio'],
+      conversation: null,
+      provider: null,
+      reportedAs: null,
+      model: null,
+      effort: null,
+      skipsPermissions: true,
+      message: null,
+      words: {
+        starting: 'Starting',
+        working: 'Working',
+        stopped: 'Interrupted',
+        compacted: 'Conversation compacted',
+        allow: 'Allow',
+        deny: 'Deny',
+        approvePlan: 'Approve',
+        keepPlanning: 'Keep planning',
+        model: 'Model',
+        effort: 'Effort',
+      },
+    })
+    expect(launch.chatView).toBe(true)
+    expect(launch.cleanup).toBeUndefined()
+    expect(launch.env).not.toHaveProperty('GROK_HOME')
+    expect(JSON.parse(launch.env.GROK_CONFIG!)).toEqual({
+      skills: { paths: [path.dirname(browserSkill)] },
+    })
+
+    // Asking, with a model and effort of its own, which its agent takes over ACP.
+    const agent = { model: 'grok-4.5', effort: 'high', extraArgs: ['--verbose'] }
+    const asking = { ...context(loginEnv, { grok: agent }, false), skills: [] }
+    const asked = await resolveLaunch({ ...asking, provider: ownProvider('grok') }, 'grok', project)
+    expect(given(asked)).toMatchObject({
+      args: [...grok.args, 'agent', '--no-leader', '--verbose', 'stdio'],
+      model: 'grok-4.5',
+      effort: 'high',
+      skipsPermissions: false,
+    })
+    expect(asked.env).not.toHaveProperty('GROK_CONFIG')
+    // Extra arguments of the user's that approve on their own stay theirs, and
+    // Hoot's session still tracks that permissions are skipped.
+    const always = { extraArgs: ['--always-approve'] }
+    const approving = await resolveLaunch(
+      {
+        ...context(loginEnv, { grok: always }, false),
+        provider: ownProvider('grok'),
+        skills: [],
+      },
+      'grok',
+      project,
+    )
+    expect(given(approving)).toMatchObject({
+      args: [...grok.args, 'agent', '--no-leader', '--always-approve', 'stdio'],
+      skipsPermissions: true,
+    })
+    const gated = await resolveLaunch(
+      {
+        ...context(loginEnv, { grok: { extraArgs: ['--permission-mode', 'default'] } }),
+        provider: ownProvider('grok'),
+        skills: [],
+      },
+      'grok',
+      project,
+    )
+    expect(given(gated)).toMatchObject({
+      args: [...grok.args, 'agent', '--no-leader', '--permission-mode', 'default', 'stdio'],
+      skipsPermissions: false,
+    })
+    // Hoot's built-in skills reach own-account sessions through GROK_CONFIG as well.
+    const withSkills = await resolveLaunch(
+      {
+        ...own,
+        skills: ['/hoot/skills/browser', '/hoot/skills/notes'],
+      },
+      'grok',
+      project,
+    )
+    expect(JSON.parse(withSkills.env.GROK_CONFIG!)).toEqual({
+      skills: { paths: ['/hoot/skills'] },
+    })
+
+    // A chat gone on with, and a new one's first message with the rest.
+    const resumed = await resolveLaunch(own, 'grok', project, null, {
+      conversationId: 'c-1',
+      resume: true,
+    })
+    expect(given(resumed)).toMatchObject({ conversation: 'c-1' })
+    const started = await resolveLaunch(own, 'grok', project, null, {
+      conversationId: null,
+      resume: false,
+      firstMessage: 'Fix it,\0 please.',
+    })
+    expect(given(started)).toMatchObject({ conversation: null, message: 'Fix it, please.' })
+    expect(started.sendsFirstMessage).toBe(true)
+
+    // Its Node.js runs Hoot's program too.
+    const withoutNode = path.join(root, 'without-node')
+    await writeNodeCommand(path.join(withoutNode, 'grok'), '')
+    // On Windows the stand-in links Node.js beside it, where this PATH is to have none.
+    fs.rmSync(path.join(withoutNode, 'node.exe'), { force: true })
+    await expect(
+      resolveLaunch(
+        {
+          ...own,
+          getLoginEnvironment: async () => ({ env: { PATH: withoutNode }, error: null }),
+        },
+        'grok',
+        project,
+      ),
+    ).rejects.toThrow(/is not on PATH/)
+  })
+
+  it("runs Grok Build on its session's provider, whose key is in a variable of Hoot's own", async () => {
+    const loginEnv = {
+      PATH: onPath(bin, path.dirname(process.execPath), '/usr/bin'),
+      XAI_API_KEY: "xai-the-user's",
+      // As a Hoot started from such a session of Hoot's has it.
+      HOOT_PROVIDER_KEY: 'sk-elsewhere',
+    }
+    await writeNodeCommand(path.join(bin, 'grok'), '')
+    const provider: Provider = {
+      id: 'p-relay',
+      name: 'Relay',
+      presetId: null,
+      planId: null,
+      apiKey: 'sk-relay',
+      keyHeader: 'x-api-key',
+      urls: { anthropic: 'https://relay.example.com/' },
+      models: ['qwen3.8-max', 'deepseek-v4-pro[1m]'],
+      cloud: null,
+      own: null,
+    }
+    const home = path.join(settingsFolder(), `${hoot.sessionId}.grok-home`)
+    const start = (agent: Partial<AgentLaunchSettings>, on = provider) =>
+      resolveLaunch(
+        { ...context(loginEnv, { grok: agent }), provider: on, skills: [] },
+        'grok',
+        project,
+      )
+    const launch = await start({ effort: 'high' })
+    expect(JSON.parse(launch.args[1]!)).toMatchObject({
+      tool: 'grok',
+      provider: 'hoot-p-relay',
+      reportedAs: 'hoot-p-relay',
+      model: 'qwen3.8-max',
+      effort: 'high',
+      modelMap: {
+        'qwen3.8-max': 'hoot-qwen3.8-max',
+        'deepseek-v4-pro': 'hoot-deepseek-v4-pro',
+      },
+    })
+    expect(launch.env).toMatchObject({
+      GROK_HOME: home,
+      HOOT_PROVIDER_KEY: 'sk-relay',
+    })
+    expect(launch.env).not.toHaveProperty('XAI_API_KEY')
+    expect(JSON.parse(launch.env.GROK_CONFIG!)).toEqual({
+      models: { default: 'hoot-qwen3.8-max', session_summary: 'hoot-qwen3.8-max' },
+    })
+    const toml = parseToml(fs.readFileSync(path.join(home, 'config.toml'), 'utf8'))
+    expect(toml.model_providers).toEqual({
+      hoot: {
+        base_url: 'https://relay.example.com/v1',
+        api_backend: 'messages',
+        env_key: 'HOOT_PROVIDER_KEY',
+        extra_headers: { 'anthropic-version': '2023-06-01' },
+        env_http_headers: { 'x-api-key': 'HOOT_PROVIDER_KEY' },
+      },
+    })
+    expect(toml.model).toEqual({
+      'hoot-qwen3.8-max': {
+        model: 'qwen3.8-max',
+        name: 'qwen3.8-max',
+        model_provider: 'hoot',
+      },
+      'hoot-deepseek-v4-pro': {
+        model: 'deepseek-v4-pro',
+        name: 'deepseek-v4-pro',
+        model_provider: 'hoot',
+      },
+    })
+    expect(launch.args[1]).not.toContain('sk-relay')
+    expect(launch.cleanupPaths).toEqual([home])
+    launch.cleanup?.()
+    expect(fs.existsSync(home)).toBe(false)
+
+    // A model picked on the provider starts with it.
+    const picked = await start({ model: 'deepseek-v4-pro[1m]' })
+    expect(JSON.parse(picked.args[1]!)).toMatchObject({ model: 'deepseek-v4-pro' })
+    expect(JSON.parse(picked.env.GROK_CONFIG!)).toMatchObject({
+      models: { default: 'hoot-deepseek-v4-pro', session_summary: 'hoot-deepseek-v4-pro' },
+    })
+    picked.cleanup?.()
+
+    await expect(start({}, { ...provider, urls: {} })).rejects.toThrow(
+      new SessionError('Grok Build cannot run Relay.'),
+    )
+    expect(fs.existsSync(home)).toBe(false)
+    // On its own models no folder or key of Hoot's is made.
+    const own = await start({}, ownProvider('grok'))
+    expect(own.env).not.toHaveProperty('GROK_HOME')
+    expect(own.env).not.toHaveProperty('GROK_CONFIG')
+    expect(own.env).not.toHaveProperty('HOOT_PROVIDER_KEY')
+    expect(own.env.XAI_API_KEY).toBe("xai-the-user's")
+  })
+
   it('refuses a tool that is not on the login shell PATH', async () => {
     await expect(resolveLaunch(context({ PATH: '/usr/bin' }), 'opencode', project)).rejects.toThrow(
       'OpenCode is not installed. Install it on the Harnesses page.',
@@ -2081,8 +2305,9 @@ describe('resolveLaunch', () => {
     await writeNodeCommand(path.join(bin, 'opencode'), '')
     await writeNodeCommand(path.join(bin, 'agy'), '')
     await writeNodeCommand(path.join(bin, 'pi'), '')
+    await writeNodeCommand(path.join(bin, 'grok'), '')
     try {
-      for (const tool of ['claude', 'codex', 'opencode', 'antigravity', 'pi'] as const) {
+      for (const tool of ['claude', 'codex', 'opencode', 'antigravity', 'pi', 'grok'] as const) {
         notUpdatingThemselves.add(tool)
       }
       const claude = await resolveLaunch(context(loginEnv), 'claude', project)
@@ -2102,6 +2327,8 @@ describe('resolveLaunch', () => {
       expect(agy.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
       const pi = await resolveLaunch(context(loginEnv), 'pi', project)
       expect(pi.env.PI_SKIP_VERSION_CHECK).toBe('1')
+      const grok = await resolveLaunch({ ...context(loginEnv), skills: [] }, 'grok', project)
+      expect(JSON.parse(grok.env.GROK_CONFIG!)).toEqual({ cli: { auto_update: false } })
     } finally {
       notUpdatingThemselves.clear()
     }
@@ -2113,6 +2340,8 @@ describe('resolveLaunch', () => {
     expect(agy.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
     const pi = await resolveLaunch(context(loginEnv), 'pi', project)
     expect(pi.env).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
+    const grok = await resolveLaunch({ ...context(loginEnv), skills: [] }, 'grok', project)
+    expect(grok.env).not.toHaveProperty('GROK_CONFIG')
   })
 
   it('runs an agent that its official installer put in a folder the login shell PATH lacks', async () => {

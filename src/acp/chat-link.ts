@@ -86,7 +86,7 @@ export class ChatLink {
     private readonly conversation: Conversation,
     private readonly session: Session,
     private readonly terminal: Terminal,
-    private readonly tool: 'deepseek' | 'antigravity' = 'deepseek',
+    private readonly tool: 'deepseek' | 'antigravity' | 'grok' = 'deepseek',
   ) {}
 
   start(): void {

@@ -941,6 +941,68 @@ describe('the upgrade to the order of agents', () => {
   })
 })
 
+describe('the upgrade to Grok Build', () => {
+  it('keeps each chat’s effort and each agent’s place, and takes Grok Build as a harness', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 27))
+    db.exec(`
+      INSERT INTO chats (
+        id, tool_id, folder, conversation_id, title, has_messages, created_at, opened_at,
+        project_root, provider_id, model, agent_id, archived_at, effort
+      ) VALUES
+        ('chat-1', 'deepseek', '/w', 'c-1', 'Fix it', 1, 10, 20, '/w', 'p', 'm', 'a-1', 30, 'high'),
+        ('chat-2', 'claude', '/w', NULL, '', 0, 11, 21, NULL, NULL, NULL, NULL, NULL, NULL);
+      INSERT INTO agents (
+        id, harness, provider_id, name, enabled, model, effort, extra_args, created_at,
+        model_map, list_position
+      ) VALUES
+        ('a-1', 'deepseek', 'p', 'Main', 1, 'm', 'high', '["--verbose"]', 15, '{}', 2),
+        ('a-2', 'claude', 'q', NULL, 0, NULL, NULL, '[]', 12, '{}', 0);
+    `)
+    const chats = db.prepare('SELECT * FROM chats ORDER BY id').all()
+    const agents = db.prepare('SELECT * FROM agents ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
+    expect(db.prepare('SELECT * FROM agents ORDER BY id').all()).toEqual(agents)
+    expect(db.prepare("SELECT effort FROM chats WHERE id = 'chat-1'").get()).toEqual({
+      effort: 'high',
+    })
+    expect(db.prepare('SELECT id FROM agents ORDER BY list_position').all()).toEqual([
+      { id: 'a-2' },
+      { id: 'a-1' },
+    ])
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'chats' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([{ name: 'chats_by_opened' }, { name: 'chats_by_worktree' }])
+    // A chat and an agent of Grok Build's, which were refused before.
+    db.exec(
+      "INSERT INTO chats (id, tool_id, folder, created_at, opened_at) VALUES ('chat-3', 'grok', '/w', 40, 40)",
+    )
+    db.exec(
+      "INSERT INTO agents (id, harness, provider_id, created_at, list_position) VALUES ('a-3', 'grok', 'grok-account', 40, 3)",
+    )
+    expect(db.prepare("SELECT tool_id FROM chats WHERE id = 'chat-3'").get()).toEqual({
+      tool_id: 'grok',
+    })
+    expect(() =>
+      db.exec(
+        "INSERT INTO chats (id, tool_id, folder, created_at, opened_at) VALUES ('chat-4', 'nope', '/w', 41, 41)",
+      ),
+    ).toThrow(/CHECK constraint/)
+    expect(() =>
+      db.exec(
+        "INSERT INTO agents (id, harness, provider_id, created_at) VALUES ('a-4', 'nope', 'p', 41)",
+      ),
+    ).toThrow(/CHECK constraint/)
+    db.close()
+  })
+})
+
 describe('migrate', () => {
   it('does nothing to a database at the latest version', () => {
     const db = new DatabaseSync(':memory:')

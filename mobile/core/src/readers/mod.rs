@@ -1,10 +1,11 @@
-//! The six coding agents' conversation readers, and what the chat view asks
+//! The seven coding agents' conversation readers, and what the chat view asks
 //! them: port of `hoot/src/renderer/lib/chat-readers.ts`.
 
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod deepseek;
+pub mod grok;
 pub mod opencode;
 pub mod parts;
 pub mod pi;
@@ -51,6 +52,11 @@ pub fn reader_meta(tool: ToolId) -> Option<ReaderMeta> {
             shows_first: true,
             has_ask_card: true,
         },
+        ToolId::Grok => ReaderMeta {
+            takes_all_commands: true,
+            shows_first: true,
+            has_ask_card: true,
+        },
         ToolId::Shell => return None,
     };
     Some(meta)
@@ -65,6 +71,7 @@ pub fn items_of_tool(tool: ToolId, rows: &[ChatViewRow], busy: bool) -> Vec<Chat
         ToolId::Antigravity => antigravity::antigravity_items(rows, busy),
         ToolId::Pi => pi::pi_items(rows, busy),
         ToolId::DeepSeek => deepseek::deepseek_items(rows, busy),
+        ToolId::Grok => grok::grok_items(rows, busy),
         ToolId::Shell => Vec::new(),
     }
 }
@@ -78,6 +85,7 @@ pub fn ask_card_of(tool: ToolId, ask: &ChatViewAsk) -> Option<AskCard> {
         ToolId::Antigravity => Some(antigravity::antigravity_ask_card(ask)),
         ToolId::Pi => None,
         ToolId::DeepSeek => Some(deepseek::deepseek_ask_card(ask)),
+        ToolId::Grok => Some(grok::grok_ask_card(ask)),
         ToolId::Shell => None,
     }
 }

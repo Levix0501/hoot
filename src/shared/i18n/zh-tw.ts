@@ -1267,6 +1267,7 @@ export const zhTW: Messages = {
         antigravity: 'Google AI',
         pi: 'Pi 供應商',
         deepseek: 'DeepSeek 帳號',
+        grok: 'Grok 帳號',
       },
     },
     skills: {

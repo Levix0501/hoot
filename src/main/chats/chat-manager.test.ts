@@ -2069,6 +2069,38 @@ describe('ChatManager', () => {
     expect(manager.get(saved.id)).toBeUndefined()
   })
 
+  it('goes on in the conversation Hoot’s program for Grok Build tells of, and reads none', async () => {
+    const folder = worktreeFolder('fix-login-bug')
+    const saved = manager.createSavedSession('/work/project', folder, agentOf('grok'))
+    await start(saved.id)
+    manager.noteHookEvent(saved.id, messageIn('grok-one', folder))
+    manager.setTitle(saved.id, 'Fix the login')
+    manager.noteHookEvent(saved.id, messageIn('grok-two', folder))
+    manager.sessionEnded(endedSaved(saved.id, folder, 'grok'))
+    await manager.flush()
+    const again = await restarted()
+    expect(again.get(saved.id)).toMatchObject({
+      conversationId: 'grok-two',
+      title: 'Fix the login',
+      hasMessages: true,
+    })
+    expect((await again.prepareSession(saved.id))?.launch).toEqual({
+      conversationId: 'grok-two',
+      resume: true,
+    })
+    // No other session takes its conversation up, so nothing of it need be kept.
+    await again.delete(saved.id)
+    expect(again.get(saved.id)).toBeUndefined()
+  })
+
+  it('removes a Grok Build session that never got a message when its agent ends', async () => {
+    const saved = create(agentOf('grok'))
+    await start(saved.id)
+    manager.sessionEnded(ended(saved.id, 'grok'))
+    await manager.flush()
+    expect(manager.get(saved.id)).toBeUndefined()
+  })
+
   it('lists none of the earlier conversations of a worktree as a session of its own', async () => {
     const folder = worktreeFolder('fix-login-bug')
     conversations.codex = outside

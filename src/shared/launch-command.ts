@@ -8,6 +8,13 @@ export const DEEPSEEK_SERVER_ARGUMENTS = ['--profile', 'acp'] as const
 export const ANTIGRAVITY_SERVER_ARGUMENTS = ['acp'] as const
 
 /**
+ * The arguments that have Grok Build be a server for the Agent Client
+ * Protocol, as Hoot's sessions run it. Options of its `agent` subcommand go
+ * between `--no-leader` and `stdio`.
+ */
+export const GROK_SERVER_ARGUMENTS = ['agent', '--no-leader', 'stdio'] as const
+
+/**
  * The arguments that make an agent act without asking for approval; none for
  * Pi, which never asks before it uses a tool, and for DeepSeek Harness, which
  * takes it from its environment (see `DEEPSEEK_YOLO_ENV` in the main process).
@@ -19,6 +26,7 @@ export const YOLO_ARGUMENTS: Readonly<Record<CodingToolId, readonly string[]>> =
   antigravity: ['--dangerously-skip-permissions'],
   pi: [],
   deepseek: [],
+  grok: ['--always-approve'],
 }
 
 /**
@@ -29,6 +37,7 @@ const PICKED_WITHOUT_ARGUMENTS: ReadonlySet<CodingToolId> = new Set([
   'opencode',
   'antigravity',
   'deepseek',
+  'grok',
 ])
 
 /** Which of an agent's own launch settings its extra arguments already decide. */
@@ -120,6 +129,17 @@ export function extraArgumentKinds(
       case 'deepseek':
         // It has none for them over the protocol.
         break
+      case 'grok':
+        if (
+          option === '--always-approve' ||
+          option === '--yolo' ||
+          option === '--permission-mode'
+        ) {
+          kinds.permission = true
+        } else if (option === '-m' || option === '--model') {
+          kinds.model = true
+        }
+        break
     }
   }
   return kinds
@@ -142,6 +162,7 @@ export function effortArguments(tool: CodingToolId, effort: string): string[] {
     case 'opencode':
     case 'antigravity':
     case 'deepseek':
+    case 'grok':
       return []
   }
 }
@@ -251,7 +272,9 @@ export function commandSegments(input: {
       ? DEEPSEEK_SERVER_ARGUMENTS
       : tool === 'antigravity'
         ? ANTIGRAVITY_SERVER_ARGUMENTS
-        : []),
+        : tool === 'grok'
+          ? GROK_SERVER_ARGUMENTS.slice(0, 2)
+          : []),
   ]
   const segments: CommandSegment[] = [{ kind: 'program', args: runs, text: runs.join(' ') }]
   const picksWithoutArguments = PICKED_WITHOUT_ARGUMENTS.has(tool)
@@ -338,5 +361,9 @@ export function commandSegments(input: {
       extraIndex,
     })
   })
+  // Grok Build's `agent` subcommand takes `stdio` after its options.
+  if (tool === 'grok') {
+    segments.push({ kind: 'argument', args: ['stdio'], text: 'stdio' })
+  }
   return segments
 }

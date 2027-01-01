@@ -1314,6 +1314,7 @@ export const tr: Messages = {
         antigravity: 'Google AI',
         pi: 'Pi sağlayıcıları',
         deepseek: 'DeepSeek hesabı',
+        grok: 'Grok hesabı',
       },
     },
     skills: {

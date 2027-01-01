@@ -76,6 +76,26 @@ describe('extraArgumentKinds', () => {
       model: false,
       effort: true,
     })
+    expect(extraArgumentKinds('grok', ['--always-approve'])).toEqual({
+      permission: true,
+      model: false,
+      effort: false,
+    })
+    expect(extraArgumentKinds('grok', ['--yolo'])).toEqual({
+      permission: true,
+      model: false,
+      effort: false,
+    })
+    expect(extraArgumentKinds('grok', ['-m', 'grok-4.5'])).toEqual({
+      permission: false,
+      model: true,
+      effort: false,
+    })
+    expect(extraArgumentKinds('grok', ['--verbose'])).toEqual({
+      permission: false,
+      model: false,
+      effort: false,
+    })
   })
 
   it('does not take the value of a config override for another option', () => {
@@ -158,6 +178,27 @@ describe('commandSegments', () => {
     ])
     expect(agy.slice(2).every((segment) => segment.picked)).toBe(true)
     expect(displayCommand(agy)).toBe('agy acp --dangerously-skip-permissions')
+  })
+
+  it('puts Grok Build’s options between --no-leader and stdio, with its model and effort picked in the conversation', () => {
+    const segments = commandSegments({
+      tool: 'grok',
+      program: 'grok',
+      yoloMode: true,
+      settings: settings({ model: 'grok-4.5', effort: 'high', extraArgs: ['--verbose'] }),
+      modelEfforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEfforts: [],
+    })
+    expect(segments.map((segment) => segment.text)).toEqual([
+      'grok agent --no-leader',
+      '--always-approve',
+      'grok-4.5',
+      'effort high',
+      '--verbose',
+      'stdio',
+    ])
+    expect(segments.slice(2, 4).every((segment) => segment.picked)).toBe(true)
+    expect(displayCommand(segments)).toBe('grok agent --no-leader --always-approve --verbose stdio')
   })
 
   it('shows the chosen model and effort as their arguments', () => {

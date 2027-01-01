@@ -14,6 +14,7 @@ pub enum ToolId {
     Antigravity,
     Pi,
     DeepSeek,
+    Grok,
     Shell,
 }
 
@@ -26,6 +27,7 @@ impl ToolId {
             ToolId::Antigravity => "antigravity",
             ToolId::Pi => "pi",
             ToolId::DeepSeek => "deepseek",
+            ToolId::Grok => "grok",
             ToolId::Shell => "shell",
         }
     }
@@ -38,12 +40,13 @@ impl ToolId {
             "antigravity" => Some(ToolId::Antigravity),
             "pi" => Some(ToolId::Pi),
             "deepseek" => Some(ToolId::DeepSeek),
+            "grok" => Some(ToolId::Grok),
             "shell" => Some(ToolId::Shell),
             _ => None,
         }
     }
 
-    /// Whether this is one of the six coding agents.
+    /// Whether this is one of the seven coding agents.
     pub fn is_coding(self) -> bool {
         self != ToolId::Shell
     }
@@ -57,6 +60,7 @@ impl ToolId {
             ToolId::Antigravity => "Antigravity CLI",
             ToolId::Pi => "Pi",
             ToolId::DeepSeek => "DeepSeek Harness",
+            ToolId::Grok => "Grok Build",
             ToolId::Shell => "Terminal",
         }
     }

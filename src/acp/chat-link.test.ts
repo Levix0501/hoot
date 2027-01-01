@@ -60,7 +60,7 @@ function gone(quit: AbortSignal): Promise<never> {
 }
 
 /** The program, linked to the Hoot that `hoot` gives. */
-function link(hoot: () => Hoot, tool: 'deepseek' | 'antigravity' = 'deepseek') {
+function link(hoot: () => Hoot, tool: 'deepseek' | 'antigravity' | 'grok' = 'deepseek') {
   const client = {
     nextInChatView: (request: unknown): Promise<ChatViewNextAnswer> => {
       const { views, quit } = hoot()
@@ -286,6 +286,17 @@ describe('a DeepSeek Harness session', () => {
     const hoot = startHoot()
     const { conversation, session } = link(() => hoot, 'antigravity')
     await expect.poll(() => hoot.views.list()[SESSION]?.tool).toBe('antigravity')
+    expect(await hoot.views.send(SESSION, 'Check this @/tmp/shot.png')).toBe('sent')
+    expect(session.send).toHaveBeenCalledExactlyOnceWith('Check this', ['/tmp/shot.png'])
+    conversation.setBusy(true)
+    await expect.poll(() => hoot.views.list()[SESSION]?.turn).toBe('1')
+    expect(await hoot.views.stop(SESSION)).toBe('One\n\nTwo')
+  })
+
+  it('connects a Grok Build session, passes attached pictures, and stops its turn', async () => {
+    const hoot = startHoot()
+    const { conversation, session } = link(() => hoot, 'grok')
+    await expect.poll(() => hoot.views.list()[SESSION]?.tool).toBe('grok')
     expect(await hoot.views.send(SESSION, 'Check this @/tmp/shot.png')).toBe('sent')
     expect(session.send).toHaveBeenCalledExactlyOnceWith('Check this', ['/tmp/shot.png'])
     conversation.setBusy(true)

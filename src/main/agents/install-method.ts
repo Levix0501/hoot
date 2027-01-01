@@ -48,6 +48,7 @@ export const OFFICIAL_UPDATE_COMMANDS: Partial<Record<CodingToolId, string>> = {
   opencode: 'upgrade',
   antigravity: 'update',
   pi: 'update',
+  grok: 'update',
 }
 
 async function isExecutable(file: string): Promise<boolean> {
@@ -139,9 +140,11 @@ async function homebrewMethod(target: string): Promise<DetectedInstallMethod | n
  * Codex's is in the `packages/standalone/` folder of where it keeps its files
  * (`CODEX_HOME`, or `~/.codex`), which holds on Windows too; OpenCode's
  * command is `~/.opencode/bin/opencode`; Antigravity CLI's program is
- * `~/.local/bin/agy`, on Windows `%LOCALAPPDATA%\agy\bin\agy.exe`; and Pi's
+ * `~/.local/bin/agy`, on Windows `%LOCALAPPDATA%\agy\bin\agy.exe`; Pi's
  * launcher is beside the folder of its releases, which its installer marks
- * (see `piInstallRoot`). DeepSeek Harness has no such installer.
+ * (see `piInstallRoot`); and Grok Build's command is in the `bin` folder of
+ * where it keeps its files, `$GROK_HOME` or `~/.grok`. DeepSeek Harness has
+ * no such installer.
  */
 async function isOfficialInstallation(
   tool: CodingToolDefinition,
@@ -212,6 +215,18 @@ async function isOfficialInstallation(
       return (await piInstallRoot(target, platform)) !== null
     case 'deepseek':
       return false
+    case 'grok': {
+      const configured = envVariable(context.env, 'GROK_HOME', platform)
+      const grokHome =
+        configured && paths.isAbsolute(configured) ? configured : paths.join(context.home, '.grok')
+      return (
+        samePath(
+          await canonicalPath(paths.dirname(command)),
+          await canonicalPath(paths.join(grokHome, 'bin')),
+          platform,
+        ) && paths.basename(command).toLowerCase() === (platform === 'win32' ? 'grok.exe' : 'grok')
+      )
+    }
   }
 }
 

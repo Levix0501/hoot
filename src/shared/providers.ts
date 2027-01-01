@@ -10,10 +10,10 @@ export type WireFormat = 'anthropic' | 'responses'
 /**
  * The formats in which each agent can run a provider of the user's, the one
  * it takes first leading; an agent with none runs only on its own models.
- * Codex runs a provider at its Responses address alone; OpenCode, Pi and
- * DeepSeek Harness at its Anthropic-compatible one, else at its Responses
- * one; Antigravity CLI runs only the models of the Google account it is
- * signed in with.
+ * Codex runs a provider at its Responses address alone; OpenCode, Pi,
+ * DeepSeek Harness and Grok Build at its Anthropic-compatible one, else at
+ * its Responses one; Antigravity CLI runs only the models of the Google
+ * account it is signed in with.
  */
 export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> = {
   claude: ['anthropic'],
@@ -22,6 +22,7 @@ export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> =
   antigravity: [],
   pi: ['anthropic', 'responses'],
   deepseek: ['anthropic', 'responses'],
+  grok: ['anthropic', 'responses'],
 }
 
 /**
@@ -1260,15 +1261,17 @@ export const OWN_PROVIDER_IDS: Readonly<Record<CodingToolId, string>> = {
   antigravity: 'google-account',
   pi: 'pi-providers',
   deepseek: 'deepseek-account',
+  grok: 'grok-account',
 }
 
 /**
  * An agent's own models: its subscription, for OpenCode the free models it
  * comes with, for Antigravity CLI those of the Google account it is signed
  * in with, for Pi those of the providers it is signed in to or has keys for,
- * and for DeepSeek Harness those of the DeepSeek account it is signed in to
- * or has a key of. Antigravity CLI's are named after Google's AI plans, such
- * as Google AI Pro, which that account may be on, or on none.
+ * for DeepSeek Harness those of the DeepSeek account it is signed in to or
+ * has a key of, and for Grok Build those of the xAI account it is signed in
+ * to or has a key of. Antigravity CLI's are named after Google's AI plans,
+ * such as Google AI Pro, which that account may be on, or on none.
  */
 export function ownProvider(harness: CodingToolId): Provider {
   return {
@@ -1538,6 +1541,37 @@ export function piEffortsOf(model: Pick<CatalogModel, 'efforts'> | null): string
   return PI_THINKING_LEVELS.filter((level) => level !== 'off' && levels.has(level))
 }
 
+/**
+ * The thinking levels Grok Build takes, lowest first: those its models list
+ * by default when they say they think but list none.
+ */
+export const GROK_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'] as const
+
+/**
+ * The effort levels a Grok Build agent offers for a model of a provider of
+ * the user's: those models.dev lists for it that Grok Build takes too, in
+ * Grok Build's order; none for a model models.dev lists none for, which it
+ * then runs without thinking.
+ */
+export function grokEffortsOf(model: Pick<CatalogModel, 'efforts'> | null): string[] {
+  const levels = new Set(model?.efforts ?? [])
+  return GROK_EFFORTS.filter((level) => levels.has(level))
+}
+
+/**
+ * The key under which Grok Build's configuration names a model of a provider
+ * of the user's: `hoot-` and the model's id. Left to the user's own models,
+ * and read back as the model's id alone where Grok Build tells of one.
+ */
+export function grokModelKey(id: string): string {
+  return `hoot-${id}`
+}
+
+/** The model a key of `grokModelKey` stands for; `null` for one of Grok Build's own models. */
+export function grokModelOfKey(key: string): string | null {
+  return key.startsWith('hoot-') && key.length > 5 ? key.slice(5) : null
+}
+
 /** Whether a model's id names one of Claude's, whose limits and effort levels Claude Code knows itself. */
 export function namesClaudeModel(model: string): boolean {
   return /claude-/i.test(model)
@@ -1659,6 +1693,8 @@ export function providerMark(provider: Pick<Provider, 'presetId' | 'own'>): Prov
       return 'pi'
     case 'deepseek':
       return 'deepseek'
+    case 'grok':
+      return 'xai'
     case null:
       return presetById(provider.presetId)?.mark ?? 'custom'
   }

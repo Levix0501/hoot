@@ -8,6 +8,8 @@ import {
   codexDefaultEffort,
   codexEffortsOf,
   deepSeekOwnModel,
+  grokEffortsOf,
+  grokModelOfKey,
   namesClaudeModel,
   openCodeDefaultEffort,
   openCodeEffortsOf,
@@ -71,8 +73,8 @@ export function modelChoices(
  * The effort levels of a model, or of the one an agent made without a model
  * runs, on a provider: on a provider of the user's, those models.dev lists
  * for the model, as each harness takes them (see `claudeEffortsOf`,
- * `codexEffortsOf`, `openCodeEffortsOf` and `piEffortsOf`); on the harness's
- * own models, those its configuration gives the model.
+ * `codexEffortsOf`, `openCodeEffortsOf`, `piEffortsOf` and `grokEffortsOf`);
+ * on the harness's own models, those its configuration gives the model.
  */
 export function effortsOf(
   harness: CodingToolId,
@@ -98,6 +100,8 @@ export function effortsOf(
       case 'pi':
       case 'deepseek':
         return piEffortsOf(listed)
+      case 'grok':
+        return grokEffortsOf(listed)
     }
   }
   const options = state?.launchOptions
@@ -163,6 +167,7 @@ export function defaultEffortOf(
     case 'antigravity':
     case 'pi':
     case 'deepseek':
+    case 'grok':
       return null
   }
 }
@@ -275,6 +280,10 @@ export function hootModelOf(
   }
   if (tool === 'deepseek' && providerId === OWN_PROVIDER_IDS.deepseek) {
     return { providerId, model: deepSeekOwnModel(provider, id) }
+  }
+  if (tool === 'grok' && providerId !== OWN_PROVIDER_IDS.grok) {
+    // On a provider of the user's, its models go by keys Hoot gives them.
+    return { providerId: sessionProviderId ?? providerId, model: grokModelOfKey(id) ?? id }
   }
   return { providerId, model: id }
 }

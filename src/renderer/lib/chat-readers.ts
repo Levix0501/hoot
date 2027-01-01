@@ -11,6 +11,7 @@ import { antigravityAskCard, antigravityItems } from '../../shared/antigravity-c
 import { claudeAskCard, claudeItems } from '../../shared/claude-conversation'
 import { codexAskCard, codexItems } from '../../shared/codex-conversation'
 import { deepSeekAskCard, deepSeekItems } from '../../shared/deepseek-conversation'
+import { grokAskCard, grokItems } from '../../shared/grok-conversation'
 import { openCodeAskCard, openCodeItems } from '../../shared/opencode-conversation'
 import { piItems } from '../../shared/pi-conversation'
 
@@ -59,6 +60,12 @@ export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
   deepseek: {
     items: deepSeekItems,
     askCard: deepSeekAskCard,
+    takesAllCommands: true,
+    showsFirst: true,
+  },
+  grok: {
+    items: grokItems,
+    askCard: grokAskCard,
     takesAllCommands: true,
     showsFirst: true,
   },

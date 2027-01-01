@@ -1307,6 +1307,7 @@ export const ja: Messages = {
         antigravity: 'Google AI',
         pi: 'Pi のプロバイダ',
         deepseek: 'DeepSeek アカウント',
+        grok: 'Grok アカウント',
       },
     },
     skills: {

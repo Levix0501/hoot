@@ -1335,6 +1335,7 @@ export const fr: Messages = {
         antigravity: 'Google AI',
         pi: 'Fournisseurs de Pi',
         deepseek: 'Compte DeepSeek',
+        grok: 'Compte Grok',
       },
     },
     skills: {

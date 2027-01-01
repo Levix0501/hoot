@@ -1295,6 +1295,7 @@ export const ko: Messages = {
         antigravity: 'Google AI',
         pi: 'Pi 제공업체',
         deepseek: 'DeepSeek 계정',
+        grok: 'Grok 계정',
       },
     },
     skills: {

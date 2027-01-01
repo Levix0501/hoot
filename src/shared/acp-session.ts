@@ -5,7 +5,7 @@
  */
 export interface AcpSession {
   /** Which agent runs over ACP; absent for sessions started before Antigravity joined `src/acp`. */
-  tool?: 'deepseek' | 'antigravity'
+  tool?: 'deepseek' | 'antigravity' | 'grok'
   /** The agent's own program, and what it is started with. */
   file: string
   args: string[]
@@ -17,6 +17,12 @@ export interface AcpSession {
   reportedAs: string | null
   /** The model to run, by the agent's own id of it; `null` to leave the agent's default as is. */
   model: string | null
+  /**
+   * For Grok Build on a provider of the user's, the model key of its
+   * `config.toml` for each model, by Hoot's id of the model (see
+   * `grokModelKey`).
+   */
+  modelMap?: Record<string, string>
   /** How much the model is to think, by the agent's own word; `null` for the agent's default. */
   effort: string | null
   /** Whether YOLO mode is active and permission requests should be auto-approved. */

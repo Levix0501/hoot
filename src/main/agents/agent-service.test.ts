@@ -135,6 +135,7 @@ const PACKAGES: Record<NpmAgent, string> = {
   opencode: '@opencode/cli',
   pi: '@earendil-works/pi-coding-agent',
   deepseek: '@deepseek-ai/dsh',
+  grok: '@xai-official/grok',
 }
 
 let root: string

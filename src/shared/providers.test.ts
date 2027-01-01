@@ -19,6 +19,9 @@ import {
   findProvider,
   firstClaudeModel,
   firstCodexModel,
+  grokEffortsOf,
+  grokModelKey,
+  grokModelOfKey,
   isCustomProvider,
   issueAgent,
   leavesRolesToClaude,
@@ -479,6 +482,32 @@ describe("Codex on a provider of the user's", () => {
   })
 })
 
+describe('Grok Build', () => {
+  it('offers the thinking levels it takes, in its order, for a model of a provider of the user’s', () => {
+    expect(
+      grokEffortsOf({ efforts: ['low', 'high', 'xhigh', 'max', 'medium', 'minimal'] }),
+    ).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh'])
+    expect(grokEffortsOf({ efforts: ['none', 'low', 'max'] })).toEqual(['low'])
+    expect(grokEffortsOf({ efforts: [] })).toEqual([])
+    expect(grokEffortsOf(null)).toEqual([])
+  })
+
+  it('names a model of a provider of the user’s under a key of its own, and reads it back', () => {
+    expect(grokModelKey('claude-opus-5-5')).toBe('hoot-claude-opus-5-5')
+    expect(grokModelOfKey('hoot-claude-opus-5-5')).toBe('claude-opus-5-5')
+    expect(grokModelOfKey('grok-4.5')).toBeNull()
+    expect(grokModelOfKey('hoot-')).toBeNull()
+  })
+
+  it('is a harness with a provider of its own, drawn with xAI’s mark', () => {
+    const own = ownProvider('grok')
+    expect(own.id).toBe(OWN_PROVIDER_IDS.grok)
+    expect(providerMark(own)).toBe('xai')
+    expect(ownHarnessOf(OWN_PROVIDER_IDS.grok)).toBe('grok')
+    expect(ownHarnessOf(deepseek.id)).toBeNull()
+  })
+})
+
 describe('presets', () => {
   it('lists makers of models and gateways, each by name, with ids and plans of their own', () => {
     const ids = PROVIDER_PRESETS.map((preset) => preset.id)
@@ -509,11 +538,18 @@ describe('presets', () => {
   })
 
   it('tells which agents can run a preset', () => {
-    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode', 'pi', 'deepseek'])
-    expect(harnesses('openrouter')).toEqual(['claude', 'codex', 'opencode', 'pi', 'deepseek'])
-    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode', 'pi', 'deepseek'])
-    expect(harnesses('openai')).toEqual(['codex', 'opencode', 'pi', 'deepseek'])
-    expect(harnesses('azure')).toEqual(['codex', 'opencode', 'pi', 'deepseek'])
+    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode', 'pi', 'deepseek', 'grok'])
+    expect(harnesses('openrouter')).toEqual([
+      'claude',
+      'codex',
+      'opencode',
+      'pi',
+      'deepseek',
+      'grok',
+    ])
+    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode', 'pi', 'deepseek', 'grok'])
+    expect(harnesses('openai')).toEqual(['codex', 'opencode', 'pi', 'deepseek', 'grok'])
+    expect(harnesses('azure')).toEqual(['codex', 'opencode', 'pi', 'deepseek', 'grok'])
     expect(harnesses('vertex')).toEqual(['claude'])
   })
 

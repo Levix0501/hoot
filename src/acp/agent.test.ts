@@ -103,3 +103,53 @@ it('ends one that does not by itself, and says why one could not be started', as
   const gone = startAgent(path.join(root, 'gone'), [], listening().listener)
   expect(await gone.ended).toEqual({ code: null, errors: expect.stringContaining('ENOENT') })
 })
+
+it('routes unknown requests and notifications to extension handlers without breaking standard ones', async () => {
+  const { listener, told } = listening()
+  const extNotified: { method: string; params: unknown }[] = []
+  const extRequests: { method: string; params: unknown }[] = []
+  const agent = startAgent(
+    process.execPath,
+    agentOf(`
+  if (message.method === 'session/new') {
+    say({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Std' } } } })
+    say({ method: '_x.ai/session_notification', params: { sessionId: 's', kind: 'custom' } })
+    say({ id: 'perm-1', method: 'session/request_permission', params: { sessionId: 's', toolCall: { toolCallId: 'c' }, options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }] } })
+    say({ id: 'ext-1', method: '_x.ai/ask_user_question', params: { sessionId: 's', questions: [] } })
+    globalThis.id = message.id
+    globalThis.replies = {}
+  } else if (message.id === 'perm-1' || message.id === 'ext-1') {
+    globalThis.replies[message.id] = message.result
+    if (globalThis.replies['perm-1'] && globalThis.replies['ext-1']) {
+      say({ id: globalThis.id, result: { sessionId: JSON.stringify(globalThis.replies) } })
+    }
+  }`),
+    {
+      ...listener,
+      extRequested: async (method, params) => {
+        extRequests.push({ method, params })
+        return { outcome: 'accepted', answers: { Q: ['A'] } }
+      },
+      extNotified: (method, params) => {
+        extNotified.push({ method, params })
+      },
+    },
+    { ipc: false },
+  )
+  const begun = await agent.request(acp.methods.agent.session.new, { cwd: root, mcpServers: [] })
+  expect(JSON.parse(begun.sessionId)).toEqual({
+    'perm-1': { outcome: { outcome: 'selected', optionId: 'yes' } },
+    'ext-1': { outcome: 'accepted', answers: { Q: ['A'] } },
+  })
+  expect(told).toEqual([
+    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Std' } },
+  ])
+  expect(extNotified).toEqual([
+    { method: '_x.ai/session_notification', params: { sessionId: 's', kind: 'custom' } },
+  ])
+  expect(extRequests).toEqual([
+    { method: '_x.ai/ask_user_question', params: { sessionId: 's', questions: [] } },
+  ])
+  agent.close()
+  expect(await agent.ended).toEqual({ code: 0, errors: '' })
+})

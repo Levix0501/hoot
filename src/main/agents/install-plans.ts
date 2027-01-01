@@ -30,6 +30,7 @@ const INSTALL_SCRIPTS = {
   opencode: 'curl -fsSL https://opencode.ai/v2/install | bash',
   antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
   pi: 'curl -fsSL https://pi.dev/install.sh | sh',
+  grok: 'curl -fsSL https://x.ai/cli/install.sh | bash',
 } satisfies Partial<Record<CodingToolId, string>>
 
 /**
@@ -41,6 +42,7 @@ const WINDOWS_INSTALL_SCRIPTS: Partial<Record<CodingToolId, string>> = {
   codex: 'irm https://chatgpt.com/codex/install.ps1 | iex',
   antigravity: 'irm https://antigravity.google/cli/install.ps1 | iex',
   pi: 'irm https://pi.dev/install.ps1 | iex',
+  grok: 'irm https://x.ai/cli/unified/install.ps1 | iex',
 }
 
 /**
@@ -162,10 +164,13 @@ export type UninstallPlan =
  * files, and that folder; OpenCode's program and the `opencode2` beside it,
  * which `opencode uninstall` leaves to the user; Antigravity CLI's program,
  * which its installer says to delete for a fresh installation; Pi's launcher,
- * the links to it and its releases (see `piInstallFiles`). Codex's,
- * OpenCode's, Antigravity CLI's and Pi's on Windows are left alone, untried
- * there. `null` where there are none to remove, as for DeepSeek Harness,
- * which has no such installer. Settings, sign-ins and history stay.
+ * the links to it and its releases (see `piInstallFiles`); Grok Build's
+ * commands that lead into `downloads` in where it keeps its files, and that
+ * folder (or its command alone where it does not), outside Windows, leaving
+ * `~/.grok` and its sign-ins and sessions.
+ * Codex's, OpenCode's, Antigravity CLI's and Pi's on Windows are left alone,
+ * untried there. `null` where there are none to remove, as for DeepSeek
+ * Harness, which has no such installer. Settings, sign-ins and history stay.
  */
 async function officialFiles(
   tool: CodingToolId,
@@ -204,6 +209,24 @@ async function officialFiles(
     }
     case 'deepseek':
       return null
+    case 'grok': {
+      if (platform === 'win32') return null
+      const configured = envVariable(env, 'GROK_HOME', platform)
+      const grokHome =
+        configured && paths.isAbsolute(configured) ? configured : paths.join(home, '.grok')
+      const downloads = paths.join(grokHome, 'downloads')
+      const root = await canonicalPath(downloads)
+      if (!isInside(await canonicalPath(command), root, platform)) return [command]
+      const binDir = paths.dirname(command)
+      const commands = [command, paths.join(binDir, 'agent'), paths.join(binDir, 'gork')]
+      const leading: string[] = []
+      for (const file of commands) {
+        if (isInside(await canonicalPath(file), root, platform) && !leading.includes(file)) {
+          leading.push(file)
+        }
+      }
+      return [...leading, downloads]
+    }
   }
 }
 

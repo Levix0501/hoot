@@ -273,6 +273,8 @@ export const en = {
     usage: 'Usage',
     /** What a message that starts with a slash can become. */
     commands: 'Commands',
+    /** What can be picked after an at sign in a message. */
+    filesAndFolders: 'Files and folders',
     send: 'Send',
     stop: 'Stop',
     couldNotSend: 'Could not send the message.',

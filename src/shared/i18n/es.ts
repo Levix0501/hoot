@@ -271,6 +271,7 @@ export const es: Messages = {
     addFiles: 'Añadir archivos…',
     usage: 'Uso',
     commands: 'Comandos',
+    filesAndFolders: 'Archivos y carpetas',
     send: 'Enviar',
     stop: 'Detener',
     couldNotSend: 'No se pudo enviar el mensaje.',

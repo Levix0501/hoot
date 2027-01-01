@@ -274,6 +274,7 @@ export const tr: Messages = {
     addFiles: 'Dosya ekle…',
     usage: 'Kullanım',
     commands: 'Komutlar',
+    filesAndFolders: 'Dosyalar ve klasörler',
     send: 'Gönder',
     stop: 'Durdur',
     couldNotSend: 'Mesaj gönderilemedi.',

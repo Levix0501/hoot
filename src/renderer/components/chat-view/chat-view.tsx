@@ -12,11 +12,11 @@ import {
 } from 'react'
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
-import { api } from '../../lib/api'
 import { firstAsk } from '../../lib/chat-readers'
 import type { FilePlace } from '../../lib/file-previews'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
+import { pastesFiles } from '../../lib/pasted-file'
 import { isSubmitKey, isTypingOrOverlayTarget, isUndoKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import type { UiSession } from '../../store/app-store'
@@ -42,7 +42,7 @@ import { Arrivals, useArrival } from './arrivals'
 import { ChatMenu, pictureUnder } from './chat-menu'
 import { ChatSessionProvider, type ChatSession } from './chat-session'
 import type { AskAnswer } from './choices'
-import { Composer, composes, isAlone, rewrite } from './composer'
+import { Composer, composes, isAlone, rewrite, takesOwnClick } from './composer'
 import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
 import { MessageDock } from './message-dock'
@@ -86,10 +86,7 @@ function dragPicture({ target, dataTransfer }: DragEvent) {
 
 /** Whether a click is on something that takes it, rather than on what there is to read. */
 function onControl(event: MouseEvent): boolean {
-  return (
-    event.target instanceof Element &&
-    event.target.closest('button, a[href], [role="link"], input, textarea, label') !== null
-  )
+  return takesOwnClick(event.target)
 }
 
 /** That the agent waits for the user in its terminal, with the way there. */
@@ -227,7 +224,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     }
     // Once all they typed since is taken back, and the key is pressed anew.
     const isOnText = event.target !== chatField(id) && isTypingOrOverlayTarget(event.target)
-    if (isUndoKey(event) && !event.repeat && !isOnText && isAsRewound(id)) {
+    const undoes = isUndoKey(event) && !event.repeat && !event.isDefaultPrevented()
+    if (undoes && !isOnText && isAsRewound(id)) {
       event.preventDefault()
       rewrite(id, () => undoRewind(id))
       return
@@ -265,13 +263,9 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     void (src === '' ? addChatFiles(id, files) : addChatPicture(id, pictureInChat(id, src)))
   }
   const onPaste = (event: ClipboardEvent) => {
-    const files = Array.from(event.clipboardData.files)
-    if (!writes || files.length === 0) return
-    // What is copied elsewhere, such as cells of a sheet, can come as a picture beside its text.
-    const copied = files.some((file) => api.pathForFile(file) !== '')
-    if (!copied && event.clipboardData.getData('text/plain') !== '') return
+    if (!writes || !pastesFiles(event.clipboardData)) return
     event.preventDefault()
-    void addChatFiles(id, files)
+    void addChatFiles(id, Array.from(event.clipboardData.files))
   }
 
   const showClosingRail = railDelayMs !== null && railDelayMs < 220 && waiting.length === 0

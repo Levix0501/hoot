@@ -11,6 +11,8 @@ export type MessagePiece =
   | { kind: 'page'; text: string; address: string }
   /** What can be a file, with how the message writes that. */
   | { kind: 'file'; text: string; mention: FileMention }
+  /** A folder that was picked after an at sign, whose path ends with a slash. */
+  | { kind: 'folder'; text: string; path: string }
 
 /** A longer message is words alone: what is pasted there, as a log is, can name files without end. */
 const MOST_READ = 20_000
@@ -49,6 +51,9 @@ function pieceOf({ 0: found, groups = {} }: RegExpExecArray): MessagePiece | nul
   if (code !== undefined) return { kind: 'code', text: found }
   const inQuotes = single ?? (double === undefined ? undefined : unquoted(double))
   if (inQuotes !== undefined) {
+    if (found.startsWith('@') && inQuotes.endsWith('/')) {
+      return { kind: 'folder', text: found, path: inQuotes }
+    }
     // After an at sign, it is one of the session's folder, also with a space in it.
     const mention =
       fileMention(inQuotes) ?? (found.startsWith('@') ? fileMention(`./${inQuotes}`) : null)
@@ -59,9 +64,9 @@ function pieceOf({ 0: found, groups = {} }: RegExpExecArray): MessagePiece | nul
     const address = browserLink(text)
     return address === null ? null : { kind: 'page', text, address }
   }
-  const mention = fileMention(
-    path === undefined ? named!.replace(AFTER, '') : unquoted(path.replace(AFTER, '')),
-  )
+  const at = path === undefined ? named!.replace(AFTER, '') : unquoted(path.replace(AFTER, ''))
+  if (text.startsWith('@') && at.endsWith('/')) return { kind: 'folder', text, path: at }
+  const mention = fileMention(at)
   return mention === null ? null : { kind: 'file', text, mention }
 }
 

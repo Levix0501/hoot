@@ -282,6 +282,7 @@ export const ptBR: Messages = {
     addFiles: 'Adicionar arquivos…',
     usage: 'Uso',
     commands: 'Comandos',
+    filesAndFolders: 'Arquivos e pastas',
     send: 'Enviar',
     stop: 'Parar',
     couldNotSend: 'Não foi possível enviar a mensagem.',

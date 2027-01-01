@@ -269,6 +269,7 @@ export const de: Messages = {
     addFiles: 'Dateien hinzufügen…',
     usage: 'Nutzung',
     commands: 'Befehle',
+    filesAndFolders: 'Dateien und Ordner',
     send: 'Senden',
     stop: 'Stoppen',
     couldNotSend: 'Die Nachricht konnte nicht gesendet werden.',

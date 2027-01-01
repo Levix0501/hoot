@@ -261,6 +261,7 @@ export const ja: Messages = {
     addFiles: 'ファイルを追加…',
     usage: '使用状況',
     commands: 'コマンド',
+    filesAndFolders: 'ファイルとフォルダ',
     send: '送信',
     stop: '停止',
     couldNotSend: 'メッセージを送信できませんでした。',

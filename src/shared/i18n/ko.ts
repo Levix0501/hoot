@@ -259,6 +259,7 @@ export const ko: Messages = {
     addFiles: '파일 추가…',
     usage: '사용량',
     commands: '명령어',
+    filesAndFolders: '파일 및 폴더',
     send: '보내기',
     stop: '중지',
     couldNotSend: '메시지를 보낼 수 없습니다.',

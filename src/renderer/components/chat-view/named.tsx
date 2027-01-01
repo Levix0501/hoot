@@ -1,6 +1,7 @@
-import { InternetIcon } from '@hugeicons/core-free-icons'
+import { Folder01Icon, InternetIcon } from '@hugeicons/core-free-icons'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { isLoopbackLink } from '../../../shared/browser'
+import { entryName, isFolderPath } from '../../../shared/files'
 import { api } from '../../lib/api'
 import { splitPath } from '../../lib/call-words'
 import type { FileMention } from '../../lib/file-mentions'
@@ -36,6 +37,19 @@ function Lead({ before = '', children }: { before?: string; children: ReactNode 
         {'\u2060'}
       </span>
     </span>
+  )
+}
+
+/** The name of a file or a folder, whose path ends with a slash, after its icon. */
+export function EntryName({ path }: { path: string }) {
+  const name = entryName(path)
+  return (
+    <>
+      <Lead>
+        {isFolderPath(path) ? <Icon icon={Folder01Icon} /> : <FileTypeIcon name={name} />}
+      </Lead>
+      {name}
+    </>
   )
 }
 

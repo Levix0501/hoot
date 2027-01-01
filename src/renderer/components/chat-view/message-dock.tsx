@@ -43,7 +43,8 @@ export function useDock(): DockParts {
 }
 
 /** What is clicked for its own sake, rather than to write. */
-const CONTROLS = 'button, input, textarea, img, a, [role=listbox], [data-dock-behind]'
+const CONTROLS =
+  'button, input, textarea, [contenteditable], img, a, [role=listbox], [data-dock-behind]'
 
 /**
  * The end of a page on which a message is written: a box with that, which

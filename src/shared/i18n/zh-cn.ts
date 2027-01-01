@@ -253,6 +253,7 @@ export const zhCN: Messages = {
     addFiles: '添加文件…',
     usage: '用量',
     commands: '命令',
+    filesAndFolders: '文件和文件夹',
     send: '发送',
     stop: '停止',
     couldNotSend: '无法发送这条消息。',

@@ -32,6 +32,7 @@ import { useProjectAgentChoices } from '../../lib/agent-choices'
 import { api } from '../../lib/api'
 import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
+import { pastesFiles } from '../../lib/pasted-file'
 import { toast } from '../../lib/toast'
 import { cn } from '../../lib/utils'
 import {
@@ -65,7 +66,7 @@ import {
 import { Popover, PopoverTrigger } from '../ui/popover'
 import { useComputers } from '../use-sidebar-project'
 import { lastCommandsOf } from './command-menu'
-import { MessageBox } from './composer'
+import { MessageBox, takesOwnClick } from './composer'
 import {
   CONTROL,
   KEEPS_KEYBOARD,
@@ -623,12 +624,9 @@ export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focus
   }
 
   const onPaste = (event: ClipboardEvent) => {
-    const files = Array.from(event.clipboardData.files)
-    if (files.length === 0) return
-    const copied = files.some((file) => api.pathForFile(file) !== '')
-    if (!copied && event.clipboardData.getData('text/plain') !== '') return
+    if (!pastesFiles(event.clipboardData)) return
     event.preventDefault()
-    addLocalFiles(files)
+    addLocalFiles(Array.from(event.clipboardData.files))
   }
 
   const onPickComputer = (nextComputerId: string | null) => {
@@ -758,12 +756,7 @@ export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focus
       onDrop={onDrop}
       onPaste={onPaste}
       onClick={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest('button, input, textarea, label, a[href]') !== null
-        ) {
-          return
-        }
+        if (takesOwnClick(event.target)) return
         page.current
           ?.querySelector<HTMLElement>('[data-chat-field]')
           ?.focus({ preventScroll: true })
@@ -830,6 +823,7 @@ export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focus
           >
             <MessageBox
               place={draftPlace}
+              folder={folder}
               placeholder={t.chatView.message}
               listCommands={listCommands}
               takesAllCommands={takesAllCommands}

@@ -1,0 +1,16 @@
+.message-field:has(> .is-editor-empty)::before {
+  float: left;
+  height: 0;
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+  content: attr(aria-placeholder);
+  pointer-events: none;
+}
+
+/* A file or folder in the message: as high as the text, so that its line stays as high as the others. */
+.message-mention {
+  border-radius: calc(0.3125 * var(--content-rem));
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  padding: calc(0.0625 * var(--content-rem)) calc(0.3125 * var(--content-rem));
+  box-decoration-break: clone;
+  cursor: default;
+}

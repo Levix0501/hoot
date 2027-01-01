@@ -16,7 +16,7 @@ import { useArrival } from './arrivals'
 import { CardButton, CopyButton } from './card'
 import { useChatSession } from './chat-session'
 import { rewrite } from './composer'
-import { NamedFile, PageLink } from './named'
+import { EntryName, NamedFile, PageLink } from './named'
 import { MessagePictures } from './pictures'
 
 /** A longer message of the user's scrolls in its bubble. */
@@ -68,6 +68,12 @@ const Words = memo(function Words({ text }: { text: string }) {
         )
       case 'file':
         return <NamedFile key={index} mention={piece.mention} otherwise={piece.text} />
+      case 'folder':
+        return (
+          <span key={index} title={piece.path}>
+            <EntryName path={piece.path} />
+          </span>
+        )
     }
   })
 })

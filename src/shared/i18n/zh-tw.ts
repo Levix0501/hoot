@@ -253,6 +253,7 @@ export const zhTW: Messages = {
     addFiles: '加入檔案…',
     usage: '用量',
     commands: '指令',
+    filesAndFolders: '檔案和資料夾',
     send: '傳送',
     stop: '停止',
     couldNotSend: '無法傳送這則訊息。',

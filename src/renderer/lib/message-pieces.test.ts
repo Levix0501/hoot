@@ -7,6 +7,7 @@ const told = (message: string) =>
     if (piece.kind === 'words') return piece.text
     if (piece.kind === 'file') return { file: piece.mention.path }
     if (piece.kind === 'page') return { page: piece.address }
+    if (piece.kind === 'folder') return { folder: piece.path }
     return { [piece.kind]: piece.text }
   })
 
@@ -52,6 +53,16 @@ describe('messagePieces', () => {
       text: 'src/app.ts:12:3',
       mention: { path: 'src/app.ts', line: 12 },
     })
+  })
+
+  it('takes folders after an at sign alone', () => {
+    expect(told('Move @src/ui/ to @"my stuff/", not src/lib/.')).toEqual([
+      'Move ',
+      { folder: 'src/ui/' },
+      ' to ',
+      { folder: 'my stuff/' },
+      ', not src/lib/.',
+    ])
   })
 
   it('takes code and pages', () => {

@@ -1,8 +1,10 @@
 import { ArrowUp02Icon, PlusSignIcon, StopIcon } from '@hugeicons/core-free-icons'
+import { EditorContent } from '@tiptap/react'
 import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,9 +19,11 @@ import {
   type ChatViewTool,
 } from '../../../shared/chat-view'
 import { picturesOf, withPictures } from '../../../shared/chat-view-pictures'
+import { isFolderPath, type PanelFolder } from '../../../shared/files'
 import { findProvider, OWN_PROVIDER_IDS } from '../../../shared/providers'
 import { api } from '../../lib/api'
 import { CHAT_READERS } from '../../lib/chat-readers'
+import { listedMentions, mentionIndex } from '../../lib/mentions'
 import { useMessages } from '../../lib/messages'
 import { useHarnessState } from '../../lib/model-sources'
 import { useAppStore, type UiSession } from '../../store/app-store'
@@ -31,17 +35,22 @@ import {
   stopChatTurn,
   useChatViews,
 } from '../../store/chat-view-store'
+import { lookAtFolder, useFolderListing } from '../../store/folder-listing'
 import { Icon } from '../icon'
-import {
-  CommandMenu,
-  commandRowId,
-  rememberCommands,
-  useCommands,
-  type ListCommands,
-} from './command-menu'
+import { rememberCommands, useCommands, type ListCommands } from './command-menu'
+import { FieldMenu, menuRowId } from './field-menu'
 import { KEEPS_KEYBOARD, SymbolButton, useDock } from './message-dock'
+import {
+  enterFolder,
+  isAtTop,
+  leaveMention,
+  pickMention,
+  useMessageField,
+  useOpenMention,
+} from './message-field'
 import { ModeMenu, nextMode } from './mode-menu'
 import { ModelPicker, type PickedModel } from './model-picker'
+import { EntryName } from './named'
 import { DraftPictures } from './pictures'
 
 /** Whether a key press is part of writing with an input method, as the Enter that takes a word is, also in Chromium's last event of it. */
@@ -52,6 +61,14 @@ export function composes(event: KeyboardEvent): boolean {
 /** Whether a key is pressed with no other. */
 export function isAlone({ shiftKey, altKey, metaKey, ctrlKey }: KeyboardEvent): boolean {
   return !shiftKey && !altKey && !metaKey && !ctrlKey
+}
+
+/** What is clicked for its own sake, rather than to write in the message. */
+const OWN_CLICK = 'button, a[href], [role="link"], input, textarea, [contenteditable], label'
+
+/** Whether a click is on something that takes it, so the page leaves the keyboard there. */
+export function takesOwnClick(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(OWN_CLICK) !== null
 }
 
 /** How high the text in a field is, which can have room for more. */
@@ -77,11 +94,8 @@ export function leavesField(event: KeyboardEvent): boolean {
 /** Makes a change to what is in the message box of a session's chat, which gets the keyboard, with the caret at the end of that. */
 export function rewrite(sessionId: string, change: () => void): void {
   flushSync(change)
-  const field = chatField(sessionId)
-  field?.focus({ preventScroll: true })
-  if (!(field instanceof HTMLTextAreaElement)) return
-  field.setSelectionRange(field.value.length, field.value.length)
-  field.scrollTop = field.scrollHeight
+  // The field has the caret there once its text is another.
+  chatField(sessionId)?.focus({ preventScroll: true })
 }
 
 /** The button that adds files to the message. */
@@ -117,12 +131,15 @@ function AddFiles({ onFiles }: { onFiles: (files: readonly File[]) => void }) {
  * agent works, which reads it as soon as it can, and Shift+Enter starts a new
  * line. While a turn runs and nothing is written, the button stops it. Over a
  * message that starts with a slash are the commands it can become, which the
- * arrow keys go through and Enter or Tab takes. With nothing written, a key is
- * for the page first, as the one up from a message is, where `onPageKey` takes
- * it. What is written is kept by its `place` (see `setChatDraft`).
+ * arrow keys go through and Enter or Tab takes, and after an at sign the files
+ * and folders of its `folder`, where Tab goes into a folder. With nothing
+ * written, a key is for the page first, as the one up from a message is, where
+ * `onPageKey` takes it. What is written is kept by its `place` (see
+ * `setChatDraft`).
  */
 export function MessageBox({
   place,
+  folder,
   placeholder,
   listCommands,
   takesAllCommands,
@@ -138,6 +155,8 @@ export function MessageBox({
   end,
 }: {
   place: string
+  /** The folder whose files a message can name. */
+  folder: PanelFolder
   placeholder: string
   listCommands: ListCommands
   /** Whether a command is found by any part of its name (see `CHAT_READERS`). */
@@ -149,7 +168,7 @@ export function MessageBox({
   onPageKey?: (event: KeyboardEvent) => boolean
   /** Called on Shift+Tab when no menu is open. */
   onShiftTab?: () => void
-  /** Called whenever the `/` command menu opens or closes. */
+  /** Called whenever the menu of the commands, or of the files, opens or closes. */
   onCommandsOpenChange?: (open: boolean) => void
   onSend: () => void
   onStop?: () => void
@@ -172,27 +191,91 @@ export function MessageBox({
     () => (typed === null ? [] : matchingCommands(commands, typed, takesAllCommands)),
     [commands, typed, takesAllCommands],
   )
+  const listing = useFolderListing(folder)
+  const index = useMemo(() => mentionIndex(listing?.files ?? []), [listing])
   const [chosen, setChosen] = useState(0)
-  const active = Math.min(chosen, matches.length - 1)
   // While it has the keyboard, until Escape closes it.
   const [closed, setClosed] = useState(true)
-  const open = !closed && matches.length > 0
+
+  const write = (written: string) => setChatDraft(place, withPictures(written, pictures))
+  const pick = ({ name }: ChatViewCommand) => write(`/${name} `)
+
+  const attributes = useMemo(
+    () => ({
+      // As high as two lines, before there are any.
+      class:
+        'message-field max-h-[40vh] min-h-[calc(1.25rem+2.5*var(--content-rem))] w-full overflow-y-auto scrollbar-pr-4 pt-3.5 pb-1.5 pl-4 font-content text-(length:--content-font-size)/[calc(1.25*var(--content-rem))] wrap-anywhere outline-none',
+      role: 'textbox',
+      'aria-multiline': 'true',
+      'aria-label': chatView.message,
+      'aria-autocomplete': 'list',
+      'aria-placeholder': placeholder,
+      'data-chat-field': '',
+      'data-testid': 'chat-composer',
+    }),
+    [chatView.message, placeholder],
+  )
+  const editor = useMessageField({
+    text,
+    attributes,
+    onText: (written) => {
+      setChosen(0)
+      setClosed(false)
+      write(written)
+    },
+  })
+  const mention = useOpenMention(editor)
+  const query = mention?.query ?? null
+  const entries = useMemo(
+    () => (query === null || listing === null ? [] : listedMentions(query, listing, index)),
+    [query, listing, index],
+  )
+  const mentions = query !== null
+  useEffect(() => {
+    if (mentions) lookAtFolder(folder)
+  }, [mentions, folder])
+
+  const count = mentions ? entries.length : matches.length
+  const active = Math.min(chosen, count - 1)
+  const open = !closed && count > 0
 
   useEffect(() => {
     onCommandsOpenChange?.(open)
   }, [open, onCommandsOpenChange])
 
-  const write = (written: string) => setChatDraft(place, withPictures(written, pictures))
-  const pick = ({ name }: ChatViewCommand) => write(`/${name} `)
+  const activeRow = open ? menuRowId(menuId, active) : null
+  // After the editor, which the row that is picked depends on; ProseMirror leaves these be.
+  useLayoutEffect(() => {
+    const dom = editor.view.dom
+    if (activeRow === null) {
+      dom.removeAttribute('aria-controls')
+      dom.removeAttribute('aria-activedescendant')
+      return
+    }
+    dom.setAttribute('aria-controls', menuId)
+    dom.setAttribute('aria-activedescendant', activeRow)
+  }, [editor, menuId, activeRow])
+  const pickEntry = (path: string) => {
+    if (mention !== null) pickMention(editor, mention, path)
+  }
 
   const onMenuKey = (event: KeyboardEvent) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-    const command = matches[active]!
-    if (step !== 0) setChosen((active + step + matches.length) % matches.length)
-    else if (event.key === 'Escape') setClosed(true)
+    const takes = event.key === 'Tab' || event.key === 'Enter'
+    if (step !== 0) setChosen((active + step + count) % count)
+    else if (mention !== null) {
+      const path = entries[active]!.path
+      if (event.key === 'Escape') leaveMention(editor)
+      else if (!takes) return
+      // What is typed of a mention has no spaces.
+      else if (event.key === 'Tab' && isFolderPath(path) && !/\s/.test(path)) {
+        enterFolder(editor, mention, path)
+      } else pickEntry(path)
+    } else if (event.key === 'Escape') setClosed(true)
     // A name written whole is sent.
-    else if (event.key === 'Tab' || (event.key === 'Enter' && command.name !== typed)) pick(command)
-    else return
+    else if (takes && (event.key === 'Tab' || matches[active]!.name !== typed)) {
+      pick(matches[active]!)
+    } else return
     event.preventDefault()
     // Escape stops the turn elsewhere.
     event.stopPropagation()
@@ -218,7 +301,8 @@ export function MessageBox({
       return
     }
     // Here, as what is sent is no longer written once the page has the key.
-    if ((empty || (event.key === 'ArrowUp' && leavesField(event))) && onPageKey?.(event)) {
+    const leaves = event.key === 'ArrowUp' && isAlone(event) && isAtTop(editor)
+    if ((empty || leaves) && onPageKey?.(event)) {
       event.preventDefault()
       event.stopPropagation()
       return
@@ -230,14 +314,51 @@ export function MessageBox({
 
   return (
     <>
-      {open && (
-        <CommandMenu
+      {open && !mentions && (
+        <FieldMenu
           id={menuId}
-          commands={matches}
+          label={chatView.commands}
+          rows={matches}
+          keyOf={({ name }) => name}
           active={active}
           onActive={setChosen}
           onPick={pick}
-        />
+          testId="chat-commands"
+        >
+          {({ name, description }) => (
+            <>
+              <span className="shrink-0">/{name}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{description}</span>
+            </>
+          )}
+        </FieldMenu>
+      )}
+      {open && mentions && (
+        <FieldMenu
+          id={menuId}
+          label={chatView.filesAndFolders}
+          rows={entries}
+          keyOf={({ path }) => path}
+          active={active}
+          onActive={setChosen}
+          onPick={({ path }) => pickEntry(path)}
+          testId="chat-files"
+        >
+          {({ path, folder: shownFolder }) => (
+            <>
+              <span className="max-w-full shrink-0 truncate" data-user-text="">
+                <EntryName path={path} />
+              </span>
+              {/* The folder is cut off at its start, which says less than its end. */}
+              <span
+                className="min-w-0 truncate text-muted-foreground [direction:rtl]"
+                data-user-text=""
+              >
+                <bdi>{shownFolder}</bdi>
+              </span>
+            </>
+          )}
+        </FieldMenu>
       )}
       {pictures.length > 0 && (
         <DraftPictures
@@ -249,26 +370,16 @@ export function MessageBox({
           }}
         />
       )}
-      <textarea
-        rows={1}
-        // Room for two lines, before there are any.
-        className="block field-sizing-content max-h-[40vh] min-h-[calc(1.25rem+2.5*var(--content-rem))] w-full resize-none scrollbar-pr-4 bg-transparent pt-3.5 pb-1.5 pl-4 font-content text-(length:--content-font-size)/[calc(1.25*var(--content-rem))] outline-none placeholder:text-muted-foreground/75"
-        placeholder={placeholder}
-        aria-label={chatView.message}
-        aria-autocomplete="list"
-        aria-controls={open ? menuId : undefined}
-        aria-activedescendant={open ? commandRowId(menuId, active) : undefined}
-        value={text}
-        onChange={(event) => {
-          setChosen(0)
+      <EditorContent
+        editor={editor}
+        // Before the editor has the key.
+        onKeyDownCapture={onKeyDown}
+        onFocus={() => {
           setClosed(false)
-          write(event.target.value)
+          // So that the files are there once the first at sign is typed.
+          if (listing === null) lookAtFolder(folder)
         }}
-        onKeyDown={onKeyDown}
-        onFocus={() => setClosed(false)}
         onBlur={() => setClosed(true)}
-        data-chat-field=""
-        data-testid="chat-composer"
       />
       <div className="flex items-center gap-0.5 px-2 pt-0.5 pb-2 text-[0.8125rem]">
         <AddFiles onFiles={onFiles} />
@@ -323,6 +434,8 @@ export function Composer({
   const harnessState = useHarnessState(tool)
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
   const [pendingNew, setPendingNew] = useState<PickedModel | null>(null)
+  const { projectRoot, worktreePath } = session
+  const folder = useMemo(() => ({ projectRoot, worktreePath }), [projectRoot, worktreePath])
 
   const sessionProviderId = session.providerId ?? saved?.providerId ?? OWN_PROVIDER_IDS[tool]
   const sessionAgentId = saved?.agentId ?? session.agentId ?? null
@@ -402,6 +515,7 @@ export function Composer({
   return (
     <MessageBox
       place={sessionId}
+      folder={folder}
       placeholder={stopsByKey ? chatView.messageOrStop : chatView.message}
       listCommands={listCommands}
       takesAllCommands={CHAT_READERS[tool].takesAllCommands}

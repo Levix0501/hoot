@@ -285,6 +285,7 @@ export const ru: Messages = {
     addFiles: 'Добавить файлы…',
     usage: 'Использование',
     commands: 'Команды',
+    filesAndFolders: 'Файлы и папки',
     send: 'Отправить',
     stop: 'Остановить',
     couldNotSend: 'Не удалось отправить сообщение.',

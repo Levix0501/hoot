@@ -286,6 +286,10 @@ export const ptBR: Messages = {
     send: 'Enviar',
     stop: 'Parar',
     couldNotSend: 'Não foi possível enviar a mensagem.',
+    history: 'Histórico',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed:
+      'Não foi possível carregar mensagens anteriores. Pressione Cima para tentar de novo.',
     waitsInTerminal: (agent) => `${agent} está aguardando você no terminal.`,
     showEarlier: 'Mostrar mensagens anteriores',
     doing: {

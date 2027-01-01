@@ -263,6 +263,9 @@ export const ko: Messages = {
     send: '보내기',
     stop: '중지',
     couldNotSend: '메시지를 보낼 수 없습니다.',
+    history: '기록',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: '이전 메시지를 불러오지 못했습니다. 위쪽 화살표를 눌러 다시 시도하세요.',
     waitsInTerminal: (agent) => `${agent}이(가) 터미널에서 응답을 기다리고 있습니다.`,
     showEarlier: '이전 메시지 보기',
     doing: {

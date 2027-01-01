@@ -278,6 +278,9 @@ export const tr: Messages = {
     send: 'Gönder',
     stop: 'Durdur',
     couldNotSend: 'Mesaj gönderilemedi.',
+    history: 'Geçmiş',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: 'Önceki iletiler yüklenemedi. Yeniden denemek için Yukarı tuşuna basın.',
     waitsInTerminal: (agent) => `${agent} terminalde sizi bekliyor.`,
     showEarlier: 'Önceki mesajları göster',
     doing: {

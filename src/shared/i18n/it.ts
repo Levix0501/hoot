@@ -278,6 +278,9 @@ export const it: Messages = {
     send: 'Invia',
     stop: 'Interrompi',
     couldNotSend: 'Impossibile inviare il messaggio.',
+    history: 'Cronologia',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: 'Impossibile caricare i messaggi precedenti. Premi Su per riprovare.',
     waitsInTerminal: (agent) => `${agent} attende una tua risposta nel terminale.`,
     showEarlier: 'Mostra messaggi precedenti',
     doing: {

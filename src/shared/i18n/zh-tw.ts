@@ -257,6 +257,9 @@ export const zhTW: Messages = {
     send: '傳送',
     stop: '停止',
     couldNotSend: '無法傳送這則訊息。',
+    history: '歷史',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: '無法載入更早的訊息。按向上鍵再試一次。',
     waitsInTerminal: (agent) => `${agent} 正在終端機中等你回應。`,
     showEarlier: '顯示更早的訊息',
     doing: {

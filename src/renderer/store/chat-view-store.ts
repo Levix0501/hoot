@@ -54,6 +54,12 @@ interface AddedRow {
   after: string | null
 }
 
+/** A message recalled into the box with Up or Down, which is not the draft. */
+export interface RecalledMessage {
+  id: string
+  text: string
+}
+
 /** Where the user took a chat back to: before a message of theirs, which went to the message box (see `rewindChat`). */
 export interface Rewind {
   /** The message, by its id in the conversation. */
@@ -109,6 +115,8 @@ interface KeptChats {
 
 export interface ChatViewsState extends KeptChats {
   views: Readonly<Record<string, ChatView | undefined>>
+  /** The recalled message shown in a session's box, while Up or Down walks history. */
+  recalled: Readonly<Record<string, RecalledMessage | undefined>>
 }
 
 const KEPT_KEY = 'hoot.chat-view'
@@ -181,7 +189,11 @@ function readKept(): KeptChats {
   }
 }
 
-export const useChatViews = create<ChatViewsState>()(() => ({ views: {}, ...readKept() }))
+export const useChatViews = create<ChatViewsState>()(() => ({
+  views: {},
+  recalled: {},
+  ...readKept(),
+}))
 
 /** What the user writes under the plan a session's agent asks about is kept by, beside what is in the message box. */
 export function planDraft(sessionId: string): string {
@@ -695,8 +707,27 @@ function joined(first: string, second: string, between = ''): string {
 /** The sessions whose agent's input box still has the text the user went on writing in the chat. */
 const leftInBox = new Set<string>()
 
+/** What the message box of `place` shows: a recalled message, or else the draft. */
+export function chatShown(place: string): string {
+  const { drafts, recalled } = useChatViews.getState()
+  return recalled?.[place]?.text ?? drafts[place] ?? ''
+}
+
+/** Puts a recalled message in the box of `place`, or takes it out, without writing the draft. */
+export function setChatRecalled(place: string, entry: RecalledMessage | null): void {
+  useChatViews.setState(({ recalled }) => {
+    if (entry === null) {
+      if (recalled?.[place] === undefined) return {}
+      const { [place]: _gone, ...others } = recalled
+      return { recalled: others }
+    }
+    return { recalled: { ...recalled, [place]: entry } }
+  })
+}
+
 /** Sets what the user is writing in a session's chat, or under its plan (see `planDraft`). */
 export function setChatDraft(place: string, text: string): void {
+  setChatRecalled(place, null)
   keep(({ drafts: { [place]: _before, ...others }, ...kept }) => ({
     ...kept,
     drafts: text === '' ? others : { ...others, [place]: text },
@@ -815,7 +846,7 @@ function addPaths(sessionId: string, paths: readonly string[]): void {
   const text = droppedPathsText(others, api.droppedPathQuoting)
   // As typed there, so that it can be undone.
   if (text !== '') document.execCommand('insertText', false, text)
-  const draft = useChatViews.getState().drafts[sessionId] ?? ''
+  const draft = chatShown(sessionId)
   setChatDraft(sessionId, joined(draft, withPictures('', paths.filter(isChatPicture))))
 }
 
@@ -830,8 +861,8 @@ let lastMessage = 0
  * there first.
  */
 export function sendChatMessage(sessionId: string, place = sessionId, approved = false): void {
-  const { drafts, rewinds } = useChatViews.getState()
-  const text = (drafts[place] ?? '').trimEnd()
+  const { rewinds } = useChatViews.getState()
+  const text = chatShown(place).trimEnd()
   if (text === '') return
   const id = (lastMessage += 1)
   setChatDraft(place, '')
@@ -907,7 +938,7 @@ function sendFrom(
 
 /** Puts a message into the message box of a session's chat, above what is there. */
 function putFirst(sessionId: string, text: string): void {
-  setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n\n'))
+  setChatDraft(sessionId, joined(text, chatShown(sessionId), '\n\n'))
 }
 
 /**
@@ -1111,6 +1142,7 @@ export function forgetChat(sessionId: string): void {
     useChatViews.setState({ views: others })
   }
   if (rewinds[sessionId] !== undefined) setRewind(sessionId, null)
+  setChatRecalled(sessionId, null)
   const places = [sessionId, planDraft(sessionId)]
   if ([...shown, ...terminals, ...Object.keys(drafts)].some((place) => places.includes(place))) {
     for (const place of places) setChatDraft(place, '')

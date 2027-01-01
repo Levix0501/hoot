@@ -23,6 +23,7 @@ import {
   addChatPicture,
   chatAsk,
   chatField,
+  chatShown,
   isAsRewound,
   showChat,
   shownChat,
@@ -200,7 +201,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     if (showsAsk(id)) does()
     return true
   }
-  const writesMessage = () => (useChatViews.getState().drafts[id] ?? '').trim() !== ''
+  const writesMessage = () => chatShown(id).trim() !== ''
   /** The same in the message box; from a message that waits there, the card gets the keyboard first. */
   const takesFieldKey = (event: KeyboardEvent): boolean => {
     if (!writesMessage()) return takesKey(event)

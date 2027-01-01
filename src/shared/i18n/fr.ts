@@ -282,6 +282,10 @@ export const fr: Messages = {
     send: 'Envoyer',
     stop: 'Arrêter',
     couldNotSend: 'Impossible d’envoyer le message.',
+    history: 'Historique',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed:
+      'Impossible de charger les messages précédents. Appuyez sur Haut pour réessayer.',
     waitsInTerminal: (agent) => `${agent} vous attend dans le terminal.`,
     showEarlier: 'Afficher les messages précédents',
     doing: {

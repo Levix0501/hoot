@@ -254,3 +254,18 @@ export function isAtTop({ view, state: { doc, selection } }: Editor): boolean {
   const isOneLine = doc.childCount === 1 && view.endOfTextblock('up') && view.endOfTextblock('down')
   return isOneLine || selection.to === Selection.atStart(doc).to
 }
+
+/** Whether the caret is at the start of the document, with nothing selected. */
+export function isAtStart({ state: { doc, selection } }: Editor): boolean {
+  return selection.empty && selection.from === Selection.atStart(doc).from
+}
+
+/** Whether the caret is on the first visual line of the field. */
+export function isOnFirstLine({ view }: Editor): boolean {
+  return view.endOfTextblock('up')
+}
+
+/** Whether the caret is on the last visual line of the field. */
+export function isOnLastLine({ view }: Editor): boolean {
+  return view.endOfTextblock('down')
+}

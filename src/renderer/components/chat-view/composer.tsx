@@ -27,12 +27,24 @@ import { CHAT_READERS } from '../../lib/chat-readers'
 import { listedMentions, mentionIndex } from '../../lib/mentions'
 import { useMessages } from '../../lib/messages'
 import { useHarnessState } from '../../lib/model-sources'
+import {
+  canMovePromptHistory,
+  promptHistory,
+  recalledAt,
+  stepPromptHistory,
+  type PromptHistoryEntry,
+} from '../../lib/prompt-history'
+import { toast } from '../../lib/toast'
 import { useAppStore, type UiSession } from '../../store/app-store'
 import {
   addChatFiles,
   chatField,
+  chatShown,
+  hasEarlier,
   sendChatMessage,
   setChatDraft,
+  setChatRecalled,
+  showEarlier,
   stopChatTurn,
   useChatViews,
 } from '../../store/chat-view-store'
@@ -43,7 +55,10 @@ import { FieldMenu, menuRowId } from './field-menu'
 import { KEEPS_KEYBOARD, SymbolButton, useDock } from './message-dock'
 import {
   enterFolder,
+  isAtStart,
   isAtTop,
+  isOnFirstLine,
+  isOnLastLine,
   leaveMention,
   pickMention,
   useMessageField,
@@ -93,6 +108,40 @@ export function leavesField(event: KeyboardEvent): boolean {
   return key === 'ArrowUp' ? field.selectionEnd === 0 : field.selectionStart === field.value.length
 }
 
+/** How long history waits for earlier rows, in milliseconds. */
+const EARLIER_MS = 2_000
+
+/** Waits until earlier rows of `sessionId` come, or there are none left to load. */
+function waitForEarlier(sessionId: string, rows: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (ok: boolean) => {
+      stop()
+      window.clearTimeout(timer)
+      resolve(ok)
+    }
+    const stop = useChatViews.subscribe((state) => {
+      const view = state.views[sessionId]
+      if (view === undefined) {
+        finish(false)
+        return
+      }
+      const now = view.content.rows?.length ?? 0
+      if (now > rows || !view.content.earlier) finish(true)
+    })
+    const timer = window.setTimeout(() => finish(false), EARLIER_MS)
+  })
+}
+
+/** Asks for earlier rows of `sessionId`, and waits until they come or the wait ends. */
+async function loadEarlier(sessionId: string): Promise<boolean> {
+  const view = useChatViews.getState().views[sessionId]
+  if (view === undefined || !hasEarlier(view)) return false
+  const rows = view.content.rows?.length ?? 0
+  const waiting = waitForEarlier(sessionId, rows)
+  showEarlier(sessionId)
+  return waiting
+}
+
 /** Makes a change to what is in the message box of a session's chat, which gets the keyboard, with the caret at the end of that. */
 export function rewrite(sessionId: string, change: () => void): void {
   flushSync(change)
@@ -137,7 +186,8 @@ function AddFiles({ onFiles }: { onFiles: (files: readonly File[]) => void }) {
  * and folders of its `folder`, where Tab goes into a folder. With nothing
  * written, a key is for the page first, as the one up from a message is, where
  * `onPageKey` takes it. What is written is kept by its `place` (see
- * `setChatDraft`).
+ * `setChatDraft`). With a `historySessionId`, Up and Down walk the messages
+ * of that session, without writing them as the draft.
  */
 export function MessageBox({
   place,
@@ -156,6 +206,7 @@ export function MessageBox({
   start,
   end,
   quoteSession,
+  historySessionId,
 }: {
   place: string
   /** The folder whose files a message can name. */
@@ -181,14 +232,42 @@ export function MessageBox({
   end?: ReactNode
   /** The session whose conversation a quote in the message can go back to. */
   quoteSession?: string
+  /** The session whose sent messages Up and Down recall; none on the new-session page. */
+  historySessionId?: string
 }) {
   const { chatView } = useMessages()
   const { field } = useDock()
   const draft = useChatViews((state) => state.drafts[place] ?? '')
-  const { text, pictures } = useMemo(() => picturesOf(draft), [draft])
+  const recalled = useChatViews((state) =>
+    historySessionId === undefined ? undefined : state.recalled?.[historySessionId],
+  )
+  const historyView = useChatViews((state) =>
+    historySessionId === undefined ? undefined : state.views[historySessionId],
+  )
+  const historyRewind = useChatViews((state) =>
+    historySessionId === undefined ? undefined : state.rewinds[historySessionId],
+  )
+  const shown = recalled?.text ?? draft
+  const { text, pictures } = useMemo(() => picturesOf(shown), [shown])
   const { quotes, rest } = useMemo(() => quotesOf(text), [text])
-  const empty = draft.trim() === ''
+  const empty = shown.trim() === ''
   const stops = works && empty
+  const history = useMemo(
+    () => (historyView === undefined ? [] : promptHistory(historyView, historyRewind)),
+    [historyView, historyRewind],
+  )
+  const historyAt = recalled === undefined ? -1 : recalledAt(history, recalled)
+  const loadingEarlier = useRef(false)
+
+  useLayoutEffect(() => {
+    if (historySessionId === undefined || recalled === undefined) return
+    if (historyAt === -1) {
+      setChatRecalled(historySessionId, null)
+      return
+    }
+    const entry = history[historyAt]!
+    if (entry.id !== recalled.id) setChatRecalled(historySessionId, entry)
+  }, [history, historyAt, historySessionId, recalled])
 
   const menuId = useId()
   const typed = /^\/(\S*)$/.exec(rest)?.[1] ?? null
@@ -203,13 +282,67 @@ export function MessageBox({
   // While it has the keyboard, until Escape closes it.
   const [closed, setClosed] = useState(true)
 
-  const write = (written: string) =>
-    setChatDraft(place, withPictures(quotedMessage(quotes, written), pictures))
+  const write = (written: string) => {
+    const current = historySessionId === undefined ? draft : chatShown(historySessionId)
+    const of = picturesOf(current)
+    const quoted = quotesOf(of.text)
+    setChatDraft(place, withPictures(quotedMessage(quoted.quotes, written), of.pictures))
+  }
   const pick = ({ name }: ChatViewCommand) => write(`/${name} `)
   const dropQuote = (quote: number) => {
     setChatDraft(place, withPictures(withoutQuote(text, quote), pictures))
     field()?.focus()
   }
+
+  const entriesNow = (): PromptHistoryEntry[] => {
+    if (historySessionId === undefined) return []
+    const { views, rewinds } = useChatViews.getState()
+    const view = views[historySessionId]
+    return view === undefined ? [] : promptHistory(view, rewinds[historySessionId])
+  }
+
+  const recall = (entry: PromptHistoryEntry) => {
+    if (historySessionId === undefined) return
+    setChatRecalled(historySessionId, entry)
+  }
+
+  const leaveHistory = () => {
+    if (historySessionId === undefined) return
+    setChatRecalled(historySessionId, null)
+  }
+
+  const moveHistory = async (key: 'ArrowUp' | 'ArrowDown') => {
+    if (historySessionId === undefined) return
+    const entries = entriesNow()
+    const current = useChatViews.getState().recalled[historySessionId]
+    const at = current === undefined ? -1 : recalledAt(entries, current)
+    const from = at === -1 ? null : at
+    if (key === 'ArrowUp' && from === 0) {
+      const view = useChatViews.getState().views[historySessionId]
+      if (view !== undefined && hasEarlier(view)) {
+        if (loadingEarlier.current) return
+        loadingEarlier.current = true
+        const loaded = await loadEarlier(historySessionId)
+        loadingEarlier.current = false
+        if (!loaded) {
+          toast.error(chatView.historyFailed)
+          return
+        }
+        const next = entriesNow()
+        const now = current === undefined ? -1 : recalledAt(next, current)
+        if (now > 0) recall(next[now - 1]!)
+        return
+      }
+    }
+    const step = stepPromptHistory(from, entries.length, key)
+    if (step === null) leaveHistory()
+    else recall(entries[step]!)
+  }
+
+  useEffect(() => {
+    if (historySessionId === undefined) return
+    return () => setChatRecalled(historySessionId, null)
+  }, [historySessionId])
 
   const attributes = useMemo(
     () => ({
@@ -232,6 +365,13 @@ export function MessageBox({
     onText: (written) => {
       setChosen(0)
       setClosed(false)
+      if (historySessionId !== undefined) {
+        const recalledNow = useChatViews.getState().recalled[historySessionId]
+        if (recalledNow !== undefined) {
+          const restNow = quotesOf(picturesOf(recalledNow.text).text).rest
+          if (written === restNow) return
+        }
+      }
       write(written)
     },
   })
@@ -312,10 +452,34 @@ export function MessageBox({
       return
     }
     // Here, as what is sent is no longer written once the page has the key.
+    // While history is walked, Up and Down stay with it, even on one line.
     const leaves = event.key === 'ArrowUp' && isAlone(event) && isAtTop(editor)
-    if ((empty || leaves) && onPageKey?.(event)) {
+    if (recalled === undefined && (empty || leaves) && onPageKey?.(event)) {
       event.preventDefault()
       event.stopPropagation()
+      return
+    }
+    if (recalled !== undefined && event.key === 'Escape' && isAlone(event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      leaveHistory()
+      return
+    }
+    if (
+      historySessionId !== undefined &&
+      canMovePromptHistory({
+        browsing: recalled !== undefined,
+        key: event.key,
+        alone: isAlone(event),
+        collapsed: editor.state.selection.empty,
+        atStart: isAtStart(editor) || empty,
+        onFirstLine: isOnFirstLine(editor),
+        onLastLine: isOnLastLine(editor),
+        disabled,
+      })
+    ) {
+      event.preventDefault()
+      void moveHistory(event.key as 'ArrowUp' | 'ArrowDown')
       return
     }
     if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
@@ -370,6 +534,11 @@ export function MessageBox({
             </>
           )}
         </FieldMenu>
+      )}
+      {recalled !== undefined && historyAt !== -1 && (
+        <p className="px-4 pt-2 text-[0.8125rem] text-muted-foreground" data-testid="chat-history">
+          {chatView.history} {chatView.historyPosition(historyAt + 1, history.length)}
+        </p>
       )}
       <QuotedPassages quotes={quotes} sessionId={quoteSession} onRemove={dropQuote} wide />
       {pictures.length > 0 && (
@@ -503,7 +672,7 @@ export function Composer({
 
   const onSend = () => {
     if (pendingNew !== null) {
-      const text = (useChatViews.getState().drafts[sessionId] ?? '').trimEnd()
+      const text = chatShown(sessionId).trimEnd()
       if (text === '') return
       setChatDraft(sessionId, '')
       const target = pendingNew
@@ -538,6 +707,7 @@ export function Composer({
       onStop={() => void stopChatTurn(sessionId)}
       onFiles={(files) => void addChatFiles(sessionId, files)}
       quoteSession={sessionId}
+      historySessionId={sessionId}
       start={
         modes.length > 0 && (
           <ModeMenu

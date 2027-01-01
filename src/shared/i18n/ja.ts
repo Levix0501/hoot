@@ -265,6 +265,9 @@ export const ja: Messages = {
     send: '送信',
     stop: '停止',
     couldNotSend: 'メッセージを送信できませんでした。',
+    history: '履歴',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: '以前のメッセージを読み込めませんでした。上キーでもう一度試してください。',
     waitsInTerminal: (agent) => `${agent} がターミナルで入力を待っています。`,
     showEarlier: '以前のメッセージを表示',
     doing: {

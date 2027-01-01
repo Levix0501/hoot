@@ -273,6 +273,10 @@ export const de: Messages = {
     send: 'Senden',
     stop: 'Stoppen',
     couldNotSend: 'Die Nachricht konnte nicht gesendet werden.',
+    history: 'Verlauf',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed:
+      'Frühere Nachrichten konnten nicht geladen werden. Drücken Sie die Auf-Taste, um es erneut zu versuchen.',
     waitsInTerminal: (agent) => `${agent} wartet im Terminal auf Sie.`,
     showEarlier: 'Frühere Nachrichten anzeigen',
     doing: {

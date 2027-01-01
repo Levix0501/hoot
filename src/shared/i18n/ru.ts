@@ -289,6 +289,9 @@ export const ru: Messages = {
     send: 'Отправить',
     stop: 'Остановить',
     couldNotSend: 'Не удалось отправить сообщение.',
+    history: 'История',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: 'Не удалось загрузить более ранние сообщения. Нажмите «вверх», чтобы повторить.',
     waitsInTerminal: (agent) => `${agent} ждет вас в терминале.`,
     showEarlier: 'Показать более ранние сообщения',
     doing: {

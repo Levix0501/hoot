@@ -257,6 +257,9 @@ export const zhCN: Messages = {
     send: '发送',
     stop: '停止',
     couldNotSend: '无法发送这条消息。',
+    history: '历史',
+    historyPosition: (index, count) => `${index}/${count}`,
+    historyFailed: '无法加载更早的消息。按上方向键重试。',
     waitsInTerminal: (agent) => `${agent} 正在终端里等待你处理。`,
     showEarlier: '显示更早的消息',
     doing: {

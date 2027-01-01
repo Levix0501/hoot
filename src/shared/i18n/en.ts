@@ -278,6 +278,10 @@ export const en = {
     send: 'Send',
     stop: 'Stop',
     couldNotSend: 'Could not send the message.',
+    /** What the message box says while Up and Down walk messages already sent. */
+    history: 'History',
+    historyPosition: (index: number, count: number) => `${index}/${count}`,
+    historyFailed: 'Could not load earlier messages. Press Up to try again.',
     waitsInTerminal: (agent: string) => `${agent} is waiting for you in the terminal.`,
     showEarlier: 'Show earlier messages',
     /** What the agent is doing, to `what`: a command, a file, what it looks for or the like. */

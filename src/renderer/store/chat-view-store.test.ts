@@ -149,7 +149,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 const rested = () => new Promise((resolve) => setTimeout(resolve, 450))
 
 /** What there is of the chats without any. */
-const NONE = { views: {}, shown: [], terminals: [], drafts: {}, rewinds: {} }
+const NONE = { views: {}, recalled: {}, shown: [], terminals: [], drafts: {}, rewinds: {} }
 
 beforeEach(() => {
   vi.clearAllMocks()

@@ -168,6 +168,18 @@ describe('deedsOf', () => {
     ])
   })
 
+  it('says a command that ran alone by what it is for, and counts two of them', () => {
+    expect(said(thought('Hm.'), commandFor('Run the tests'))).toEqual(['Run the tests'])
+    expect(said(ofFile('Read', '/work/a.ts'), commandFor('Run the tests'))).toEqual([
+      'Read a.ts',
+      'Run the tests',
+    ])
+    expect(said(commandFor('Run the tests'), commandFor('Build the app'))).toEqual([
+      'Ran 2 commands',
+    ])
+    expect(said(commandFor('Run the tests'), command('pnpm build'))).toEqual(['Ran 2 commands'])
+  })
+
   it('tells to-dos that it only read from those it updated', () => {
     expect(said(call('TaskList'), call('TaskGet'))).toEqual(['Read the to-do list'])
     expect(said(call('TaskList'), call('TaskUpdate'))).toEqual(['Updated the to-do list'])

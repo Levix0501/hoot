@@ -164,7 +164,8 @@ export function namedFiles(
 
 /**
  * What an agent did in a run of steps: each kind of thing once, in the order
- * it began with them, with the files it did that to, or how often it did it.
+ * it began with them, with the files it did that to, or how often it did it. A
+ * command that is alone among them is by what it is for, where it says that.
  * What it thought is of no account beside the rest.
  */
 export function deedsOf(
@@ -189,7 +190,11 @@ export function deedsOf(
     switch (kind) {
       case 'todos':
         return plain(calls.some((one) => one.words.verb === 'todos') ? did.todos : did.readTodos)
-      case 'run':
+      case 'run': {
+        const [first] = calls
+        const purpose = calls.length === 1 && first !== undefined ? purposeOf(first.call) : ''
+        return plain(purpose === '' ? times.run(calls.length) : purpose)
+      }
       case 'agent':
       case 'search':
       case 'fetch':

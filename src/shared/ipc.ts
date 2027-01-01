@@ -34,7 +34,6 @@ import type {
   AddressChanges,
   CreateEntryResult,
   EntryMove,
-  FilePreview,
   FileVersion,
   FolderListing,
   FoundFile,
@@ -497,7 +496,6 @@ export const IpcChannel = {
   openNamedFile: 'files:open-named',
   openNamedFileInApp: 'files:open-named-in-app',
   findNamedFiles: 'files:find-named',
-  previewNamedFile: 'files:preview-named',
   fileOpenRequested: 'files:open-requested',
   takeFileOpenRequests: 'files:take-open-requests',
   findMarkdownFile: 'files:find-markdown',
@@ -1240,11 +1238,6 @@ export interface HootApi {
    * writes them, names for it, likewise; `null` where no file is there.
    */
   findNamedFiles(sessionId: string, names: readonly string[]): Promise<(string | null)[]>
-  /**
-   * What a preview shows of a text file that a session names, by its full
-   * path: its start, or what is around `line`; `null` for anything else.
-   */
-  previewNamedFile(file: string, line: number | null): Promise<FilePreview | null>
   /**
    * The issues without a project and those of the projects in the list, in
    * the order they were created, then those of the other computers, which

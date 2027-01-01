@@ -16,6 +16,11 @@ export interface ChatPicture {
   path: string | null
 }
 
+/** Whether a file is a picture that shows as one. */
+export function isPictureFile(file: string): boolean {
+  return issueMediaPathType(file)?.startsWith('image/') === true
+}
+
 /** The picture in a file, by its path, as it is now. */
 export function filePicture(path: string): ChatPicture {
   return { src: issueMediaUrl(null, path), name: splitPath(path).name, path }

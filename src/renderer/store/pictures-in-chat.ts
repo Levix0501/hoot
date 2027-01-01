@@ -1,7 +1,12 @@
-import { chatPictures, filePicture, pictureAt, type ChatPicture } from '../lib/chat-pictures'
+import {
+  chatPictures,
+  filePicture,
+  isPictureFile,
+  pictureAt,
+  type ChatPicture,
+} from '../lib/chat-pictures'
 import { CHAT_READERS } from '../lib/chat-readers'
 import { linkedFile } from '../lib/file-mentions'
-import { isPictureFile } from '../lib/file-previews'
 import { markdownHtml } from '../lib/markdown-html'
 import { shownChat, useChatViews } from './chat-view-store'
 import { knownFile } from './named-files'

@@ -178,13 +178,6 @@ export interface FoundFile {
   folder: string
 }
 
-/** Some lines of a text file, as a preview of it shows them. */
-export interface FilePreview {
-  text: string
-  /** The number of the first of them in the file. */
-  from: number
-}
-
 /** Whether a path names a folder: it ends with `/`. */
 export function isFolderPath(entry: string): boolean {
   return entry.endsWith('/')

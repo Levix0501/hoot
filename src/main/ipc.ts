@@ -75,7 +75,6 @@ import {
   type AddressChanges,
   type CreateEntryResult,
   type EntryMove,
-  type FilePreview,
   type FileVersion,
   type FolderListing,
   type FoundFile,
@@ -170,7 +169,7 @@ import {
   writeTextFile,
 } from './files/folder-files'
 import { moveEntries } from './files/move-entries'
-import { findNamedFile, previewFile } from './files/named-files'
+import { findNamedFile } from './files/named-files'
 import type { OutsideFiles } from './files/outside-files'
 import { namingTurn } from './issue-chat/turns'
 import { writerAgent } from './issue-chat/writer-agent'
@@ -2635,10 +2634,6 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.revealNamedFile, (value) => {
     const parsed = namedPath.safeParse(value)
     if (parsed.success) void showInFileManager(parsed.data)
-  })
-  handle(IpcChannel.previewNamedFile, async (_event, ...args): Promise<FilePreview | null> => {
-    const parsed = z.tuple([namedPath, z.number().int().positive().nullable()]).safeParse(args)
-    return parsed.success ? previewFile(...parsed.data) : null
   })
   handle(IpcChannel.takeFileOpenRequests, () => deps.fileOpenRequests.take())
   handle(IpcChannel.findMarkdownFile, async (_event, ...args): Promise<string | null> => {

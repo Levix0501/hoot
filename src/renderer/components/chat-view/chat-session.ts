@@ -1,7 +1,5 @@
-import type { PreviewCard } from '@base-ui/react/preview-card'
 import { createContext, useContext } from 'react'
 import type { ToolId } from '../../../shared/tools'
-import type { FilePlace } from '../../lib/file-previews'
 
 /** The session whose chat something is in. */
 export interface ChatSession {
@@ -13,8 +11,6 @@ export interface ChatSession {
   folder: string
   /** Whether a message is written there now, which files can be added to. */
   writes: boolean
-  /** The look into a file that its name gives (see `FilePreviewCard`). */
-  preview: PreviewCard.Handle<FilePlace>
   /** Shows a table large, by its HTML (see `TableViewer`). */
   showTable: (html: string) => void
 }

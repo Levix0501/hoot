@@ -154,10 +154,7 @@ export function ChatMenu(props: ComponentProps<'section'>) {
         onContextMenu={(event) => {
           const at = targetAt(session.id, event.target)
           if (at === null) event.preventBaseUIHandler()
-          else {
-            session.preview.close()
-            setTarget(at)
-          }
+          else setTarget(at)
         }}
       />
       <ContextMenuContent className="w-auto" finalFocus={focusAfterOverlay} data-testid="chat-menu">

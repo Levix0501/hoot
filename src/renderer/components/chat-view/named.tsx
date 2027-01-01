@@ -5,18 +5,13 @@ import { entryName, isFolderPath } from '../../../shared/files'
 import { api } from '../../lib/api'
 import { splitPath } from '../../lib/call-words'
 import type { FileMention } from '../../lib/file-mentions'
-import { readPreview, type FilePlace } from '../../lib/file-previews'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { useNamedFile } from '../../store/named-files'
 import { useSiteIcon } from '../../store/site-icons'
 import { FileTypeIcon } from '../file-type-icon'
 import { Icon } from '../icon'
-import { HoverCardTrigger } from '../ui/hover-card'
 import { useChatSession } from './chat-session'
-
-/** How long the pointer rests on the name of a file until it gives a look into it. */
-const PREVIEW_DELAY_MS = 400
 
 /** What a click leads to a file or a page from. */
 const LEADS =
@@ -54,9 +49,8 @@ export function EntryName({ path }: { path: string }) {
 }
 
 /**
- * The name of a file that is there, which a click opens beside the session,
- * and which gives a look into it under the pointer; what is written as
- * `children` where that is not its path.
+ * The name of a file that is there, which a click opens beside the session;
+ * what is written as `children` where that is not its path.
  */
 export function FileLink({
   file,
@@ -67,25 +61,16 @@ export function FileLink({
   mention: FileMention
   children?: ReactNode
 }) {
-  const { id, preview } = useChatSession()
+  const { id } = useChatSession()
   const openNamedFile = useAppStore((state) => state.openNamedFile)
   const { path, place, line } = mention
   const { name } = splitPath(path)
-  const at: FilePlace = { file, line }
-  const open = () => {
-    preview.close()
-    void openNamedFile(id, file, line ?? undefined)
-  }
+  const open = () => void openNamedFile(id, file, line ?? undefined)
   return (
-    <HoverCardTrigger
-      handle={preview}
-      payload={at}
-      delay={PREVIEW_DELAY_MS}
-      render={<span role="link" tabIndex={0} />}
+    <span
+      role="link"
+      tabIndex={0}
       className={LEADS}
-      onPointerEnter={() => void readPreview(at)}
-      onFocus={() => void readPreview(at)}
-      onPointerDown={() => preview.close()}
       onClick={open}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key === 'Enter') open()
@@ -102,7 +87,7 @@ export function FileLink({
           <span className="text-muted-foreground">{place}</span>
         </>
       )}
-    </HoverCardTrigger>
+    </span>
   )
 }
 

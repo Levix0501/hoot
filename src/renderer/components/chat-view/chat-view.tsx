@@ -1,4 +1,3 @@
-import { PreviewCard } from '@base-ui/react/preview-card'
 import {
   useEffect,
   useLayoutEffect,
@@ -13,7 +12,6 @@ import {
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
 import { firstAsk } from '../../lib/chat-readers'
-import type { FilePlace } from '../../lib/file-previews'
 import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
 import { pastesFiles } from '../../lib/pasted-file'
@@ -44,7 +42,6 @@ import { ChatSessionProvider, type ChatSession } from './chat-session'
 import type { AskAnswer } from './choices'
 import { Composer, composes, isAlone, rewrite, takesOwnClick } from './composer'
 import { Conversation } from './conversation'
-import { FilePreviewCard } from './file-preview'
 import { MessageDock } from './message-dock'
 import { Notices } from './notice'
 import { QuoteSelection } from './quote-selection'
@@ -153,12 +150,11 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const [railDelayMs] = useState<number | null>(() =>
     railClosingAt === null ? null : Math.max(0, Date.now() - railClosingAt),
   )
-  const [preview] = useState(() => PreviewCard.createHandle<FilePlace>())
   /** The table that is shown large (see `TableViewer`). */
   const [table, showTable] = useState<string | null>(null)
   const chat = useMemo(
-    (): ChatSession => ({ id, tool: toolId, folder, writes, preview, showTable }),
-    [id, toolId, folder, writes, preview],
+    (): ChatSession => ({ id, tool: toolId, folder, writes, showTable }),
+    [id, toolId, folder, writes, showTable],
   )
 
   // What it named before it made that is there once it is done.
@@ -288,10 +284,6 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
         onDragOver={allowDrop}
         onDrop={onDrop}
         onPaste={onPaste}
-        onWheel={() => {
-          // The name it is of moves away from the pointer.
-          if (preview.isOpen) preview.close()
-        }}
         onClickCapture={(event) => {
           const src = pictureUnder(event.target)
           if (src === null) return
@@ -360,7 +352,6 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           </div>
         </Arrivals>
       </ChatMenu>
-      <FilePreviewCard />
       <PictureViewer session={chat} pictures={pictures} src={large} onShow={setLarge} />
       <TableViewer session={chat} html={table} onClose={() => showTable(null)} />
     </ChatSessionProvider>

@@ -303,7 +303,6 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.findMarkdownFile, sessionId, text),
   findNamedFiles: (sessionId, names) =>
     ipcRenderer.invoke(IpcChannel.findNamedFiles, sessionId, names),
-  previewNamedFile: (file, line) => ipcRenderer.invoke(IpcChannel.previewNamedFile, file, line),
   listIssues: () => ipcRenderer.invoke(IpcChannel.listIssues),
   createIssue: (issue) => ipcRenderer.invoke(IpcChannel.createIssue, issue),
   updateIssue: (id, changes) => ipcRenderer.invoke(IpcChannel.updateIssue, id, changes),

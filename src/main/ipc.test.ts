@@ -4783,10 +4783,6 @@ describe('opening files by their paths', () => {
       expect(await invoke(IpcChannel.findNamedFiles, 's1', names)).toEqual(found)
       expect(await invoke(IpcChannel.findNamedFiles, 'gone', names)).toEqual([null, null, null])
       expect(await invoke(IpcChannel.findNamedFiles, 's1', [7])).toEqual([])
-      const preview = (...args: unknown[]) => invoke(IpcChannel.previewNamedFile, ...args)
-      expect(await preview(plan, null)).toEqual({ text: '# Plan', from: 1 })
-      expect(await preview(plan, 0)).toBeNull()
-      expect(await preview('docs/plan.md', null)).toBeNull()
     } finally {
       await removeTestFolder(root)
     }

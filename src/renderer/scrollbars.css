@@ -1,30 +1,10 @@
 /*
- * Every scrollbar in the window: none at rest, a thin one while the user
- * scrolls and for a moment after, and a thick one, on its track, while the
- * pointer is there. What scrolls says which in `data-scrollbar`
- * (lib/scrollbars.ts). The parts of a scrollbar have no transitions of their
- * own: they inherit what changes from what scrolls, which has them.
- *
- * Shadow roots, those of the code and of the file trees, which the page's
- * rules do not reach, are given this file as text.
+ * Every scrollbar in the window: a thumb always in sight, 6px thick in the
+ * middle of the room of the scrollbar, with no track of its own, in the
+ * foreground color at 14%, and at 75% while the pointer is on it, as thick
+ * then as at rest. Shadow roots, those of the code and of the file trees,
+ * which the page's rules do not reach, are given this file as text.
  */
-@property --scrollbar-thumb {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scrollbar-track {
-  syntax: '<color>';
-  inherits: false;
-  initial-value: transparent;
-}
-
-@property --scrollbar-thickness {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 4px;
-}
 
 /* The room a scrollbar takes from what scrolls; `scrollbar-pr-*` (index.css) takes it out of the padding there. */
 :root {
@@ -46,34 +26,6 @@
   --diffs-scrollbar-gutter-override: 8px;
 }
 
-/*
- * What scrolls in the text of an editor (ProseMirror) has nothing set on it,
- * as the editor would draw it anew: the editor has it, for what is under the
- * pointer.
- */
-[data-scrollbar],
-.ProseMirror :is(pre, .tableWrapper) {
-  transition:
-    --scrollbar-thumb 500ms,
-    --scrollbar-track 200ms,
-    --scrollbar-thickness 220ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-[data-scrollbar='scrolled'],
-[data-scrollbar='pointed'],
-.ProseMirror:is([data-scrollbar='scrolled'], [data-scrollbar='pointed'])
-  :is(pre, .tableWrapper):hover {
-  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 38%, transparent);
-  transition-duration: 120ms, 200ms, 220ms;
-}
-
-[data-scrollbar='pointed'],
-.ProseMirror[data-scrollbar='pointed'] :is(pre, .tableWrapper):hover {
-  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 46%, transparent);
-  --scrollbar-track: color-mix(in srgb, var(--foreground) 5%, transparent);
-  --scrollbar-thickness: calc(var(--scrollbar-gutter) - 2px);
-}
-
 /* With the system's high-contrast colors, scrollbars are the system's too. */
 @media not (forced-colors: active) {
   ::-webkit-scrollbar {
@@ -91,54 +43,34 @@
   }
 
   /*
-   * A track, and a thumb in it. The terminal's scrollbar has the same as
+   * A thumb takes all the room of the scrollbar, and is as wide as its
+   * transparent borders on both sides leave it: the room beside the 6px in
+   * the middle of it. Corners are rounded from outside the borders, so these
+   * are half circles inside them. The terminal's scrollbar has the same as
    * elements, to which xterm.js gives colors of its own (`!important`).
    */
-  ::-webkit-scrollbar-track,
-  .xterm-scrollbar {
-    --color: var(--scrollbar-track);
-    --thickness: calc(var(--scrollbar-gutter) - 2px);
-  }
-
   ::-webkit-scrollbar-thumb,
   .xterm-slider {
-    --color: var(--scrollbar-thumb);
-    --thickness: var(--scrollbar-thickness);
-  }
-
-  /*
-   * Both take all the room of the scrollbar, and are as thin as the borders
-   * leave them, which show nothing: one of 2px at the edge, and the rest at
-   * the other side. Corners are rounded from outside the borders, so these
-   * are half circles inside them.
-   */
-  ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-thumb,
-  .xterm-scrollbar,
-  .xterm-slider {
-    --scrollbar-track: inherit;
-    --scrollbar-thumb: inherit;
-    --scrollbar-thickness: inherit;
+    --thickness: 6px;
     --round: calc(var(--thickness) / 2);
-    --edge: calc(2px + var(--round));
-    --beside: calc(var(--scrollbar-gutter) - 2px - var(--thickness));
+    --beside: calc((var(--scrollbar-gutter) - var(--thickness)) / 2);
     --inner: calc(var(--beside) + var(--round));
     border: 0 solid transparent;
-    background: var(--color) padding-box !important;
+    border-width: 0 var(--beside);
+    border-radius: var(--inner) / var(--round);
+    background: color-mix(in srgb, var(--foreground) 14%, transparent) padding-box !important;
   }
 
-  ::-webkit-scrollbar-track:vertical,
-  ::-webkit-scrollbar-thumb:vertical,
-  .xterm-scrollbar,
-  .xterm-slider {
-    border-width: 0 2px 0 var(--beside);
-    border-radius: var(--inner) var(--edge) var(--edge) var(--inner) / var(--round);
-  }
-
-  ::-webkit-scrollbar-track:horizontal,
   ::-webkit-scrollbar-thumb:horizontal {
-    border-width: var(--beside) 0 2px;
-    border-radius: var(--round) / var(--inner) var(--inner) var(--edge) var(--edge);
+    border-width: var(--beside) 0;
+    border-radius: var(--round) / var(--inner);
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active,
+  .xterm-slider:hover,
+  .xterm-slider.xterm-active {
+    background: color-mix(in srgb, var(--foreground) 75%, transparent) padding-box !important;
   }
 
   /* Clear of the round corners of a card or a menu. */
@@ -155,8 +87,9 @@
     min-height: 32px;
   }
 
-  ::-webkit-scrollbar-thumb:active,
-  .xterm-slider.xterm-active {
-    background-color: color-mix(in srgb, var(--foreground) 56%, transparent) !important;
+  /* The terminal's scrollbar, which xterm.js hides when nothing scrolls it, stays in sight. */
+  .xterm .xterm-scrollable-element > .xterm-scrollbar {
+    opacity: 1 !important;
+    pointer-events: auto !important;
   }
 }

@@ -10,7 +10,6 @@ import { loadDescriptionEditor } from './components/issues/description-editor'
 import { WindowControls } from './components/window-controls'
 import { WindowControlsPlaceholder } from './components/window-controls-placeholder'
 import { api } from './lib/api'
-import { watchScrollbars } from './lib/scrollbars'
 import { useAppStore } from './store/app-store'
 import { startAutoStart } from './store/auto-start'
 import { useBuiltins } from './store/builtins-store'
@@ -68,5 +67,4 @@ async function start(): Promise<void> {
 
 // The top row leaves room at its right end for the window's own buttons (index.css).
 document.documentElement.dataset.windowControls = api.windowControls
-watchScrollbars()
 void start()

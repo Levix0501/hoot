@@ -275,7 +275,12 @@ export function ProseBlocks({
   className,
 }: ProseProps & { blocks: readonly string[] }) {
   return (
-    <div className={cn('chat-prose', className)} data-user-text="" data-testid="chat-prose">
+    <div
+      className={cn('chat-prose', className)}
+      data-user-text=""
+      data-chat-quote=""
+      data-testid="chat-prose"
+    >
       {blocks.map((html, index) => (
         <Block key={index} html={html} writing={writing && index === blocks.length - 1} />
       ))}

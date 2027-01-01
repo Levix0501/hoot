@@ -2,6 +2,7 @@ import './message.css'
 import { Redo03Icon, Undo03Icon } from '@hugeicons/core-free-icons'
 import { memo, useMemo } from 'react'
 import { picturesOf } from '../../../shared/chat-view-pictures'
+import { quotesOf } from '../../lib/chat-quotes'
 import { namesPastedPicture } from '../../../shared/claude-conversation'
 import { getTool } from '../../../shared/tools'
 import { momentText } from '../../lib/days'
@@ -18,6 +19,7 @@ import { useChatSession } from './chat-session'
 import { rewrite } from './composer'
 import { EntryName, NamedFile, PageLink } from './named'
 import { MessagePictures } from './pictures'
+import { QuotedPassages } from './quoted'
 
 /** A longer message of the user's scrolls in its bubble. */
 const LONG_MESSAGE = { lines: 16, length: 1_600 }
@@ -145,8 +147,10 @@ export function Message({
   isSending?: boolean
 }) {
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
+  const { quotes, rest } = useMemo(() => quotesOf(text), [text])
+  const { id: sessionId } = useChatSession()
   const { lines, length } = LONG_MESSAGE
-  const isLong = text.length > length || text.split('\n', lines + 1).length > lines
+  const isLong = rest.length > length || rest.split('\n', lines + 1).length > lines
   return (
     <div
       ref={useArrival('message')}
@@ -156,7 +160,8 @@ export function Message({
     >
       <div className="relative flex flex-col items-end gap-2">
         {pictures.length > 0 && <MessagePictures paths={pictures} className="max-w-[85%]" />}
-        {text !== '' && (
+        <QuotedPassages quotes={quotes} sessionId={sessionId} />
+        {rest !== '' && (
           <div
             className={cn(
               'max-w-[85%] min-w-0 overflow-hidden rounded-2xl bg-muted',
@@ -178,7 +183,7 @@ export function Message({
               )}
               data-user-text=""
             >
-              <Words text={text} />
+              <Words text={rest} />
             </div>
           </div>
         )}

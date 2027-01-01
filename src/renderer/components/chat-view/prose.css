@@ -418,3 +418,9 @@
 .thought-prose code {
   font-style: normal;
 }
+
+/* The passage a quote goes back to, for a moment (see `showQuoted`). */
+::highlight(chat-quote) {
+  background-color: color-mix(in srgb, var(--primary) 36%, transparent);
+  color: var(--foreground);
+}

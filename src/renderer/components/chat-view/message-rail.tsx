@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react'
 import { picturesOf } from '../../../shared/chat-view-pictures'
+import { quotesOf } from '../../lib/chat-quotes'
 import { sharesInSight, type Exchange } from '../../lib/exchanges'
 import { markdownHtml } from '../../lib/markdown-html'
 import { useMessages } from '../../lib/messages'
@@ -100,7 +101,9 @@ function wordsOf(markdown: string): string {
 /** What a message says on one line, or the names of its pictures where it has no words. */
 function lineOf(message: string): string {
   const { text, pictures } = picturesOf(message)
-  return (text === '' ? pictures.map((path) => path.split(/[\\/]/).at(-1)).join(' ') : text)
+  const { quotes, rest } = quotesOf(text)
+  const said = rest.trim() !== '' ? rest : quotes.join(' ')
+  return (said === '' ? pictures.map((path) => path.split(/[\\/]/).at(-1)).join(' ') : said)
     .slice(0, MOST.message)
     .trim()
 }

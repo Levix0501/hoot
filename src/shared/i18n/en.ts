@@ -448,6 +448,12 @@ export const en = {
       couldNot: 'Could not translate this.',
     },
     toLatest: 'Scroll to the end',
+    /** Puts the selected text of what the agent wrote in the message box. */
+    quote: 'Quote',
+    /** Goes to the passage a quote is of. */
+    showQuote: 'Show quoted text',
+    /** Takes a quote out of the message being written. */
+    removeQuote: 'Remove quote',
     /** What goes from one of the user's messages to another. */
     yourMessages: 'Your messages',
     /** Under one of them: puts it in the message box, and takes the chat back to before it. */

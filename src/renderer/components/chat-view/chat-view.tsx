@@ -47,6 +47,7 @@ import { Conversation } from './conversation'
 import { FilePreviewCard } from './file-preview'
 import { MessageDock } from './message-dock'
 import { Notices } from './notice'
+import { QuoteSelection } from './quote-selection'
 import { PictureViewer } from './picture-viewer'
 import { TableViewer } from './table-viewer'
 import { SessionTray } from './tray'
@@ -272,6 +273,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
 
   return (
     <ChatSessionProvider value={chat}>
+      <QuoteSelection root={page} place={id} enabled={writes} />
       <ChatMenu
         ref={page}
         tabIndex={-1}

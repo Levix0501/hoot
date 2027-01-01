@@ -19,6 +19,7 @@ import {
   type ChatViewTool,
 } from '../../../shared/chat-view'
 import { picturesOf, withPictures } from '../../../shared/chat-view-pictures'
+import { quotedMessage, quotesOf, withoutQuote } from '../../lib/chat-quotes'
 import { isFolderPath, type PanelFolder } from '../../../shared/files'
 import { findProvider, OWN_PROVIDER_IDS } from '../../../shared/providers'
 import { api } from '../../lib/api'
@@ -52,6 +53,7 @@ import { ModeMenu, nextMode } from './mode-menu'
 import { ModelPicker, type PickedModel } from './model-picker'
 import { EntryName } from './named'
 import { DraftPictures } from './pictures'
+import { QuotedPassages } from './quoted'
 
 /** Whether a key press is part of writing with an input method, as the Enter that takes a word is, also in Chromium's last event of it. */
 export function composes(event: KeyboardEvent): boolean {
@@ -153,6 +155,7 @@ export function MessageBox({
   onFiles,
   start,
   end,
+  quoteSession,
 }: {
   place: string
   /** The folder whose files a message can name. */
@@ -176,16 +179,19 @@ export function MessageBox({
   /** What is under the text: after the button that adds files, and before the one that sends. */
   start?: ReactNode
   end?: ReactNode
+  /** The session whose conversation a quote in the message can go back to. */
+  quoteSession?: string
 }) {
   const { chatView } = useMessages()
   const { field } = useDock()
   const draft = useChatViews((state) => state.drafts[place] ?? '')
   const { text, pictures } = useMemo(() => picturesOf(draft), [draft])
+  const { quotes, rest } = useMemo(() => quotesOf(text), [text])
   const empty = draft.trim() === ''
   const stops = works && empty
 
   const menuId = useId()
-  const typed = /^\/(\S*)$/.exec(text)?.[1] ?? null
+  const typed = /^\/(\S*)$/.exec(rest)?.[1] ?? null
   const commands = useCommands(listCommands, typed !== null)
   const matches = useMemo(
     () => (typed === null ? [] : matchingCommands(commands, typed, takesAllCommands)),
@@ -197,8 +203,13 @@ export function MessageBox({
   // While it has the keyboard, until Escape closes it.
   const [closed, setClosed] = useState(true)
 
-  const write = (written: string) => setChatDraft(place, withPictures(written, pictures))
+  const write = (written: string) =>
+    setChatDraft(place, withPictures(quotedMessage(quotes, written), pictures))
   const pick = ({ name }: ChatViewCommand) => write(`/${name} `)
+  const dropQuote = (quote: number) => {
+    setChatDraft(place, withPictures(withoutQuote(text, quote), pictures))
+    field()?.focus()
+  }
 
   const attributes = useMemo(
     () => ({
@@ -216,7 +227,7 @@ export function MessageBox({
     [chatView.message, placeholder],
   )
   const editor = useMessageField({
-    text,
+    text: rest,
     attributes,
     onText: (written) => {
       setChosen(0)
@@ -360,6 +371,7 @@ export function MessageBox({
           )}
         </FieldMenu>
       )}
+      <QuotedPassages quotes={quotes} sessionId={quoteSession} onRemove={dropQuote} wide />
       {pictures.length > 0 && (
         <DraftPictures
           paths={pictures}
@@ -525,6 +537,7 @@ export function Composer({
       onSend={onSend}
       onStop={() => void stopChatTurn(sessionId)}
       onFiles={(files) => void addChatFiles(sessionId, files)}
+      quoteSession={sessionId}
       start={
         modes.length > 0 && (
           <ModeMenu

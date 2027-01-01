@@ -132,6 +132,18 @@ it('takes a draft written from elsewhere, which undo does not bring the old one 
   expect(useChatViews.getState().drafts[PLACE]).toBe('world')
 })
 
+it('shows the quotes a draft opens with, and keeps them as the rest is written', async () => {
+  const { field, editor } = showBox()
+  act(() => setChatDraft(PLACE, '> the cache\n\nWhy?'))
+  await waitFor(() => expect(screen.getByTestId('chat-quote').textContent).toBe('the cache'))
+  expect(linesOf(field)).toEqual(['Why?'])
+  type(editor, ' now')
+  expect(useChatViews.getState().drafts[PLACE]).toBe('> the cache\n\nWhy? now')
+  fireEvent.click(screen.getByTestId('chat-quote-remove'))
+  expect(useChatViews.getState().drafts[PLACE]).toBe('Why? now')
+  expect(screen.queryByTestId('chat-quote')).toBeNull()
+})
+
 it('leaves a click in the field to the field, so the page does not take the caret back', () => {
   const { field } = showBox()
   const word = field.querySelector('p') ?? field

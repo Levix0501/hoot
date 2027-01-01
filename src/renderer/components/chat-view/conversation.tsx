@@ -49,6 +49,7 @@ import { Approval } from './ask-card'
 import { CARD_FRAME, CARD_HEIGHT, CardScroll, UNFOLDS } from './card'
 import type { AskAnswer } from './choices'
 import { EndKeeper } from './end-keeper'
+import { watchQuoted } from '../../lib/quote-reveal'
 import { Message, UndoRewind } from './message'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
@@ -568,11 +569,13 @@ export function Conversation({
     if (!loaded) return
     const keeper = new EndKeeper(sessionId, scroller.current!, content.current!, setAway)
     end.current = keeper
+    watchQuoted(sessionId, { scroller: scroller.current!, show })
     return () => {
       end.current = null
+      watchQuoted(sessionId, null)
       keeper.close()
     }
-  }, [sessionId, loaded])
+  }, [sessionId, loaded, show])
 
   // What the user sends shows, wherever they are in it, unless it waits elsewhere (see `WaitingMessages`).
   const next = view.sending.filter(({ waits }) => !waits)

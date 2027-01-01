@@ -1,10 +1,31 @@
 /*
  * Every scrollbar in the window: a thumb always in sight, 6px thick in the
- * middle of the room of the scrollbar, with no track of its own, in the
- * foreground color at 14%, and at 75% while the pointer is on it, as thick
- * then as at rest. Shadow roots, those of the code and of the file trees,
- * which the page's rules do not reach, are given this file as text.
+ * middle of the room of the scrollbar, with no track of its own, as thick
+ * while the pointer is on it as at rest. Its colors are Grok Build's agent
+ * conversation list's: an opaque tint of the theme's base color over its
+ * chrome color, and on hover what Chromium makes of that tint. Shadow roots,
+ * those of the code and of the file trees, which the page's rules do not
+ * reach, are given this file as text.
  */
+
+/*
+ * Grok Build's glass theme tints its scrollbar thumb with
+ * color-mix(in srgb, base 8%, chrome): #eaeaea over the light theme's
+ * #1c1c1c and #fcfcfc, #262626 over the dark theme's #f5f5f5 and #141414.
+ * Chromium paints a hovered thumb of a custom color at 1.8:1 against itself,
+ * and no darker than 3:1 against black, which turns these opaque tints into
+ * #b0b0b1 and #5a5a5a.
+ */
+:root,
+.light {
+  --scrollbar-thumb: #eaeaea;
+  --scrollbar-thumb-hover: #b0b0b1;
+}
+
+.dark {
+  --scrollbar-thumb: #262626;
+  --scrollbar-thumb-hover: #5a5a5a;
+}
 
 /* The room a scrollbar takes from what scrolls; `scrollbar-pr-*` (index.css) takes it out of the padding there. */
 :root {
@@ -58,7 +79,7 @@
     border: 0 solid transparent;
     border-width: 0 var(--beside);
     border-radius: var(--inner) / var(--round);
-    background: color-mix(in srgb, var(--foreground) 14%, transparent) padding-box !important;
+    background: var(--scrollbar-thumb) padding-box !important;
   }
 
   ::-webkit-scrollbar-thumb:horizontal {
@@ -70,7 +91,7 @@
   ::-webkit-scrollbar-thumb:active,
   .xterm-slider:hover,
   .xterm-slider.xterm-active {
-    background: color-mix(in srgb, var(--foreground) 75%, transparent) padding-box !important;
+    background: var(--scrollbar-thumb-hover) padding-box !important;
   }
 
   /* Clear of the round corners of a card or a menu. */

@@ -870,12 +870,12 @@ describe('the conversation', () => {
     // One that is allowed, and one that is turned down, which has a result before the session goes on.
     await claude.calls('c2')
     await claude.state('waiting', 'permission prompt')
-    await sleep(20)
+    await sleep(150)
     await claude.state('busy')
     await claude.gets('c2', 'Done.', {})
     await claude.calls('c3')
     await claude.state('waiting', 'permission prompt')
-    await sleep(20)
+    await sleep(150)
     await claude.gets('c3', 'Not allowed.', {})
     await claude.state('busy')
     // Also of what it did before the chat showed.
@@ -886,7 +886,7 @@ describe('the conversation', () => {
     expect(times).toEqual(times.map(() => expect.any(Number)))
     expect(times.toSorted((a, b) => a! - b!)).toEqual(times)
     const [one, two, three] = results().map(({ began, ended }) => ended! - began!)
-    expect(Math.max(one!, two!)).toBeLessThan(20)
+    expect(Math.max(one!, two!)).toBeLessThan(100)
     expect(three).toBe(0)
     expect(views.list()[SESSION]!.status).toBe('busy')
   })

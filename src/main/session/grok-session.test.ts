@@ -179,77 +179,81 @@ describe('buildGrokConfigEnv', () => {
 })
 
 describe('prepareGrokHome', () => {
-  it('mirrors the user’s folder without its sign-ins or locks, and writes Hoot’s provider', async () => {
-    const home = path.join(root, 'home')
-    const userGrok = path.join(home, '.grok')
-    await fs.mkdir(path.join(userGrok, 'sessions'), { recursive: true })
-    await fs.mkdir(path.join(userGrok, 'skills'), { recursive: true })
-    await fs.writeFile(path.join(userGrok, 'pager.toml'), 'pager = "less"\n')
-    await fs.writeFile(path.join(userGrok, 'config.toml'), 'theme = "dark"\n')
-    for (const name of ['auth.json', 'token.json', 'state.lock']) {
-      await fs.writeFile(path.join(userGrok, name), 'secret')
-    }
-    const folder = path.join(root, 'settings')
-    const env = {
-      PATH: '/usr/bin',
-      XAI_API_KEY: 'xai-user-secret',
-      GROK_CODE_XAI_API_KEY: 'xai-legacy-secret',
-      GROK_CONFIG: JSON.stringify({ cli: { theme: 'dark' } }),
-    }
-    const given = (await prepareGrokHome({
-      home,
-      env,
-      folder,
-      sessionId: 's-1',
-      provider: relay,
-      models: ['claude-x', 'model-y'],
-      model: 'claude-x',
-      catalogs,
-      skills: ['/hooks/.agents/skills/browser', '/hooks/.agents/skills/notes'],
-      platform: 'darwin',
-    }))!
+  // A darwin session's links to the user's folders are plain symlinks, which Windows cannot make for a folder.
+  it.skipIf(process.platform === 'win32')(
+    'mirrors the user’s folder without its sign-ins or locks, and writes Hoot’s provider',
+    async () => {
+      const home = path.join(root, 'home')
+      const userGrok = path.join(home, '.grok')
+      await fs.mkdir(path.join(userGrok, 'sessions'), { recursive: true })
+      await fs.mkdir(path.join(userGrok, 'skills'), { recursive: true })
+      await fs.writeFile(path.join(userGrok, 'pager.toml'), 'pager = "less"\n')
+      await fs.writeFile(path.join(userGrok, 'config.toml'), 'theme = "dark"\n')
+      for (const name of ['auth.json', 'token.json', 'state.lock']) {
+        await fs.writeFile(path.join(userGrok, name), 'secret')
+      }
+      const folder = path.join(root, 'settings')
+      const env = {
+        PATH: '/usr/bin',
+        XAI_API_KEY: 'xai-user-secret',
+        GROK_CODE_XAI_API_KEY: 'xai-legacy-secret',
+        GROK_CONFIG: JSON.stringify({ cli: { theme: 'dark' } }),
+      }
+      const given = (await prepareGrokHome({
+        home,
+        env,
+        folder,
+        sessionId: 's-1',
+        provider: relay,
+        models: ['claude-x', 'model-y'],
+        model: 'claude-x',
+        catalogs,
+        skills: ['/hooks/.agents/skills/browser', '/hooks/.agents/skills/notes'],
+        platform: 'darwin',
+      }))!
 
-    const grokHome = path.join(folder, 's-1.grok-home')
-    expect(given.grokHome).toBe(grokHome)
-    expect(given.cleanupDir).toBe(grokHome)
-    expect(given.defaultModelKey).toBe('hoot-claude-x')
-    expect(given.keyByModelId).toEqual({
-      'claude-x': 'hoot-claude-x',
-      'model-y': 'hoot-model-y',
-    })
-    expect(given.modelIdByKey).toEqual({
-      'hoot-claude-x': 'claude-x',
-      'hoot-model-y': 'model-y',
-    })
-    expect(given.env.GROK_HOME).toBe(grokHome)
-    expect(given.env.HOOT_PROVIDER_KEY).toBe('sk-relay')
-    expect(given.env.PATH).toBe('/usr/bin')
-    expect(given.env).not.toHaveProperty('XAI_API_KEY')
-    expect(given.env).not.toHaveProperty('GROK_CODE_XAI_API_KEY')
-    expect(JSON.parse(given.env.GROK_CONFIG!)).toEqual({
-      cli: { theme: 'dark', auto_update: false },
-      models: { default: 'hoot-claude-x', session_summary: 'hoot-claude-x' },
-      skills: { paths: ['/hooks/.agents/skills'] },
-    })
+      const grokHome = path.join(folder, 's-1.grok-home')
+      expect(given.grokHome).toBe(grokHome)
+      expect(given.cleanupDir).toBe(grokHome)
+      expect(given.defaultModelKey).toBe('hoot-claude-x')
+      expect(given.keyByModelId).toEqual({
+        'claude-x': 'hoot-claude-x',
+        'model-y': 'hoot-model-y',
+      })
+      expect(given.modelIdByKey).toEqual({
+        'hoot-claude-x': 'claude-x',
+        'hoot-model-y': 'model-y',
+      })
+      expect(given.env.GROK_HOME).toBe(grokHome)
+      expect(given.env.HOOT_PROVIDER_KEY).toBe('sk-relay')
+      expect(given.env.PATH).toBe('/usr/bin')
+      expect(given.env).not.toHaveProperty('XAI_API_KEY')
+      expect(given.env).not.toHaveProperty('GROK_CODE_XAI_API_KEY')
+      expect(JSON.parse(given.env.GROK_CONFIG!)).toEqual({
+        cli: { theme: 'dark', auto_update: false },
+        models: { default: 'hoot-claude-x', session_summary: 'hoot-claude-x' },
+        skills: { paths: ['/hooks/.agents/skills'] },
+      })
 
-    // Shared folders and settings are links to the user's own; sign-ins and locks are nowhere.
-    for (const name of ['sessions', 'skills']) {
-      const stats = await fs.lstat(path.join(grokHome, name))
-      expect(stats.isSymbolicLink()).toBe(true)
-      expect(await fs.readlink(path.join(grokHome, name))).toBe(path.join(userGrok, name))
-    }
-    const pager = await fs.lstat(path.join(grokHome, 'pager.toml'))
-    expect(pager.isSymbolicLink()).toBe(true)
-    for (const name of ['auth.json', 'token.json', 'state.lock']) {
-      await expect(fs.lstat(path.join(grokHome, name))).rejects.toThrow(/ENOENT/)
-    }
-    const config = await fs.readFile(path.join(grokHome, 'config.toml'), 'utf8')
-    expect(config.startsWith('theme = "dark"\n\n[model_providers.hoot]')).toBe(true)
-    expect(config).toContain('env_http_headers = { "x-api-key" = "HOOT_PROVIDER_KEY" }')
+      // Shared folders and settings are links to the user's own; sign-ins and locks are nowhere.
+      for (const name of ['sessions', 'skills']) {
+        const stats = await fs.lstat(path.join(grokHome, name))
+        expect(stats.isSymbolicLink()).toBe(true)
+        expect(await fs.readlink(path.join(grokHome, name))).toBe(path.join(userGrok, name))
+      }
+      const pager = await fs.lstat(path.join(grokHome, 'pager.toml'))
+      expect(pager.isSymbolicLink()).toBe(true)
+      for (const name of ['auth.json', 'token.json', 'state.lock']) {
+        await expect(fs.lstat(path.join(grokHome, name))).rejects.toThrow(/ENOENT/)
+      }
+      const config = await fs.readFile(path.join(grokHome, 'config.toml'), 'utf8')
+      expect(config.startsWith('theme = "dark"\n\n[model_providers.hoot]')).toBe(true)
+      expect(config).toContain('env_http_headers = { "x-api-key" = "HOOT_PROVIDER_KEY" }')
 
-    // The session's key is nowhere in its configuration.
-    expect(config).not.toContain('sk-relay')
-  })
+      // The session's key is nowhere in its configuration.
+      expect(config).not.toContain('sk-relay')
+    },
+  )
 
   it('writes the provider of a Responses backend without Anthropic’s headers, linking nothing that is not there', async () => {
     const home = path.join(root, 'home')

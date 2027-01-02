@@ -76,7 +76,7 @@ import {
   SymbolButton,
   useOverBox,
 } from './message-dock'
-import { ModelPicker, type PickedModel } from './model-picker'
+import { displayModelName, ModelPicker, type PickedModel } from './model-picker'
 import { Usage } from './usage'
 
 const CHIP =
@@ -525,8 +525,8 @@ function PlaceChip({
 /**
  * The new-session page in place of `StartPage`: the E-design message box with
  * the upper layer (computer, project, branch or new worktree), model/agent
- * picker, and tray (0% context, live memory, disabled terminal toggle). The
- * agent only starts once the user sends their first message.
+ * picker, and tray (0% context, disabled terminal toggle). The agent only
+ * starts once the user sends their first message.
  */
 export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focused: boolean }) {
   const t = useMessages()
@@ -811,7 +811,14 @@ export function NewSessionPage({ folder, focused }: { folder: PanelFolder; focus
             tray={
               <>
                 <span className="flex-1" />
-                <Usage session={null} />
+                <Usage
+                  session={null}
+                  model={
+                    picked?.model
+                      ? displayModelName(picked.harness, picked.model, picked.model)
+                      : null
+                  }
+                />
                 <SymbolButton
                   icon={ComputerTerminal01Icon}
                   label={t.chatView.showTerminal}

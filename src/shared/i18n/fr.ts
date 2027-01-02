@@ -424,6 +424,18 @@ export const fr: Messages = {
       by: (who) => `Traduit par ${who}`,
       couldNot: 'Impossible de traduire ce texte.',
     },
+    find: {
+      label: 'Rechercher dans le chat',
+      placeholder: 'Rechercher dans le chat',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'Aucun résultat',
+      previous: 'Résultat précédent',
+      next: 'Résultat suivant',
+      earlierNotSearched: 'Les messages précédents n’ont pas été recherchés',
+      loadEarlier: 'Charger les précédents',
+      earlierFailed: 'Impossible de charger les messages précédents.',
+    },
     toLatest: 'Aller à la fin',
     quote: 'Citer',
     showQuote: 'Afficher le texte cité',

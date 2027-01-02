@@ -418,6 +418,18 @@ export const it: Messages = {
       by: (who) => `Tradotto da ${who}`,
       couldNot: 'Impossibile tradurre il testo.',
     },
+    find: {
+      label: 'Cerca nella chat',
+      placeholder: 'Cerca nella chat',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'Nessun risultato',
+      previous: 'Risultato precedente',
+      next: 'Risultato successivo',
+      earlierNotSearched: 'I messaggi precedenti non sono stati cercati',
+      loadEarlier: 'Carica precedenti',
+      earlierFailed: 'Impossibile caricare i messaggi precedenti.',
+    },
     toLatest: 'Vai alla fine',
     quote: 'Cita',
     showQuote: 'Mostra il testo citato',

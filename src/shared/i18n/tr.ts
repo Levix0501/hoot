@@ -418,6 +418,18 @@ export const tr: Messages = {
       by: (who) => `Çeviren: ${who}`,
       couldNot: 'Çevrilemedi.',
     },
+    find: {
+      label: 'Sohbette ara',
+      placeholder: 'Sohbette ara',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'Eşleşme yok',
+      previous: 'Önceki eşleşme',
+      next: 'Sonraki eşleşme',
+      earlierNotSearched: 'Önceki mesajlar aranmadı',
+      loadEarlier: 'Öncekileri yükle',
+      earlierFailed: 'Önceki mesajlar yüklenemedi.',
+    },
     toLatest: 'Sona kaydır',
     quote: 'Alıntıla',
     showQuote: 'Alıntılanan metni göster',

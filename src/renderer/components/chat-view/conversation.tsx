@@ -17,6 +17,7 @@ import type {
   PlanMode,
 } from '../../../shared/chat-view'
 import { callWords } from '../../lib/call-words'
+import type { FindReveal } from '../../lib/chat-find'
 import {
   askedAs,
   askedId,
@@ -49,6 +50,7 @@ import { Approval } from './ask-card'
 import { CARD_FRAME, CARD_HEIGHT, CardScroll, UNFOLDS } from './card'
 import type { AskAnswer } from './choices'
 import { EndKeeper } from './end-keeper'
+import { FindBar, useChatFind, type ChatFindHandle } from './find-bar'
 import { watchQuoted } from '../../lib/quote-reveal'
 import { Message, UndoRewind } from './message'
 import { MessageRail } from './message-rail'
@@ -64,7 +66,9 @@ const RAIL_FROM = 4
 
 /** Messages on their way into the conversation. */
 function Sending({ messages }: { messages: readonly SendingMessage[] }) {
-  return messages.map(({ id, text }) => <Message key={id} text={text} isSending />)
+  return messages.map(({ id, text }) => (
+    <Message key={id} text={text} isSending findItem={`sending:${id}`} />
+  ))
 }
 
 /** A line across the conversation, with what it says in its middle. */
@@ -72,18 +76,33 @@ const DIVIDER =
   'flex w-full items-center gap-3 py-1 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border'
 
 /** Where the agent wrote down in short what came before, to go on from; a click shows what it wrote, where it tells. */
-function Compacted({ summary }: { summary: string }) {
+function Compacted({
+  summary,
+  findItem,
+  findReveal,
+}: {
+  summary: string
+  findItem?: string
+  findReveal?: FindReveal | null
+}) {
   const { chatView } = useMessages()
   const arrives = useArrival('compacted')
+  const [open, setOpen] = useState(false)
+  const revealNonce = findReveal?.nonce
+  const [revealed, setRevealed] = useState<number | undefined>(undefined)
+  if (revealNonce !== undefined && revealNonce !== revealed) {
+    setRevealed(revealNonce)
+    setOpen(true)
+  }
   if (summary === '') {
     return (
-      <p ref={arrives} className={DIVIDER}>
+      <p ref={arrives} className={DIVIDER} data-find-item={findItem}>
         {chatView.compacted}
       </p>
     )
   }
   return (
-    <Collapsible ref={arrives}>
+    <Collapsible ref={arrives} open={open} onOpenChange={setOpen} data-find-item={findItem}>
       <CollapsibleTrigger
         className={cn(
           DIVIDER,
@@ -107,9 +126,11 @@ function Compacted({ summary }: { summary: string }) {
 function Background({
   item: { state, call, text },
   folder,
+  findItem,
 }: {
   item: Extract<ShownItem, { kind: 'background' }>
   folder: string
+  findItem?: string
 }) {
   const { chatView } = useMessages()
   const { verb, what, isCode } =
@@ -121,6 +142,7 @@ function Background({
       ref={useArrival('background')}
       className="truncate text-[0.8125rem] text-muted-foreground"
       data-testid="chat-background"
+      data-find-item={findItem}
     >
       <span className={cn(state === 'failed' && TEXT_COLORS.destructive)}>
         {chatView.background[state]}
@@ -135,22 +157,31 @@ function Background({
 }
 
 /** What the agent wrote, or has so far, while it is `writing`. */
-function Written({ text: latest, writing }: { text: string; writing?: boolean }) {
+function Written({
+  text: latest,
+  writing,
+  findItem,
+}: {
+  text: string
+  writing?: boolean
+  findItem?: string
+}) {
   const text = useDeferredValue(latest)
   return (
-    <div ref={useUnrolling('prose', text)} data-chat-apart="">
+    <div ref={useUnrolling('prose', text)} data-chat-apart="" data-find-item={findItem}>
       <Prose text={text} writing={writing} />
     </div>
   )
 }
 
 /** What a command of the user's printed. */
-function Output({ text }: { text: string }) {
+function Output({ text, findItem }: { text: string; findItem?: string }) {
   return (
     <pre
       ref={useArrival('output')}
       className={cn('chat-code fade-y-2.5', CARD_HEIGHT)}
       data-user-text=""
+      data-find-item={findItem}
     >
       {text}
     </pre>
@@ -158,12 +189,13 @@ function Output({ text }: { text: string }) {
 }
 
 /** What the agent's tool says to the user. */
-function Note({ text }: { text: string }) {
+function Note({ text, findItem }: { text: string; findItem?: string }) {
   return (
     <p
       ref={useArrival('note')}
       className="text-[0.8125rem] text-muted-foreground"
       data-user-text=""
+      data-find-item={findItem}
     >
       {text}
     </p>
@@ -186,6 +218,8 @@ function PlanItem({
   writing = false,
   over,
   asked,
+  findItem,
+  findReveal = null,
 }: {
   id: string
   text: string
@@ -199,6 +233,10 @@ function PlanItem({
   /** Whether the user said something after it. */
   over: boolean
   asked: AskedPlan | null
+  /** The id of this item in the conversation, for find. */
+  findItem?: string
+  /** A match find stepped to in this plan, which opens it to show its full text. */
+  findReveal?: FindReveal | null
 }) {
   const asks = asked?.id === id
   /** What the user made of it, which the agent has only once they approved it. */
@@ -217,6 +255,8 @@ function PlanItem({
       writing={writing}
       over={over}
       ask={asks ? asked : null}
+      findItem={findItem}
+      revealNonce={findReveal?.nonce}
     />
   )
 }
@@ -259,6 +299,7 @@ function AskedAside({
       )}
       inert={!isAsked}
       data-chat-apart={isAsked ? '' : undefined}
+      data-find-item={isAsked ? `ask:${ask.id}` : undefined}
     >
       <CollapsibleContent className={UNFOLDS}>
         {card.kind === 'approval' && (
@@ -309,33 +350,53 @@ const Item = memo(function Item({
   folder,
   status,
   since,
+  reveal,
 }: {
   item: Exclude<ShownItem, { kind: 'plan' | 'questions' }>
   folder: string
   /** What the agent does while this is the last thing it did; `idle` once it is not. */
   status: ChatViewStatus
   since: number | null
+  /** A match find stepped to in this item, if it is this one. */
+  reveal: FindReveal | null
 }) {
   switch (item.kind) {
     case 'message':
-      return <Message id={item.id} text={item.text} at={item.at} rewinds={item.rewinds} />
+      return (
+        <Message
+          id={item.id}
+          text={item.text}
+          at={item.at}
+          rewinds={item.rewinds}
+          findItem={item.id}
+        />
+      )
     case 'prose':
-      return <Written text={item.text} />
+      return <Written text={item.text} findItem={item.id} />
     case 'steps':
-      return <Steps steps={item.steps} folder={folder} status={status} since={since} />
+      return (
+        <Steps
+          steps={item.steps}
+          folder={folder}
+          status={status}
+          since={since}
+          findItem={item.id}
+          findReveal={reveal}
+        />
+      )
     case 'output':
-      return <Output text={item.text} />
+      return <Output text={item.text} findItem={item.id} />
     case 'note':
-      return <Note text={item.text} />
+      return <Note text={item.text} findItem={item.id} />
     case 'background':
-      return <Background item={item} folder={folder} />
+      return <Background item={item} folder={folder} findItem={item.id} />
     case 'notice':
-      return <Notice level={item.level} text={item.text} detail={item.detail} />
+      return <Notice level={item.level} text={item.text} detail={item.detail} findItem={item.id} />
     case 'ended':
     case 'stopped':
-      return <Ended end={item} />
+      return <Ended end={item} findItem={item.id} />
     case 'compacted':
-      return <Compacted summary={item.summary} />
+      return <Compacted summary={item.summary} findItem={item.id} findReveal={reveal} />
   }
 })
 
@@ -351,6 +412,7 @@ const Items = memo(function Items({
   goesOn,
   elsewhere,
   sends,
+  findReveal,
 }: {
   items: readonly ShownItem[]
   folder: string
@@ -367,10 +429,13 @@ const Items = memo(function Items({
   elsewhere: boolean
   /** Whether a message of the user's is on its way that comes after them. */
   sends: boolean
+  /** A match find stepped to in one of these items, passed only to that one. */
+  findReveal: FindReveal | null
 }) {
   const said = sends ? items.length : items.findLastIndex(({ kind }) => kind === 'message')
   return items.map((item, index) => {
     const isOver = index < said
+    const reveal = findReveal !== null && findReveal.itemId === item.id ? findReveal : null
     switch (item.kind) {
       case 'plan':
         return (
@@ -380,6 +445,8 @@ const Items = memo(function Items({
             version={versions.get(item.id)}
             over={isOver}
             asked={plan}
+            findItem={item.id}
+            findReveal={reveal}
           />
         )
       case 'questions':
@@ -391,6 +458,7 @@ const Items = memo(function Items({
             over={isOver || !goesOn}
             elsewhere={elsewhere}
             ask={questions?.item === item.id ? questions : null}
+            findItem={item.id}
           />
         )
       default:
@@ -401,6 +469,7 @@ const Items = memo(function Items({
             folder={folder}
             status={index === items.length - 1 ? status : 'idle'}
             since={since}
+            reveal={reveal}
           />
         )
     }
@@ -456,6 +525,9 @@ export function Conversation({
   asked,
   waitsElsewhere,
   answers,
+  focused,
+  overlayOpen,
+  findRef,
 }: {
   sessionId: string
   tool: ChatViewTool
@@ -469,6 +541,12 @@ export function Conversation({
   waitsElsewhere: boolean
   /** Has the answer to that given from the keyboard. */
   answers: RefObject<AskAnswer | null>
+  /** Whether this chat's pane has the keyboard. */
+  focused: boolean
+  /** Whether a viewer is open over the chat, which takes the keys. */
+  overlayOpen: boolean
+  /** Where the chat finds what find is about, for its keys. */
+  findRef?: RefObject<ChatFindHandle | null>
 }) {
   const { chatView } = useMessages()
   const { rows, earlier, thought, answer, calls, began } = view.content
@@ -479,6 +557,14 @@ export function Conversation({
   const [away, setAway] = useState(false)
   /** The first row there was as the user asked for those before it, which are in their places as they come. */
   const [older, setOlder] = useState<string | null>(null)
+  /** Loads earlier rows, from the top of the conversation or the find bar. */
+  const loadEarlier = useCallback(() => {
+    // At the very top, the browser keeps nothing in place.
+    if (scroller.current !== null && scroller.current.scrollTop < 1) scroller.current.scrollTop = 1
+    const first = rows?.[0]?.id
+    if (first !== undefined) setOlder(first)
+    showEarlier(sessionId)
+  }, [sessionId, rows])
   const reader = CHAT_READERS[tool]
   const isBusy = status !== 'idle'
   const items = useMemo(() => reader.items(rows ?? [], isBusy), [reader, rows, isBusy])
@@ -561,6 +647,49 @@ export function Conversation({
   const aside = plan === null && questions === null ? asked : null
   const sends = view.sending.length > 0
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
+  /** What items the conversation has, for the text that folds away. */
+  const findModels = useMemo(() => {
+    const models = new Map<string, ShownItem>()
+    for (const item of [...listed, ...listedAfter]) {
+      if (
+        item.kind === 'plan' &&
+        askedPlan !== null &&
+        askedPlan.id === item.id &&
+        askedPlan.card.edited !== undefined
+      ) {
+        models.set(item.id, { ...item, text: askedPlan.card.edited })
+      } else {
+        models.set(item.id, item)
+      }
+    }
+    if (askedPlan !== null && !isInIt) {
+      models.set(askedPlan.id, {
+        kind: 'plan',
+        id: askedPlan.id,
+        text: askedPlan.card.edited ?? askedPlan.card.plan ?? '',
+        approved: false,
+      })
+    }
+    return models
+  }, [listed, listedAfter, askedPlan, isInIt])
+  const find = useChatFind({
+    sessionId,
+    scroller,
+    end,
+    focused,
+    overlayOpen,
+    models: findModels,
+    folder,
+    revision: view,
+    loadEarlier,
+  })
+  useLayoutEffect(() => {
+    if (findRef === undefined) return
+    findRef.current = find
+    return () => {
+      if (findRef.current === find) findRef.current = null
+    }
+  })
   /** Where it was as the user took it back (see `EndKeeper.place`). */
   const place = useRef<number>(null)
 
@@ -630,19 +759,18 @@ export function Conversation({
                 variant="ghost"
                 // Not what the browser keeps in place as the rows come in below it.
                 className="self-center text-muted-foreground [overflow-anchor:none]"
-                onClick={() => {
-                  // At the very top, the browser keeps nothing in place.
-                  if (scroller.current!.scrollTop < 1) scroller.current!.scrollTop = 1
-                  setOlder(rows![0]!.id)
-                  showEarlier(sessionId)
-                }}
+                onClick={loadEarlier}
                 data-testid="chat-earlier"
               >
                 {chatView.showEarlier}
               </Button>
             )}
             {loaded && !earlier && began.length > 0 && (
-              <div className="flex flex-col gap-1.5" data-testid="chat-began">
+              <div
+                className="flex flex-col gap-1.5"
+                data-testid="chat-began"
+                data-find-item="began"
+              >
                 <Notices notices={began} />
               </div>
             )}
@@ -657,8 +785,11 @@ export function Conversation({
               goesOn={isBusy}
               elsewhere={waitsElsewhere}
               sends={sends}
+              findReveal={find.findReveal}
             />
-            {answer !== null && <Written key={answer.id} text={answer.text} writing />}
+            {answer !== null && (
+              <Written key={answer.id} text={answer.text} writing findItem={String(answer.id)} />
+            )}
             <Items
               items={listedAfter}
               folder={folder}
@@ -670,6 +801,7 @@ export function Conversation({
               goesOn={isBusy}
               elsewhere={waitsElsewhere}
               sends={sends}
+              findReveal={find.findReveal}
             />
             {askedPlan !== null && !isInIt && (
               <PlanItem
@@ -679,6 +811,8 @@ export function Conversation({
                 approved={false}
                 over={sends}
                 asked={askedPlan}
+                findItem={planId}
+                findReveal={find.findReveal?.itemId === planId ? find.findReveal : null}
               />
             )}
             <AskedAside
@@ -719,6 +853,7 @@ export function Conversation({
             onClick={() => end.current?.toEnd()}
           />
         )}
+        <FindBar find={find} hasEarlier={hasEarlier(view)} />
       </div>
     </Arrivals>
   )

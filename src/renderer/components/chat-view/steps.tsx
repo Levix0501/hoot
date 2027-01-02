@@ -2,7 +2,7 @@ import { ArrowDown01Icon, ArrowRight01Icon, ArrowUp01Icon } from '@hugeicons/cor
 import { Fragment, useState, type ComponentProps, type ReactNode } from 'react'
 import type { ChatViewStatus, ToolCall } from '../../../shared/chat-view'
 import type { Messages } from '../../../shared/i18n/messages'
-import { callWords } from '../../lib/call-words'
+import type { FindReveal } from '../../lib/chat-find'
 import { durationText, stepTimeText, timeOf, useElapsed } from '../../lib/elapsed'
 import { rich, useMessages } from '../../lib/messages'
 import {
@@ -10,11 +10,11 @@ import {
   currentCall,
   deedsOf,
   isThought,
-  namedFiles,
   purposeOf,
   purposesOf,
+  stepText,
+  stepWords,
   thoughtTitle,
-  type Piece,
   type Step,
 } from '../../lib/steps'
 import { TEXT_COLORS } from '../../lib/text-colors'
@@ -62,37 +62,6 @@ function linesOf(step: Step): ToolCall['lines'] {
   return isThought(step) ? null : step.lines
 }
 
-/** What a step does, or did, in words: what it does that to is for `showWhat` to draw. */
-function stepWords(
-  step: Step,
-  folder: string,
-  messages: Messages['chatView'],
-  showWhat: (what: readonly Piece[]) => ReactNode,
-): readonly ReactNode[] {
-  const { doing, did, starts, thinks, thought, subagent } = messages
-  if (isThought(step)) {
-    const label = step.status === 'running' ? thinks : thought
-    return [`${label} `, showWhat([{ text: thoughtTitle(step), isCode: false }])]
-  }
-  const { verb, what, files, more, isCode } = callWords(step, folder)
-  const besides = more === '' ? [] : [' ', showWhat([{ text: more, isCode: false }])]
-  if (verb === null) return [what, ...besides]
-  if (verb === 'agent') return [`${subagent} `, showWhat([{ text: what, isCode }])]
-  const about = files === undefined ? [{ text: what, isCode }] : namedFiles(files, messages)
-  if (files === undefined && what === '' && verb in starts) {
-    return [starts[verb as keyof typeof starts]]
-  }
-  const say = (step.status === 'running' ? doing : did)[verb]
-  return typeof say === 'string' ? [say, ...besides] : say(showWhat(about))
-}
-
-/** The same as one text. */
-function stepText(step: Step, folder: string, words: Messages['chatView']): string {
-  return stepWords(step, folder, words, (what) => what.map(({ text }) => text).join(''))
-    .join('')
-    .trim()
-}
-
 /** The class of what a line says after what that is for: where there is no room for both, each has at least half of it. */
 const HALVES = 'grid grid-cols-[repeat(2,minmax(0,max-content))] items-baseline'
 
@@ -137,7 +106,9 @@ function Time({
   // The first tenth of a second, or a time that is not known.
   if (elapsed < (goesOn ? 100 : 1)) return null
   return (
-    <span className={cn('shrink-0 tabular-nums', className)}>{stepTimeText(elapsed, goesOn)}</span>
+    <span className={cn('shrink-0 tabular-nums', className)} data-find-ignore="">
+      {stepTimeText(elapsed, goesOn)}
+    </span>
   )
 }
 
@@ -156,6 +127,7 @@ function Failed() {
         'shrink-0 rounded-md bg-destructive/10 px-1.5 text-xs leading-4.5',
         TEXT_COLORS.destructive,
       )}
+      data-find-ignore=""
     >
       {chatView.failed}
     </span>
@@ -200,16 +172,24 @@ function StepRow({
   folder,
   worksSince,
   startsOpen,
+  revealNonce,
 }: {
   step: Step
   folder: string
   worksSince: number | null
   startsOpen: boolean
+  /** A new value opens this row to show a match find stepped to. */
+  revealNonce?: number
 }) {
   const { chatView } = useMessages()
   const [open, setOpen] = useState(startsOpen)
-  const runs = step.status === 'running' && worksSince !== null
+  const [revealed, setRevealed] = useState<number | undefined>(undefined)
   const opens = hasMore(step)
+  if (revealNonce !== undefined && revealNonce !== revealed) {
+    setRevealed(revealNonce)
+    if (opens) setOpen(true)
+  }
+  const runs = step.status === 'running' && worksSince !== null
   const lines = linesOf(step)
   const thought = isThought(step) ? step : null
   const { text } = useShownThought(thought)
@@ -237,6 +217,7 @@ function StepRow({
       onOpenChange={setOpen}
       data-testid="chat-step"
       data-status={step.status}
+      data-find-step={step.id}
     >
       {/* A click anywhere on the line opens it, but for what lies over that. */}
       <div
@@ -329,17 +310,27 @@ function StepParts({ step, className }: { step: Step; className: string }) {
 function StepList({
   steps,
   openedAlone,
+  findReveal,
   ...row
 }: {
   steps: readonly Step[]
   openedAlone: string
   folder: string
   worksSince: number | null
+  findReveal: FindReveal | null
 }) {
   return (
     <div className="relative py-0.5 pl-[17px] text-[0.8125rem] before:absolute before:inset-y-1 before:left-[7.5px] before:w-px before:bg-foreground/12">
       {steps.map((step) => (
-        <StepRow key={step.id} step={step} startsOpen={step.id === openedAlone} {...row} />
+        <StepRow
+          key={step.id}
+          step={step}
+          startsOpen={step.id === openedAlone}
+          revealNonce={
+            findReveal !== null && findReveal.stepId === step.id ? findReveal.nonce : undefined
+          }
+          {...row}
+        />
       ))}
     </div>
   )
@@ -388,6 +379,8 @@ export function Steps({
   folder,
   status,
   since,
+  findItem,
+  findReveal = null,
 }: {
   steps: readonly Step[]
   folder: string
@@ -395,9 +388,12 @@ export function Steps({
   status: ChatViewStatus
   /** Since when it does that; `null` where that is not known. */
   since: number | null
+  /** The id of this item in the conversation, for find. */
+  findItem?: string
+  /** A match find stepped to in these, which opens the run and its step. */
+  findReveal?: FindReveal | null
 }) {
   const { chatView } = useMessages()
-  const [open, setOpen] = useState(false)
   const goesOn = status !== 'idle'
   const worksSince = status === 'busy' ? (since ?? 0) : null
   const only = steps.length === 1 ? steps[0]! : null
@@ -405,6 +401,13 @@ export function Steps({
   const done = calls.filter((call) => call.status === 'done').length
   const failed = calls.filter((call) => call.status === 'failed').length
   const opens = only === null || hasMore(only)
+  const [open, setOpen] = useState(false)
+  const revealNonce = findReveal?.nonce
+  const [revealed, setRevealed] = useState<number | undefined>(undefined)
+  if (revealNonce !== undefined && revealNonce !== revealed) {
+    setRevealed(revealNonce)
+    if (opens) setOpen(true)
+  }
   const lines = only === null ? null : linesOf(only)
   const thought = only !== null && isThought(only) ? only : null
   const { text } = useShownThought(thought)
@@ -460,13 +463,16 @@ export function Steps({
         </Lit>
         {lines !== null && <Changes {...lines} />}
         {goesOn && done > 0 && only === null && (
-          <span className="shrink-0 tabular-nums">
+          <span className="shrink-0 tabular-nums" data-find-ignore="">
             {BETWEEN.trimStart()}
             {chatView.done(done)}
           </span>
         )}
         {failed > 0 && (
-          <span className={cn('shrink-0 tabular-nums', TEXT_COLORS.destructive)}>
+          <span
+            className={cn('shrink-0 tabular-nums', TEXT_COLORS.destructive)}
+            data-find-ignore=""
+          >
             {BETWEEN.trimStart()}
             {only === null ? chatView.failures(failed) : chatView.failed}
           </span>
@@ -496,6 +502,8 @@ export function Steps({
       data-testid="chat-steps"
       data-status={status}
       data-chat-folds=""
+      data-find-item={findItem}
+      data-find-step={only?.id}
     >
       {/* While it is open, the line stays at the top as what is below it scrolls by. */}
       <div className="relative -mx-1.5 flex items-center gap-1.5 bg-background text-[0.8125rem] after:pointer-events-none after:absolute after:inset-x-1.5 after:-bottom-px after:h-px after:bg-border after:opacity-0 has-data-panel-open:sticky has-data-panel-open:top-0 has-data-panel-open:z-10 has-data-panel-open:[container-type:scroll-state] [@container_scroll-state(stuck:top)]:after:opacity-100">
@@ -528,6 +536,7 @@ export function Steps({
                 openedAlone={openedAlone}
                 folder={folder}
                 worksSince={worksSince}
+                findReveal={findReveal}
               />
               <div className="mt-1 border-t pt-1">
                 <button
@@ -538,6 +547,7 @@ export function Steps({
                   )}
                   onClick={() => setOpen(false)}
                   data-chat-fold=""
+                  data-find-ignore=""
                 >
                   <Icon icon={ArrowUp01Icon} className="size-4 shrink-0" />
                   {chatView.collapse}

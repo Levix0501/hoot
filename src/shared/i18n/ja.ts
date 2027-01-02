@@ -405,6 +405,18 @@ export const ja: Messages = {
       by: (who) => `${who} による翻訳`,
       couldNot: '翻訳できませんでした。',
     },
+    find: {
+      label: 'チャット内を検索',
+      placeholder: 'チャット内を検索',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: '一致する項目はありません',
+      previous: '前の一致',
+      next: '次の一致',
+      earlierNotSearched: '以前のメッセージは検索されていません',
+      loadEarlier: '以前を読み込む',
+      earlierFailed: '以前のメッセージを読み込めませんでした。',
+    },
     toLatest: '末尾までスクロール',
     quote: '引用',
     showQuote: '引用元を表示',

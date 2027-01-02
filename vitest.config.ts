@@ -1,6 +1,14 @@
+import path from 'node:path'
+import svgr from 'vite-plugin-svgr'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  plugins: [svgr({ svgrOptions: { titleProp: true } })],
+  resolve: {
+    alias: {
+      '@': path.join(import.meta.dirname, 'src/renderer'),
+    },
+  },
   test: {
     environment: 'node',
     testTimeout: 30_000,
@@ -12,7 +20,10 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'desktop', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+        test: {
+          name: 'desktop',
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.ts'],
+        },
       },
       {
         extends: true,

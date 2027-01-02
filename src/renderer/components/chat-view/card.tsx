@@ -115,6 +115,7 @@ export function CardButton({
   note,
   keys,
   pressed,
+  disabled,
   side,
   className,
   onClick,
@@ -126,6 +127,7 @@ export function CardButton({
   note?: string
   keys?: ReactNode
   pressed?: boolean
+  disabled?: boolean
   /** Where its tooltip shows, if not over it. */
   side?: 'bottom'
   className?: string
@@ -146,8 +148,10 @@ export function CardButton({
             aria-label={label}
             aria-description={note}
             aria-pressed={pressed}
+            disabled={disabled}
             onClick={onClick}
             data-testid={testId}
+            data-find-ignore=""
           />
         }
       >

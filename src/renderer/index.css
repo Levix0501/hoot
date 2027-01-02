@@ -126,6 +126,9 @@
   --sidebar-accent-foreground: var(--color-neutral-800);
   --sidebar-border: --alpha(var(--color-black) / 6%);
   --sidebar-ring: var(--color-neutral-400);
+  /* What find matches in a conversation, and the one it is at. */
+  --chat-find-match: color-mix(in srgb, var(--color-amber-300) 48%, transparent);
+  --chat-find-current: color-mix(in srgb, var(--color-amber-500) 58%, transparent);
 }
 
 .dark {
@@ -160,6 +163,8 @@
   --sidebar-accent-foreground: var(--color-neutral-100);
   --sidebar-border: --alpha(var(--color-white) / 5%);
   --sidebar-ring: var(--color-neutral-400);
+  --chat-find-match: color-mix(in srgb, var(--color-amber-400) 28%, transparent);
+  --chat-find-current: color-mix(in srgb, var(--color-amber-500) 55%, transparent);
 }
 
 /*

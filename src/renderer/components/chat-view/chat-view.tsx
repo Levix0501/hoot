@@ -43,6 +43,7 @@ import { ChatSessionProvider, type ChatSession } from './chat-session'
 import type { AskAnswer } from './choices'
 import { Composer, composes, isAlone, rewrite, takesOwnClick } from './composer'
 import { Conversation } from './conversation'
+import type { ChatFindHandle } from './find-bar'
 import { MessageDock } from './message-dock'
 import { Notices } from './notice'
 import { QuoteSelection } from './quote-selection'
@@ -133,6 +134,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   )
   const tool = view?.tool ?? view?.starting?.tool ?? null
   const page = useRef<HTMLElement>(null)
+  /** What find is in the conversation, for its keys, which come before the chat's own. */
+  const find = useRef<ChatFindHandle | null>(null)
   const { now, rows, asks } = view?.content ?? EMPTY_CHAT_VIEW
   const asked = useMemo(() => (tool === null ? null : firstAsk(tool, asks)), [tool, asks])
   const answers = useRef<AskAnswer>(null)
@@ -214,6 +217,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const onKeyDown = (event: KeyboardEvent) => {
     // What lies over the page, as a picture shown large, takes its own keys.
     if (composes(event) || !event.currentTarget.contains(event.target as Node)) return
+    // Find closes first, before Escape stops the turn or says no to what the agent asks.
+    if (find.current?.handleKey(event)) return
     if (event.key === 'Escape') {
       if (event.repeat) return
       if (answers.current === null) {
@@ -310,6 +315,9 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           asked={asked}
           waitsElsewhere={waitsElsewhere}
           answers={answers}
+          focused={focused}
+          overlayOpen={large !== null || table !== null}
+          findRef={find}
         />
         <Arrivals>
           {/* What the dock is as wide as goes by (see message-dock.css). */}

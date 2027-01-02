@@ -162,6 +162,37 @@ export function namedFiles(
   )
 }
 
+/** What a step does, or did, in words: what it does that to is for `showWhat` to draw. */
+export function stepWords<T>(
+  step: Step,
+  folder: string,
+  messages: Messages['chatView'],
+  showWhat: (what: readonly Piece[]) => T,
+): readonly (string | T)[] {
+  const { doing, did, starts, thinks, thought, subagent } = messages
+  if (isThought(step)) {
+    const label = step.status === 'running' ? thinks : thought
+    return [`${label} `, showWhat([{ text: thoughtTitle(step), isCode: false }])]
+  }
+  const { verb, what, files, more, isCode } = callWords(step, folder)
+  const besides = more === '' ? [] : [' ', showWhat([{ text: more, isCode: false }])]
+  if (verb === null) return [what, ...besides]
+  if (verb === 'agent') return [`${subagent} `, showWhat([{ text: what, isCode }])]
+  const about = files === undefined ? [{ text: what, isCode }] : namedFiles(files, messages)
+  if (files === undefined && what === '' && verb in starts) {
+    return [starts[verb as keyof typeof starts]]
+  }
+  const say = (step.status === 'running' ? doing : did)[verb]
+  return typeof say === 'string' ? [say, ...besides] : say(showWhat(about))
+}
+
+/** The same as one text. */
+export function stepText(step: Step, folder: string, words: Messages['chatView']): string {
+  return stepWords(step, folder, words, (what) => what.map(({ text }) => text).join(''))
+    .join('')
+    .trim()
+}
+
 /**
  * What an agent did in a run of steps: each kind of thing once, in the order
  * it began with them, with the files it did that to, or how often it did it. A

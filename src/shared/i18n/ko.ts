@@ -403,6 +403,18 @@ export const ko: Messages = {
       by: (who) => `${who} 번역`,
       couldNot: '번역할 수 없습니다.',
     },
+    find: {
+      label: '채팅에서 찾기',
+      placeholder: '채팅에서 찾기',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: '일치하는 항목 없음',
+      previous: '이전 일치 항목',
+      next: '다음 일치 항목',
+      earlierNotSearched: '이전 메시지는 검색되지 않음',
+      loadEarlier: '이전 메시지 불러오기',
+      earlierFailed: '이전 메시지를 불러오지 못했습니다.',
+    },
     toLatest: '맨 끝으로 스크롤',
     quote: '인용',
     showQuote: '인용한 원문 보기',

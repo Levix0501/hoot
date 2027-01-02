@@ -71,6 +71,8 @@ export function Plan({
   writing,
   over,
   ask,
+  findItem,
+  revealNonce,
 }: {
   text: string
   /** What it said before, where that was something else. */
@@ -86,6 +88,10 @@ export function Plan({
   over: boolean
   /** What the user is asked about it; `null` while they are not. */
   ask: PlanAsk | null
+  /** The id of this item in the conversation, for find. */
+  findItem?: string
+  /** A new value opens the plan to show the full text of a match find stepped to. */
+  revealNonce?: number
 }) {
   const { chatView, tabs } = useMessages()
   const { id } = useChatSession()
@@ -108,6 +114,13 @@ export function Plan({
   const [wasOpen, setWasOpen] = useState(isOpen)
   /** What it shows of itself: what changed in it, until it is over, unless the user picks otherwise. */
   const [shows, setShows] = useState<'text' | 'changes' | 'editor'>(isOpen ? 'changes' : 'text')
+  const [revealed, setRevealed] = useState<number | undefined>(undefined)
+  if (revealNonce !== undefined && revealNonce !== revealed) {
+    setRevealed(revealNonce)
+    setOpened(true)
+    setWasOpen(true)
+    setShows('text')
+  }
   const isEdited = isAsked && ask.card.edits === true && shows === 'editor'
   const changes = useChanges(text, before, wasOpen && !writing && !isEdited)
   const shown = useDeferredValue(text)
@@ -133,6 +146,7 @@ export function Plan({
       data-chat-apart=""
       data-testid="chat-plan"
       data-state={isApproved ? 'approved' : over ? 'over' : isAsked ? 'asks' : 'open'}
+      data-find-item={findItem}
     >
       <div className="flex h-10 items-center gap-2 pr-2 pl-4 text-[0.8125rem]">
         {isAsked ? (
@@ -156,7 +170,7 @@ export function Plan({
                 {chatView.planVersion(version)}
               </span>
             )}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
+        <span className="ml-auto flex shrink-0 items-center gap-1" data-find-ignore="">
           {isOpen && changes !== null && (
             <Button
               size="xs"

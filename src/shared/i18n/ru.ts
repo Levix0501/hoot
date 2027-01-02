@@ -430,6 +430,18 @@ export const ru: Messages = {
       by: (who) => `Перевод: ${who}`,
       couldNot: 'Не удалось перевести.',
     },
+    find: {
+      label: 'Поиск в чате',
+      placeholder: 'Поиск в чате',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'Совпадений нет',
+      previous: 'Предыдущее совпадение',
+      next: 'Следующее совпадение',
+      earlierNotSearched: 'Ранние сообщения не искались',
+      loadEarlier: 'Загрузить ранние',
+      earlierFailed: 'Не удалось загрузить ранние сообщения.',
+    },
     toLatest: 'Прокрутить до конца',
     quote: 'Цитировать',
     showQuote: 'Показать цитату',

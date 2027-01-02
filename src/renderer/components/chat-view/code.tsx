@@ -119,6 +119,13 @@ pre {
   --diffs-addition-color-override: var(--changes-added);
   --diffs-deletion-color-override: var(--changes-removed);
 }
+::highlight(chat-find) {
+  background-color: var(--chat-find-match);
+}
+::highlight(chat-find-current) {
+  background-color: var(--chat-find-current);
+  color: var(--foreground);
+}
 `
 
 const DIFF_OPTIONS: FileDiffOptions<undefined, undefined> = {

@@ -184,7 +184,11 @@ export function PlanReply({
         onKeyDown={onKeyDown}
         data-testid="chat-plan-reply"
       />
-      <div className="flex items-end gap-2 py-3 pr-3 pl-1.25" onClickCapture={useStrayClicks()}>
+      <div
+        className="flex items-end gap-2 py-3 pr-3 pl-1.25"
+        onClickCapture={useStrayClicks()}
+        data-find-ignore=""
+      >
         {!writes && (
           <Button
             size="sm"

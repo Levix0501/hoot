@@ -424,3 +424,13 @@
   background-color: color-mix(in srgb, var(--primary) 36%, transparent);
   color: var(--foreground);
 }
+
+/* What find matches in a conversation, and the one it is at (see `chat-find-highlights`). */
+::highlight(chat-find) {
+  background-color: var(--chat-find-match);
+}
+
+::highlight(chat-find-current) {
+  background-color: var(--chat-find-current);
+  color: var(--foreground);
+}

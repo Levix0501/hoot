@@ -397,6 +397,18 @@ export const zhTW: Messages = {
       by: (who) => `由 ${who} 翻譯`,
       couldNot: '無法翻譯這段思考。',
     },
+    find: {
+      label: '在對話中尋找',
+      placeholder: '在對話中尋找',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: '沒有符合的項目',
+      previous: '上一個符合項目',
+      next: '下一個符合項目',
+      earlierNotSearched: '未搜尋較早的訊息',
+      loadEarlier: '載入較早訊息',
+      earlierFailed: '無法載入較早的訊息。',
+    },
     toLatest: '捲動到末尾',
     quote: '引用',
     showQuote: '查看引用的原文',

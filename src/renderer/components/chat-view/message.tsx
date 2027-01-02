@@ -99,7 +99,10 @@ function MessageButtons({
   const today = useToday()
   return (
     // In the room there is between a message and what comes after it.
-    <div className="absolute top-full right-2 z-1 flex h-7 items-center gap-1 pt-0.5 opacity-0 transition-opacity duration-100 group-focus-within/message:opacity-100 group-hover/message:opacity-100">
+    <div
+      className="absolute top-full right-2 z-1 flex h-7 items-center gap-1 pt-0.5 opacity-0 transition-opacity duration-100 group-focus-within/message:opacity-100 group-hover/message:opacity-100"
+      data-find-ignore=""
+    >
       {at !== undefined && (
         <time
           dateTime={new Date(at).toISOString()}
@@ -137,6 +140,7 @@ export function Message({
   at,
   rewinds = false,
   isSending = false,
+  findItem,
 }: {
   /** Its id in the conversation, once it is there. */
   id?: string | null
@@ -145,6 +149,8 @@ export function Message({
   at?: number
   rewinds?: boolean
   isSending?: boolean
+  /** The id of this item in the conversation, for find. */
+  findItem?: string
 }) {
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
   const { quotes, rest } = useMemo(() => quotesOf(text), [text])
@@ -157,6 +163,7 @@ export function Message({
       className={cn('group/message', MESSAGE_GAPS)}
       data-testid="chat-message"
       data-chat-message={isSending ? 'sending' : 'read'}
+      data-find-item={findItem}
     >
       <div className="relative flex flex-col items-end gap-2">
         {pictures.length > 0 && <MessagePictures paths={pictures} className="max-w-[85%]" />}

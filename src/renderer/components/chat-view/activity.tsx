@@ -59,11 +59,16 @@ const TURN = 'flex h-5 items-center gap-2 text-[0.78125rem] text-muted-foregroun
 const DOT = <span aria-hidden>·</span>
 
 /** How a turn ended, and how long the agent worked in it, where that is known. */
-export function Ended({ end: { kind, took } }: { end: TurnEnd }) {
+export function Ended({ end: { kind, took }, findItem }: { end: TurnEnd; findItem?: string }) {
   const { chatView } = useMessages()
   const time = took === undefined ? null : durationText(took)
   return (
-    <div ref={useArrival('ended')} className={TURN} data-testid="chat-ended">
+    <div
+      ref={useArrival('ended')}
+      className={TURN}
+      data-testid="chat-ended"
+      data-find-item={findItem}
+    >
       {kind === 'ended' ? (
         time !== null && chatView.took(time)
       ) : (

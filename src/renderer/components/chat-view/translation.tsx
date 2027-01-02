@@ -72,6 +72,7 @@ export function Translate({ thought, className }: { thought: Thought; className?
       role={isThere ? 'group' : undefined}
       aria-label={isThere ? translate : undefined}
       data-testid="chat-translate"
+      data-find-ignore=""
     >
       {isThere && (
         <button

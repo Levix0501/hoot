@@ -602,6 +602,7 @@ export function Questions({
   elsewhere = false,
   passes = false,
   ask,
+  findItem,
 }: {
   questions: readonly AskedQuestion[]
   /** What the user answered, as the agent knows it, empty where they did not; `null` before that. */
@@ -614,6 +615,8 @@ export function Questions({
   passes?: boolean
   /** `null` while the user is not asked. */
   ask: QuestionsAsk | null
+  /** The id of this item in the conversation, for find. */
+  findItem?: string
 }) {
   /** The last there was to ask, which is in sight as it folds away. */
   const [asked, setAsked] = useState(ask)
@@ -635,6 +638,7 @@ export function Questions({
       data-chat-apart=""
       data-testid="chat-questions"
       data-state={isAsked ? 'asks' : isOver ? 'over' : 'open'}
+      data-find-item={findItem}
     >
       {asked !== null && (
         <Side open={isAsked || passes}>

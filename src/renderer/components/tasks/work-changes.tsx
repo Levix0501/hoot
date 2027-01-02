@@ -164,6 +164,7 @@ export function LineCounts({
     <span
       className={cn('flex shrink-0 gap-1 leading-none tracking-tight tabular-nums', className)}
       data-testid="changes-counts"
+      data-find-ignore=""
     >
       {added > 0 && <span className="text-(--changes-added)">+{added}</span>}
       {removed > 0 && <span className="text-(--changes-removed)">-{removed}</span>}

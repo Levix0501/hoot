@@ -24,7 +24,7 @@ const LEADS =
  */
 function Lead({ before = '', children }: { before?: string; children: ReactNode }) {
   return (
-    <span className="whitespace-nowrap">
+    <span className="whitespace-nowrap" data-find-ignore="">
       {before !== '' && <span className="text-[0px] leading-none">{before}</span>}
       <span className="mr-[0.3em] select-none [&_:is(svg,img)]:inline-block [&_:is(svg,img)]:size-[1.07em] [&_:is(svg,img)]:align-[-0.16em]">
         {children}

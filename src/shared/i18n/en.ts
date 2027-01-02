@@ -451,6 +451,19 @@ export const en = {
       by: (who: string) => `Translated by ${who}`,
       couldNot: 'Could not translate this.',
     },
+    /** Looking for text in a conversation, from its floating find bar. */
+    find: {
+      label: 'Find in chat',
+      placeholder: 'Find in chat',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'No matches',
+      previous: 'Previous match',
+      next: 'Next match',
+      earlierNotSearched: 'Earlier messages not searched',
+      loadEarlier: 'Load earlier',
+      earlierFailed: 'Could not load earlier messages.',
+    },
     toLatest: 'Scroll to the end',
     /** Puts the selected text of what the agent wrote in the message box. */
     quote: 'Quote',

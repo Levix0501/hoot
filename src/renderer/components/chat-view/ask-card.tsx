@@ -139,6 +139,7 @@ export function Approval({
       <div
         className="flex items-end gap-2 border-t py-3 pr-3 pl-1.25"
         onClickCapture={useStrayClicks()}
+        data-find-ignore=""
       >
         <Button
           {...button('deny')}

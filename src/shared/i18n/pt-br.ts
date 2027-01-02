@@ -427,6 +427,18 @@ export const ptBR: Messages = {
       by: (who) => `Traduzido por ${who}`,
       couldNot: 'Não foi possível traduzir.',
     },
+    find: {
+      label: 'Buscar no chat',
+      placeholder: 'Buscar no chat',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: 'Nenhuma correspondência',
+      previous: 'Correspondência anterior',
+      next: 'Próxima correspondência',
+      earlierNotSearched: 'Mensagens anteriores não pesquisadas',
+      loadEarlier: 'Carregar anteriores',
+      earlierFailed: 'Não foi possível carregar as mensagens anteriores.',
+    },
     toLatest: 'Ir para o fim',
     quote: 'Citar',
     showQuote: 'Mostrar o texto citado',

@@ -11,13 +11,14 @@ const COLORS: Record<ChatViewNotice['level'], string> = {
 }
 
 /** Something the agent's tool warns of or says went wrong, in the words and about the colors it has in the terminal. */
-export function Notice({ level, text, detail }: ChatViewNotice) {
+export function Notice({ level, text, detail, findItem }: ChatViewNotice & { findItem?: string }) {
   return (
     <p
       ref={useArrival('notice')}
       className="flex gap-1.5 text-[0.8125rem] leading-5"
       data-testid="chat-notice"
       data-level={level}
+      data-find-item={findItem}
     >
       <Icon icon={AlertCircleIcon} className={cn('mt-0.75 size-3.5 shrink-0', COLORS[level])} />
       <span

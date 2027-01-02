@@ -397,6 +397,18 @@ export const zhCN: Messages = {
       by: (who) => `由 ${who} 翻译`,
       couldNot: '无法翻译这段思考。',
     },
+    find: {
+      label: '在对话中查找',
+      placeholder: '在对话中查找',
+      count: (index: number, total: number, capped: boolean) =>
+        capped ? `${index}/${total}+` : `${index}/${total}`,
+      noMatches: '无匹配项',
+      previous: '上一个匹配项',
+      next: '下一个匹配项',
+      earlierNotSearched: '未搜索更早的消息',
+      loadEarlier: '加载更早消息',
+      earlierFailed: '无法加载更早的消息。',
+    },
     toLatest: '滚动到末尾',
     quote: '引用',
     showQuote: '查看引用的原文',

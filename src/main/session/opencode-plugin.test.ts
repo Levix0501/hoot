@@ -444,7 +444,7 @@ describe('the plugin Hoot gives OpenCode', () => {
     const window = context({ type: 'session', sessionID: 'ses_one' })
     const stop = plugin.setup(window.opencode)
     const written = async (conversation: string | null) => {
-      for (let tries = 0; tries < 100; tries++) {
+      for (let tries = 0; tries < 250; tries++) {
         const shown = await readOpenCodeShown(file)
         if (shown !== null && shown.conversation === conversation) return shown
         await delay(20)

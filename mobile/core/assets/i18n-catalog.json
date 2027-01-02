@@ -19,6 +19,7 @@
     },
     "chatView.approveAndSend": "Approve and send",
     "chatView.approvePlan": "Approve",
+    "chatView.back": "Back",
     "chatView.background.done": "Background task ended",
     "chatView.background.failed": "Background task failed",
     "chatView.background.running": "Background task reported",
@@ -51,6 +52,7 @@
     "chatView.compacted": "Conversation compacted",
     "chatView.cost": "Cost",
     "chatView.couldNotSend": "Could not send the message.",
+    "chatView.couldNotSendNow": "Could not send that message into this turn.",
     "chatView.createProject": "Create project…",
     "chatView.deny": "Deny",
     "chatView.did.create": {
@@ -131,7 +133,24 @@
     },
     "chatView.file.openInApp": "Open in Default App",
     "chatView.file.preview": "Preview on the Right",
+    "chatView.filesAndFolders": "Files and folders",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Could not load earlier messages.",
+    "chatView.find.earlierNotSearched": "Earlier messages not searched",
+    "chatView.find.label": "Find in chat",
+    "chatView.find.loadEarlier": "Load earlier",
+    "chatView.find.next": "Next match",
+    "chatView.find.noMatches": "No matches",
+    "chatView.find.placeholder": "Find in chat",
+    "chatView.find.previous": "Previous match",
     "chatView.hidePlan": "Hide plan",
+    "chatView.history": "History",
+    "chatView.historyFailed": "Could not load earlier messages. Press Up to try again.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Keep planning",
     "chatView.limitDays": {
       "t": "{0}d"
@@ -228,7 +247,9 @@
       "t": "Version {0}"
     },
     "chatView.queued": "Queued messages",
+    "chatView.quote": "Quote",
     "chatView.recommended": "Recommended",
+    "chatView.removeQuote": "Remove quote",
     "chatView.rewind": "Rewind to here",
     "chatView.rewindNote": "Takes this message and everything after it out of the conversation.",
     "chatView.rewindStops": {
@@ -237,9 +258,11 @@
     "chatView.rewindUndone": "The rewind was undone, as a new message came in.",
     "chatView.searchProjects": "Search projects",
     "chatView.send": "Send",
+    "chatView.sendNow": "Send now",
     "chatView.showChat": "Show Chat",
     "chatView.showEarlier": "Show earlier messages",
     "chatView.showPlan": "Show plan",
+    "chatView.showQuote": "Show quoted text",
     "chatView.showTerminal": "Show Terminal",
     "chatView.spendLimit": "Spend",
     "chatView.starts.delete": "Delete a file",
@@ -251,12 +274,34 @@
     "chatView.stop": "Stop",
     "chatView.stopped": "Interrupted",
     "chatView.subagent": "Subagent",
+    "chatView.subagentRoles.explore": "Explore",
+    "chatView.subagentRoles.fork": "Fork",
+    "chatView.subagentRoles.general": "General",
+    "chatView.subagentRoles.guide": "Guide",
+    "chatView.subagentRoles.plan": "Plan",
+    "chatView.subagentRoles.research": "Research",
+    "chatView.subagentRoles.statusline": "Statusline",
+    "chatView.subagentRoles.worker": "Worker",
+    "chatView.subagentTools": {
+      "t": "{0} tools"
+    },
     "chatView.submit": "Submit",
     "chatView.table.couldNotSave": "Could not save the table.",
     "chatView.table.downloadCsv": "Download CSV",
     "chatView.table.enlarge": "Enlarge",
     "chatView.table.unnamed": "Table",
     "chatView.takeBack": "Take back and edit",
+    "chatView.tasks.allDone": "All tasks completed",
+    "chatView.tasks.collapse": "Hide task list",
+    "chatView.tasks.expand": "Show task list",
+    "chatView.tasks.progress": {
+      "t": "{0} of {1} tasks completed"
+    },
+    "chatView.tasks.status.done": "Completed",
+    "chatView.tasks.status.dropped": "Skipped",
+    "chatView.tasks.status.now": "In progress",
+    "chatView.tasks.status.open": "Pending",
+    "chatView.tasks.title": "Tasks",
     "chatView.thinks": "Thinking",
     "chatView.thought": "Thought",
     "chatView.thoughtFor": {
@@ -313,6 +358,24 @@
     "chatView.translation.original": "Original",
     "chatView.translation.translate": "Translate",
     "chatView.translation.translated": "Translation",
+    "chatView.turnChanges.collapseFiles": "Collapse files",
+    "chatView.turnChanges.createdFile": {
+      "t": "Created {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "Deleted {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "Edited {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "Edited {0} files"
+    },
+    "chatView.turnChanges.openFile": "Open file",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Show {0} more files"
+    },
+    "chatView.turnChanges.viewChanges": "View changes",
     "chatView.unanswered": "Not answered",
     "chatView.undoRewind": "Undo rewind",
     "chatView.usage": "Usage",
@@ -685,6 +748,7 @@
     },
     "chatView.approveAndSend": "Genehmigen und senden",
     "chatView.approvePlan": "Genehmigen",
+    "chatView.back": "Zurück",
     "chatView.background.done": "Hintergrundaufgabe beendet",
     "chatView.background.failed": "Hintergrundaufgabe fehlgeschlagen",
     "chatView.background.running": "Hintergrundaufgabe meldet",
@@ -717,6 +781,7 @@
     "chatView.compacted": "Unterhaltung komprimiert",
     "chatView.cost": "Kosten",
     "chatView.couldNotSend": "Die Nachricht konnte nicht gesendet werden.",
+    "chatView.couldNotSendNow": "Die Nachricht konnte nicht in diesen Zug gesendet werden.",
     "chatView.createProject": "Projekt erstellen…",
     "chatView.deny": "Ablehnen",
     "chatView.did.create": {
@@ -797,7 +862,24 @@
     },
     "chatView.file.openInApp": "In Standard-App öffnen",
     "chatView.file.preview": "Rechts anzeigen",
+    "chatView.filesAndFolders": "Dateien und Ordner",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Die früheren Nachrichten konnten nicht geladen werden.",
+    "chatView.find.earlierNotSearched": "Frühere Nachrichten nicht durchsucht",
+    "chatView.find.label": "Im Chat suchen",
+    "chatView.find.loadEarlier": "Frühere laden",
+    "chatView.find.next": "Nächster Treffer",
+    "chatView.find.noMatches": "Keine Treffer",
+    "chatView.find.placeholder": "Im Chat suchen",
+    "chatView.find.previous": "Vorheriger Treffer",
     "chatView.hidePlan": "Plan ausblenden",
+    "chatView.history": "Verlauf",
+    "chatView.historyFailed": "Frühere Nachrichten konnten nicht geladen werden. Drücken Sie die Auf-Taste, um es erneut zu versuchen.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Weiter planen",
     "chatView.limitDays": {
       "t": "{0} T."
@@ -894,7 +976,9 @@
       "t": "Version {0}"
     },
     "chatView.queued": "Nachrichten in der Warteschlange",
+    "chatView.quote": "Zitieren",
     "chatView.recommended": "Empfohlen",
+    "chatView.removeQuote": "Zitat entfernen",
     "chatView.rewind": "Bis hier zurückspulen",
     "chatView.rewindNote": "Entfernt diese Nachricht und alles danach aus dem Chat.",
     "chatView.rewindStops": {
@@ -903,9 +987,11 @@
     "chatView.rewindUndone": "Das Zurückspulen wurde rückgängig gemacht, da eine neue Nachricht hinzugekommen ist.",
     "chatView.searchProjects": "Projekte durchsuchen",
     "chatView.send": "Senden",
+    "chatView.sendNow": "Jetzt senden",
     "chatView.showChat": "Chat einblenden",
     "chatView.showEarlier": "Frühere Nachrichten anzeigen",
     "chatView.showPlan": "Plan anzeigen",
+    "chatView.showQuote": "Zitierten Text zeigen",
     "chatView.showTerminal": "Terminal einblenden",
     "chatView.spendLimit": "Limit",
     "chatView.starts.delete": "Datei löschen",
@@ -917,12 +1003,34 @@
     "chatView.stop": "Stoppen",
     "chatView.stopped": "Unterbrochen",
     "chatView.subagent": "Subagent",
+    "chatView.subagentRoles.explore": "Erkunden",
+    "chatView.subagentRoles.fork": "Fork",
+    "chatView.subagentRoles.general": "Allgemein",
+    "chatView.subagentRoles.guide": "Anleitung",
+    "chatView.subagentRoles.plan": "Planen",
+    "chatView.subagentRoles.research": "Recherche",
+    "chatView.subagentRoles.statusline": "Statuszeile",
+    "chatView.subagentRoles.worker": "Ausführung",
+    "chatView.subagentTools": {
+      "t": "{0} Tools"
+    },
     "chatView.submit": "Antworten",
     "chatView.table.couldNotSave": "Die Tabelle konnte nicht gespeichert werden.",
     "chatView.table.downloadCsv": "CSV herunterladen",
     "chatView.table.enlarge": "Vergrößern",
     "chatView.table.unnamed": "Tabelle",
     "chatView.takeBack": "Zurückholen und bearbeiten",
+    "chatView.tasks.allDone": "Alle Aufgaben erledigt",
+    "chatView.tasks.collapse": "Aufgabenliste ausblenden",
+    "chatView.tasks.expand": "Aufgabenliste anzeigen",
+    "chatView.tasks.progress": {
+      "t": "{0} von {1} Aufgaben erledigt"
+    },
+    "chatView.tasks.status.done": "Erledigt",
+    "chatView.tasks.status.dropped": "Übersprungen",
+    "chatView.tasks.status.now": "In Arbeit",
+    "chatView.tasks.status.open": "Offen",
+    "chatView.tasks.title": "Aufgaben",
     "chatView.thinks": "Denkt nach",
     "chatView.thought": "Nachgedacht",
     "chatView.thoughtFor": {
@@ -979,6 +1087,24 @@
     "chatView.translation.original": "Original",
     "chatView.translation.translate": "Übersetzen",
     "chatView.translation.translated": "Übersetzung",
+    "chatView.turnChanges.collapseFiles": "Dateien einklappen",
+    "chatView.turnChanges.createdFile": {
+      "t": "{0} erstellt"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "{0} gelöscht"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "{0} bearbeitet"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} Dateien bearbeitet"
+    },
+    "chatView.turnChanges.openFile": "Datei öffnen",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "{0} weitere Dateien anzeigen"
+    },
+    "chatView.turnChanges.viewChanges": "Änderungen anzeigen",
     "chatView.unanswered": "Nicht beantwortet",
     "chatView.undoRewind": "Zurückspulen rückgängig machen",
     "chatView.usage": "Nutzung",
@@ -1351,6 +1477,7 @@
     },
     "chatView.approveAndSend": "Aprobar y enviar",
     "chatView.approvePlan": "Aprobar",
+    "chatView.back": "Volver",
     "chatView.background.done": "Tarea en segundo plano terminada",
     "chatView.background.failed": "Error en la tarea en segundo plano",
     "chatView.background.running": "Mensaje de la tarea en segundo plano",
@@ -1383,6 +1510,7 @@
     "chatView.compacted": "Conversación compactada",
     "chatView.cost": "Costo",
     "chatView.couldNotSend": "No se pudo enviar el mensaje.",
+    "chatView.couldNotSendNow": "No se pudo enviar ese mensaje a este turno.",
     "chatView.createProject": "Crear proyecto…",
     "chatView.deny": "Denegar",
     "chatView.did.create": {
@@ -1463,7 +1591,24 @@
     },
     "chatView.file.openInApp": "Abrir en la app predeterminada",
     "chatView.file.preview": "Previsualizar a la derecha",
+    "chatView.filesAndFolders": "Archivos y carpetas",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "No se pudieron cargar los mensajes anteriores.",
+    "chatView.find.earlierNotSearched": "No se buscó en los mensajes anteriores",
+    "chatView.find.label": "Buscar en el chat",
+    "chatView.find.loadEarlier": "Cargar anteriores",
+    "chatView.find.next": "Coincidencia siguiente",
+    "chatView.find.noMatches": "Sin coincidencias",
+    "chatView.find.placeholder": "Buscar en el chat",
+    "chatView.find.previous": "Coincidencia anterior",
     "chatView.hidePlan": "Ocultar el plan",
+    "chatView.history": "Historial",
+    "chatView.historyFailed": "No se pudieron cargar los mensajes anteriores. Pulsa Arriba para intentarlo de nuevo.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Seguir planificando",
     "chatView.limitDays": {
       "t": "{0} d"
@@ -1560,7 +1705,9 @@
       "t": "Versión {0}"
     },
     "chatView.queued": "Mensajes en cola",
+    "chatView.quote": "Citar",
     "chatView.recommended": "Recomendado",
+    "chatView.removeQuote": "Quitar la cita",
     "chatView.rewind": "Rebobinar hasta aquí",
     "chatView.rewindNote": "Quita de la conversación este mensaje y todo lo que viene después.",
     "chatView.rewindStops": {
@@ -1569,9 +1716,11 @@
     "chatView.rewindUndone": "El rebobinado se deshizo porque llegó un mensaje nuevo.",
     "chatView.searchProjects": "Buscar proyectos",
     "chatView.send": "Enviar",
+    "chatView.sendNow": "Enviar ahora",
     "chatView.showChat": "Mostrar chat",
     "chatView.showEarlier": "Mostrar mensajes anteriores",
     "chatView.showPlan": "Mostrar el plan",
+    "chatView.showQuote": "Mostrar el texto citado",
     "chatView.showTerminal": "Mostrar terminal",
     "chatView.spendLimit": "Límite",
     "chatView.starts.delete": "Eliminando un archivo",
@@ -1583,12 +1732,34 @@
     "chatView.stop": "Detener",
     "chatView.stopped": "Interrumpido",
     "chatView.subagent": "Subagente",
+    "chatView.subagentRoles.explore": "Explorar",
+    "chatView.subagentRoles.fork": "Bifurcación",
+    "chatView.subagentRoles.general": "General",
+    "chatView.subagentRoles.guide": "Guía",
+    "chatView.subagentRoles.plan": "Planificar",
+    "chatView.subagentRoles.research": "Investigar",
+    "chatView.subagentRoles.statusline": "Barra de estado",
+    "chatView.subagentRoles.worker": "Ejecución",
+    "chatView.subagentTools": {
+      "t": "{0} herramientas"
+    },
     "chatView.submit": "Responder",
     "chatView.table.couldNotSave": "No se pudo guardar la tabla.",
     "chatView.table.downloadCsv": "Descargar CSV",
     "chatView.table.enlarge": "Ampliar",
     "chatView.table.unnamed": "Tabla",
     "chatView.takeBack": "Recuperar y editar",
+    "chatView.tasks.allDone": "Todas las tareas completadas",
+    "chatView.tasks.collapse": "Ocultar lista de tareas",
+    "chatView.tasks.expand": "Mostrar lista de tareas",
+    "chatView.tasks.progress": {
+      "t": "{0} de {1} tareas completadas"
+    },
+    "chatView.tasks.status.done": "Completada",
+    "chatView.tasks.status.dropped": "Omitida",
+    "chatView.tasks.status.now": "En curso",
+    "chatView.tasks.status.open": "Pendiente",
+    "chatView.tasks.title": "Tareas",
     "chatView.thinks": "Pensando",
     "chatView.thought": "Pensó",
     "chatView.thoughtFor": {
@@ -1645,6 +1816,24 @@
     "chatView.translation.original": "Original",
     "chatView.translation.translate": "Traducir",
     "chatView.translation.translated": "Traducción",
+    "chatView.turnChanges.collapseFiles": "Contraer archivos",
+    "chatView.turnChanges.createdFile": {
+      "t": "Creado {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "Eliminado {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "Editado {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} archivos editados"
+    },
+    "chatView.turnChanges.openFile": "Abrir archivo",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Mostrar {0} archivos más"
+    },
+    "chatView.turnChanges.viewChanges": "Ver cambios",
     "chatView.unanswered": "Sin respuesta",
     "chatView.undoRewind": "Deshacer rebobinado",
     "chatView.usage": "Uso",
@@ -2017,6 +2206,7 @@
     },
     "chatView.approveAndSend": "Approuver et envoyer",
     "chatView.approvePlan": "Approuver",
+    "chatView.back": "Retour",
     "chatView.background.done": "Tâche en arrière-plan terminée",
     "chatView.background.failed": "Échec de la tâche en arrière-plan",
     "chatView.background.running": "Message de la tâche en arrière-plan",
@@ -2049,6 +2239,7 @@
     "chatView.compacted": "Conversation compactée",
     "chatView.cost": "Coût",
     "chatView.couldNotSend": "Impossible d’envoyer le message.",
+    "chatView.couldNotSendNow": "Impossible d’envoyer ce message dans ce tour.",
     "chatView.createProject": "Créer un projet…",
     "chatView.deny": "Refuser",
     "chatView.did.create": {
@@ -2129,7 +2320,24 @@
     },
     "chatView.file.openInApp": "Ouvrir dans l’app par défaut",
     "chatView.file.preview": "Aperçu à droite",
+    "chatView.filesAndFolders": "Fichiers et dossiers",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Impossible de charger les messages précédents.",
+    "chatView.find.earlierNotSearched": "Les messages précédents n’ont pas été recherchés",
+    "chatView.find.label": "Rechercher dans le chat",
+    "chatView.find.loadEarlier": "Charger les précédents",
+    "chatView.find.next": "Résultat suivant",
+    "chatView.find.noMatches": "Aucun résultat",
+    "chatView.find.placeholder": "Rechercher dans le chat",
+    "chatView.find.previous": "Résultat précédent",
     "chatView.hidePlan": "Masquer le plan",
+    "chatView.history": "Historique",
+    "chatView.historyFailed": "Impossible de charger les messages précédents. Appuyez sur Haut pour réessayer.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Continuer à planifier",
     "chatView.limitDays": {
       "t": "{0} j"
@@ -2226,7 +2434,9 @@
       "t": "Version {0}"
     },
     "chatView.queued": "Messages en file d’attente",
+    "chatView.quote": "Citer",
     "chatView.recommended": "Recommandé",
+    "chatView.removeQuote": "Retirer la citation",
     "chatView.rewind": "Rembobiner jusqu’ici",
     "chatView.rewindNote": "Retire ce message et tout ce qui le suit de la conversation.",
     "chatView.rewindStops": {
@@ -2235,9 +2445,11 @@
     "chatView.rewindUndone": "Le retour en arrière a été annulé, car un nouveau message est arrivé.",
     "chatView.searchProjects": "Rechercher des projets",
     "chatView.send": "Envoyer",
+    "chatView.sendNow": "Envoyer maintenant",
     "chatView.showChat": "Afficher la discussion",
     "chatView.showEarlier": "Afficher les messages précédents",
     "chatView.showPlan": "Afficher le plan",
+    "chatView.showQuote": "Afficher le texte cité",
     "chatView.showTerminal": "Afficher le terminal",
     "chatView.spendLimit": "Plafond",
     "chatView.starts.delete": "Supprime un fichier",
@@ -2249,12 +2461,34 @@
     "chatView.stop": "Arrêter",
     "chatView.stopped": "Interrompu",
     "chatView.subagent": "Sous-agent",
+    "chatView.subagentRoles.explore": "Explorer",
+    "chatView.subagentRoles.fork": "Fork",
+    "chatView.subagentRoles.general": "Général",
+    "chatView.subagentRoles.guide": "Guide",
+    "chatView.subagentRoles.plan": "Planifier",
+    "chatView.subagentRoles.research": "Recherche",
+    "chatView.subagentRoles.statusline": "Barre d’état",
+    "chatView.subagentRoles.worker": "Exécution",
+    "chatView.subagentTools": {
+      "t": "{0} outils"
+    },
     "chatView.submit": "Répondre",
     "chatView.table.couldNotSave": "Impossible d’enregistrer le tableau.",
     "chatView.table.downloadCsv": "Télécharger en CSV",
     "chatView.table.enlarge": "Agrandir",
     "chatView.table.unnamed": "Tableau",
     "chatView.takeBack": "Reprendre et modifier",
+    "chatView.tasks.allDone": "Toutes les tâches sont terminées",
+    "chatView.tasks.collapse": "Masquer la liste des tâches",
+    "chatView.tasks.expand": "Afficher la liste des tâches",
+    "chatView.tasks.progress": {
+      "t": "{0} tâches sur {1} terminées"
+    },
+    "chatView.tasks.status.done": "Terminée",
+    "chatView.tasks.status.dropped": "Ignorée",
+    "chatView.tasks.status.now": "En cours",
+    "chatView.tasks.status.open": "À faire",
+    "chatView.tasks.title": "Tâches",
     "chatView.thinks": "Réfléchit",
     "chatView.thought": "A réfléchi",
     "chatView.thoughtFor": {
@@ -2311,6 +2545,24 @@
     "chatView.translation.original": "Original",
     "chatView.translation.translate": "Traduire",
     "chatView.translation.translated": "Traduction",
+    "chatView.turnChanges.collapseFiles": "Réduire les fichiers",
+    "chatView.turnChanges.createdFile": {
+      "t": "{0} créé"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "{0} supprimé"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "{0} modifié"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} fichiers modifiés"
+    },
+    "chatView.turnChanges.openFile": "Ouvrir le fichier",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Afficher {0} autres fichiers"
+    },
+    "chatView.turnChanges.viewChanges": "Voir les modifications",
     "chatView.unanswered": "Sans réponse",
     "chatView.undoRewind": "Annuler le retour en arrière",
     "chatView.usage": "Utilisation",
@@ -2683,6 +2935,7 @@
     },
     "chatView.approveAndSend": "Approva e invia",
     "chatView.approvePlan": "Approva",
+    "chatView.back": "Indietro",
     "chatView.background.done": "Attività in background terminata",
     "chatView.background.failed": "Attività in background non riuscita",
     "chatView.background.running": "Messaggio dall’attività in background",
@@ -2715,6 +2968,7 @@
     "chatView.compacted": "Conversazione compattata",
     "chatView.cost": "Costo",
     "chatView.couldNotSend": "Impossibile inviare il messaggio.",
+    "chatView.couldNotSendNow": "Impossibile inviare quel messaggio in questo turno.",
     "chatView.createProject": "Crea progetto…",
     "chatView.deny": "Nega",
     "chatView.did.create": {
@@ -2795,7 +3049,24 @@
     },
     "chatView.file.openInApp": "Apri nell’app predefinita",
     "chatView.file.preview": "Anteprima a destra",
+    "chatView.filesAndFolders": "File e cartelle",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Impossibile caricare i messaggi precedenti.",
+    "chatView.find.earlierNotSearched": "I messaggi precedenti non sono stati cercati",
+    "chatView.find.label": "Cerca nella chat",
+    "chatView.find.loadEarlier": "Carica precedenti",
+    "chatView.find.next": "Risultato successivo",
+    "chatView.find.noMatches": "Nessun risultato",
+    "chatView.find.placeholder": "Cerca nella chat",
+    "chatView.find.previous": "Risultato precedente",
     "chatView.hidePlan": "Nascondi il piano",
+    "chatView.history": "Cronologia",
+    "chatView.historyFailed": "Impossibile caricare i messaggi precedenti. Premi Su per riprovare.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Continua a pianificare",
     "chatView.limitDays": {
       "t": "{0} g"
@@ -2892,7 +3163,9 @@
       "t": "Versione {0}"
     },
     "chatView.queued": "Messaggi in coda",
+    "chatView.quote": "Cita",
     "chatView.recommended": "Consigliato",
+    "chatView.removeQuote": "Rimuovi la citazione",
     "chatView.rewind": "Riavvolgi fino a qui",
     "chatView.rewindNote": "Rimuove dalla conversazione questo messaggio e tutto ciò che segue.",
     "chatView.rewindStops": {
@@ -2901,9 +3174,11 @@
     "chatView.rewindUndone": "Il riavvolgimento è stato annullato perché è arrivato un nuovo messaggio.",
     "chatView.searchProjects": "Cerca progetti",
     "chatView.send": "Invia",
+    "chatView.sendNow": "Invia ora",
     "chatView.showChat": "Mostra chat",
     "chatView.showEarlier": "Mostra messaggi precedenti",
     "chatView.showPlan": "Mostra il piano",
+    "chatView.showQuote": "Mostra il testo citato",
     "chatView.showTerminal": "Mostra terminale",
     "chatView.spendLimit": "Limite",
     "chatView.starts.delete": "Elimina un file",
@@ -2915,12 +3190,34 @@
     "chatView.stop": "Interrompi",
     "chatView.stopped": "Interrotto",
     "chatView.subagent": "Subagente",
+    "chatView.subagentRoles.explore": "Esplora",
+    "chatView.subagentRoles.fork": "Fork",
+    "chatView.subagentRoles.general": "Generale",
+    "chatView.subagentRoles.guide": "Guida",
+    "chatView.subagentRoles.plan": "Pianifica",
+    "chatView.subagentRoles.research": "Ricerca",
+    "chatView.subagentRoles.statusline": "Barra di stato",
+    "chatView.subagentRoles.worker": "Esecuzione",
+    "chatView.subagentTools": {
+      "t": "{0} strumenti"
+    },
     "chatView.submit": "Rispondi",
     "chatView.table.couldNotSave": "Impossibile salvare la tabella.",
     "chatView.table.downloadCsv": "Scarica CSV",
     "chatView.table.enlarge": "Ingrandisci",
     "chatView.table.unnamed": "Tabella",
     "chatView.takeBack": "Riprendi e modifica",
+    "chatView.tasks.allDone": "Tutte le attività completate",
+    "chatView.tasks.collapse": "Nascondi elenco attività",
+    "chatView.tasks.expand": "Mostra elenco attività",
+    "chatView.tasks.progress": {
+      "t": "{0} di {1} attività completate"
+    },
+    "chatView.tasks.status.done": "Completata",
+    "chatView.tasks.status.dropped": "Saltata",
+    "chatView.tasks.status.now": "In corso",
+    "chatView.tasks.status.open": "Da fare",
+    "chatView.tasks.title": "Attività",
     "chatView.thinks": "Pensa",
     "chatView.thought": "Ha pensato",
     "chatView.thoughtFor": {
@@ -2977,6 +3274,24 @@
     "chatView.translation.original": "Originale",
     "chatView.translation.translate": "Traduci",
     "chatView.translation.translated": "Traduzione",
+    "chatView.turnChanges.collapseFiles": "Comprimi file",
+    "chatView.turnChanges.createdFile": {
+      "t": "Creato {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "Eliminato {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "Modificato {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} file modificati"
+    },
+    "chatView.turnChanges.openFile": "Apri file",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Mostra altri {0} file"
+    },
+    "chatView.turnChanges.viewChanges": "Visualizza modifiche",
     "chatView.unanswered": "Senza risposta",
     "chatView.undoRewind": "Annulla riavvolgimento",
     "chatView.usage": "Utilizzo",
@@ -3349,6 +3664,7 @@
     },
     "chatView.approveAndSend": "Aprovar e enviar",
     "chatView.approvePlan": "Aprovar",
+    "chatView.back": "Voltar",
     "chatView.background.done": "Tarefa em segundo plano concluída",
     "chatView.background.failed": "Falha na tarefa em segundo plano",
     "chatView.background.running": "Mensagem da tarefa em segundo plano",
@@ -3381,6 +3697,7 @@
     "chatView.compacted": "Conversa compactada",
     "chatView.cost": "Custo",
     "chatView.couldNotSend": "Não foi possível enviar a mensagem.",
+    "chatView.couldNotSendNow": "Não foi possível enviar essa mensagem neste turno.",
     "chatView.createProject": "Criar projeto…",
     "chatView.deny": "Negar",
     "chatView.did.create": {
@@ -3461,7 +3778,24 @@
     },
     "chatView.file.openInApp": "Abrir no app padrão",
     "chatView.file.preview": "Pré-visualizar à direita",
+    "chatView.filesAndFolders": "Arquivos e pastas",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Não foi possível carregar as mensagens anteriores.",
+    "chatView.find.earlierNotSearched": "Mensagens anteriores não pesquisadas",
+    "chatView.find.label": "Buscar no chat",
+    "chatView.find.loadEarlier": "Carregar anteriores",
+    "chatView.find.next": "Próxima correspondência",
+    "chatView.find.noMatches": "Nenhuma correspondência",
+    "chatView.find.placeholder": "Buscar no chat",
+    "chatView.find.previous": "Correspondência anterior",
     "chatView.hidePlan": "Ocultar o plano",
+    "chatView.history": "Histórico",
+    "chatView.historyFailed": "Não foi possível carregar mensagens anteriores. Pressione Cima para tentar de novo.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Continuar planejando",
     "chatView.limitDays": {
       "t": "{0} d"
@@ -3558,7 +3892,9 @@
       "t": "Versão {0}"
     },
     "chatView.queued": "Mensagens na fila",
+    "chatView.quote": "Citar",
     "chatView.recommended": "Recomendado",
+    "chatView.removeQuote": "Remover a citação",
     "chatView.rewind": "Retroceder até aqui",
     "chatView.rewindNote": "Remove da conversa esta mensagem e tudo o que vem depois dela.",
     "chatView.rewindStops": {
@@ -3567,9 +3903,11 @@
     "chatView.rewindUndone": "O retrocesso foi desfeito porque chegou uma nova mensagem.",
     "chatView.searchProjects": "Pesquisar projetos",
     "chatView.send": "Enviar",
+    "chatView.sendNow": "Enviar agora",
     "chatView.showChat": "Mostrar chat",
     "chatView.showEarlier": "Mostrar mensagens anteriores",
     "chatView.showPlan": "Mostrar o plano",
+    "chatView.showQuote": "Mostrar o texto citado",
     "chatView.showTerminal": "Mostrar terminal",
     "chatView.spendLimit": "Limite",
     "chatView.starts.delete": "Excluindo um arquivo",
@@ -3581,12 +3919,34 @@
     "chatView.stop": "Parar",
     "chatView.stopped": "Interrompido",
     "chatView.subagent": "Subagente",
+    "chatView.subagentRoles.explore": "Explorar",
+    "chatView.subagentRoles.fork": "Fork",
+    "chatView.subagentRoles.general": "Geral",
+    "chatView.subagentRoles.guide": "Guia",
+    "chatView.subagentRoles.plan": "Planejar",
+    "chatView.subagentRoles.research": "Pesquisa",
+    "chatView.subagentRoles.statusline": "Barra de status",
+    "chatView.subagentRoles.worker": "Execução",
+    "chatView.subagentTools": {
+      "t": "{0} ferramentas"
+    },
     "chatView.submit": "Responder",
     "chatView.table.couldNotSave": "Não foi possível salvar a tabela.",
     "chatView.table.downloadCsv": "Baixar CSV",
     "chatView.table.enlarge": "Ampliar",
     "chatView.table.unnamed": "Tabela",
     "chatView.takeBack": "Recuperar e editar",
+    "chatView.tasks.allDone": "Todas as tarefas concluídas",
+    "chatView.tasks.collapse": "Ocultar lista de tarefas",
+    "chatView.tasks.expand": "Mostrar lista de tarefas",
+    "chatView.tasks.progress": {
+      "t": "{0} de {1} tarefas concluídas"
+    },
+    "chatView.tasks.status.done": "Concluída",
+    "chatView.tasks.status.dropped": "Ignorada",
+    "chatView.tasks.status.now": "Em andamento",
+    "chatView.tasks.status.open": "Pendente",
+    "chatView.tasks.title": "Tarefas",
     "chatView.thinks": "Pensando",
     "chatView.thought": "Pensou",
     "chatView.thoughtFor": {
@@ -3643,6 +4003,24 @@
     "chatView.translation.original": "Original",
     "chatView.translation.translate": "Traduzir",
     "chatView.translation.translated": "Tradução",
+    "chatView.turnChanges.collapseFiles": "Recolher arquivos",
+    "chatView.turnChanges.createdFile": {
+      "t": "Criado {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "Excluído {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "Editado {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} arquivos editados"
+    },
+    "chatView.turnChanges.openFile": "Abrir arquivo",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Mostrar mais {0} arquivos"
+    },
+    "chatView.turnChanges.viewChanges": "Ver alterações",
     "chatView.unanswered": "Sem resposta",
     "chatView.undoRewind": "Desfazer retrocesso",
     "chatView.usage": "Uso",
@@ -4015,6 +4393,7 @@
     },
     "chatView.approveAndSend": "Одобрить и отправить",
     "chatView.approvePlan": "Одобрить",
+    "chatView.back": "Назад",
     "chatView.background.done": "Фоновая задача завершена",
     "chatView.background.failed": "Ошибка фоновой задачи",
     "chatView.background.running": "Сообщение фоновой задачи",
@@ -4047,6 +4426,7 @@
     "chatView.compacted": "Разговор сжат",
     "chatView.cost": "Стоимость",
     "chatView.couldNotSend": "Не удалось отправить сообщение.",
+    "chatView.couldNotSendNow": "Не удалось отправить это сообщение в текущий ход.",
     "chatView.createProject": "Создать проект…",
     "chatView.deny": "Отклонить",
     "chatView.did.create": {
@@ -4127,7 +4507,24 @@
     },
     "chatView.file.openInApp": "Открыть в приложении по умолчанию",
     "chatView.file.preview": "Просмотреть справа",
+    "chatView.filesAndFolders": "Файлы и папки",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Не удалось загрузить ранние сообщения.",
+    "chatView.find.earlierNotSearched": "Ранние сообщения не искались",
+    "chatView.find.label": "Поиск в чате",
+    "chatView.find.loadEarlier": "Загрузить ранние",
+    "chatView.find.next": "Следующее совпадение",
+    "chatView.find.noMatches": "Совпадений нет",
+    "chatView.find.placeholder": "Поиск в чате",
+    "chatView.find.previous": "Предыдущее совпадение",
     "chatView.hidePlan": "Скрыть план",
+    "chatView.history": "История",
+    "chatView.historyFailed": "Не удалось загрузить более ранние сообщения. Нажмите «вверх», чтобы повторить.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Продолжить планирование",
     "chatView.limitDays": {
       "t": "{0} д"
@@ -4224,7 +4621,9 @@
       "t": "Версия {0}"
     },
     "chatView.queued": "Сообщения в очереди",
+    "chatView.quote": "Цитировать",
     "chatView.recommended": "Рекомендуется",
+    "chatView.removeQuote": "Убрать цитату",
     "chatView.rewind": "Откатить до этого места",
     "chatView.rewindNote": "Убирает из разговора это сообщение и все, что идет после него.",
     "chatView.rewindStops": {
@@ -4233,9 +4632,11 @@
     "chatView.rewindUndone": "Откат отменен: в чате появилось новое сообщение.",
     "chatView.searchProjects": "Поиск проектов",
     "chatView.send": "Отправить",
+    "chatView.sendNow": "Отправить сейчас",
     "chatView.showChat": "Показать чат",
     "chatView.showEarlier": "Показать более ранние сообщения",
     "chatView.showPlan": "Показать план",
+    "chatView.showQuote": "Показать цитату",
     "chatView.showTerminal": "Показать терминал",
     "chatView.spendLimit": "Лимит",
     "chatView.starts.delete": "Удаляет файл",
@@ -4247,12 +4648,34 @@
     "chatView.stop": "Остановить",
     "chatView.stopped": "Прервано",
     "chatView.subagent": "Субагент",
+    "chatView.subagentRoles.explore": "Поиск",
+    "chatView.subagentRoles.fork": "Форк",
+    "chatView.subagentRoles.general": "Общий",
+    "chatView.subagentRoles.guide": "Справка",
+    "chatView.subagentRoles.plan": "План",
+    "chatView.subagentRoles.research": "Исследование",
+    "chatView.subagentRoles.statusline": "Строка состояния",
+    "chatView.subagentRoles.worker": "Исполнитель",
+    "chatView.subagentTools": {
+      "t": "{0} инструментов"
+    },
     "chatView.submit": "Ответить",
     "chatView.table.couldNotSave": "Не удалось сохранить таблицу.",
     "chatView.table.downloadCsv": "Скачать CSV",
     "chatView.table.enlarge": "Увеличить",
     "chatView.table.unnamed": "Таблица",
     "chatView.takeBack": "Вернуть и изменить",
+    "chatView.tasks.allDone": "Все дела выполнены",
+    "chatView.tasks.collapse": "Скрыть список дел",
+    "chatView.tasks.expand": "Показать список дел",
+    "chatView.tasks.progress": {
+      "t": "Выполнено {0} из {1} дел"
+    },
+    "chatView.tasks.status.done": "Готово",
+    "chatView.tasks.status.dropped": "Пропущено",
+    "chatView.tasks.status.now": "В работе",
+    "chatView.tasks.status.open": "Ожидает",
+    "chatView.tasks.title": "Дела",
     "chatView.thinks": "Думает",
     "chatView.thought": "Думал",
     "chatView.thoughtFor": {
@@ -4309,6 +4732,24 @@
     "chatView.translation.original": "Оригинал",
     "chatView.translation.translate": "Перевести",
     "chatView.translation.translated": "Перевод",
+    "chatView.turnChanges.collapseFiles": "Свернуть файлы",
+    "chatView.turnChanges.createdFile": {
+      "t": "Создан {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "Удалён {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "Изменён {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "Изменено {0} файлов"
+    },
+    "chatView.turnChanges.openFile": "Открыть файл",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "Показать ещё {0} файлов"
+    },
+    "chatView.turnChanges.viewChanges": "Посмотреть изменения",
     "chatView.unanswered": "Без ответа",
     "chatView.undoRewind": "Отменить откат",
     "chatView.usage": "Использование",
@@ -4681,6 +5122,7 @@
     },
     "chatView.approveAndSend": "Onayla ve gönder",
     "chatView.approvePlan": "Onayla",
+    "chatView.back": "Geri",
     "chatView.background.done": "Arka plan görevi bitti",
     "chatView.background.failed": "Arka plan görevi başarısız oldu",
     "chatView.background.running": "Arka plan görevinden mesaj",
@@ -4713,6 +5155,7 @@
     "chatView.compacted": "Konuşma özetlendi",
     "chatView.cost": "Maliyet",
     "chatView.couldNotSend": "Mesaj gönderilemedi.",
+    "chatView.couldNotSendNow": "Bu ileti bu tura gönderilemedi.",
     "chatView.createProject": "Proje oluştur…",
     "chatView.deny": "Reddet",
     "chatView.did.create": {
@@ -4793,7 +5236,24 @@
     },
     "chatView.file.openInApp": "Varsayılan Uygulamada Aç",
     "chatView.file.preview": "Sağda Önizle",
+    "chatView.filesAndFolders": "Dosyalar ve klasörler",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "Önceki mesajlar yüklenemedi.",
+    "chatView.find.earlierNotSearched": "Önceki mesajlar aranmadı",
+    "chatView.find.label": "Sohbette ara",
+    "chatView.find.loadEarlier": "Öncekileri yükle",
+    "chatView.find.next": "Sonraki eşleşme",
+    "chatView.find.noMatches": "Eşleşme yok",
+    "chatView.find.placeholder": "Sohbette ara",
+    "chatView.find.previous": "Önceki eşleşme",
     "chatView.hidePlan": "Planı gizle",
+    "chatView.history": "Geçmiş",
+    "chatView.historyFailed": "Önceki iletiler yüklenemedi. Yeniden denemek için Yukarı tuşuna basın.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "Planlamaya devam et",
     "chatView.limitDays": {
       "t": "{0} g"
@@ -4890,7 +5350,9 @@
       "t": "Sürüm {0}"
     },
     "chatView.queued": "Sıradaki mesajlar",
+    "chatView.quote": "Alıntıla",
     "chatView.recommended": "Önerilen",
+    "chatView.removeQuote": "Alıntıyı kaldır",
     "chatView.rewind": "Buraya geri sar",
     "chatView.rewindNote": "Bu mesajı ve sonrasındaki her şeyi konuşmadan çıkarır.",
     "chatView.rewindStops": {
@@ -4899,9 +5361,11 @@
     "chatView.rewindUndone": "Yeni bir mesaj geldiği için geri sarma geri alındı.",
     "chatView.searchProjects": "Projelerde ara",
     "chatView.send": "Gönder",
+    "chatView.sendNow": "Şimdi gönder",
     "chatView.showChat": "Sohbeti Göster",
     "chatView.showEarlier": "Önceki mesajları göster",
     "chatView.showPlan": "Planı göster",
+    "chatView.showQuote": "Alıntılanan metni göster",
     "chatView.showTerminal": "Terminali Göster",
     "chatView.spendLimit": "Limit",
     "chatView.starts.delete": "Dosya siliniyor",
@@ -4913,12 +5377,34 @@
     "chatView.stop": "Durdur",
     "chatView.stopped": "Kesildi",
     "chatView.subagent": "Alt ajan",
+    "chatView.subagentRoles.explore": "Keşif",
+    "chatView.subagentRoles.fork": "Çatal",
+    "chatView.subagentRoles.general": "Genel",
+    "chatView.subagentRoles.guide": "Kılavuz",
+    "chatView.subagentRoles.plan": "Plan",
+    "chatView.subagentRoles.research": "Araştırma",
+    "chatView.subagentRoles.statusline": "Durum çubuğu",
+    "chatView.subagentRoles.worker": "Çalışan",
+    "chatView.subagentTools": {
+      "t": "{0} araç"
+    },
     "chatView.submit": "Yanıtla",
     "chatView.table.couldNotSave": "Tablo kaydedilemedi.",
     "chatView.table.downloadCsv": "CSV İndir",
     "chatView.table.enlarge": "Büyüt",
     "chatView.table.unnamed": "Tablo",
     "chatView.takeBack": "Geri al ve düzenle",
+    "chatView.tasks.allDone": "Tüm görevler tamamlandı",
+    "chatView.tasks.collapse": "Görev listesini gizle",
+    "chatView.tasks.expand": "Görev listesini göster",
+    "chatView.tasks.progress": {
+      "t": "{1} görevden {0} tanesi tamamlandı"
+    },
+    "chatView.tasks.status.done": "Tamamlandı",
+    "chatView.tasks.status.dropped": "Atlandı",
+    "chatView.tasks.status.now": "Sürüyor",
+    "chatView.tasks.status.open": "Bekliyor",
+    "chatView.tasks.title": "Görevler",
     "chatView.thinks": "Düşünüyor",
     "chatView.thought": "Düşündü",
     "chatView.thoughtFor": {
@@ -4975,6 +5461,24 @@
     "chatView.translation.original": "Özgün",
     "chatView.translation.translate": "Çevir",
     "chatView.translation.translated": "Çeviri",
+    "chatView.turnChanges.collapseFiles": "Dosyaları daralt",
+    "chatView.turnChanges.createdFile": {
+      "t": "{0} oluşturuldu"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "{0} silindi"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "{0} düzenlendi"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} dosya düzenlendi"
+    },
+    "chatView.turnChanges.openFile": "Dosyayı aç",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "{0} dosya daha göster"
+    },
+    "chatView.turnChanges.viewChanges": "Değişiklikleri gör",
     "chatView.unanswered": "Yanıtlanmadı",
     "chatView.undoRewind": "Geri sarmayı geri al",
     "chatView.usage": "Kullanım",
@@ -5347,6 +5851,7 @@
     },
     "chatView.approveAndSend": "批准并发送",
     "chatView.approvePlan": "批准",
+    "chatView.back": "返回",
     "chatView.background.done": "后台任务结束",
     "chatView.background.failed": "后台任务失败",
     "chatView.background.running": "后台任务有新消息",
@@ -5379,6 +5884,7 @@
     "chatView.compacted": "对话已压缩",
     "chatView.cost": "费用",
     "chatView.couldNotSend": "无法发送这条消息。",
+    "chatView.couldNotSendNow": "没能把这条消息送进当前这一轮。",
     "chatView.createProject": "创建项目…",
     "chatView.deny": "拒绝",
     "chatView.did.create": {
@@ -5459,7 +5965,24 @@
     },
     "chatView.file.openInApp": "用默认应用打开",
     "chatView.file.preview": "在右侧预览",
+    "chatView.filesAndFolders": "文件和文件夹",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "无法加载更早的消息。",
+    "chatView.find.earlierNotSearched": "未搜索更早的消息",
+    "chatView.find.label": "在对话中查找",
+    "chatView.find.loadEarlier": "加载更早消息",
+    "chatView.find.next": "下一个匹配项",
+    "chatView.find.noMatches": "无匹配项",
+    "chatView.find.placeholder": "在对话中查找",
+    "chatView.find.previous": "上一个匹配项",
     "chatView.hidePlan": "收起计划",
+    "chatView.history": "历史",
+    "chatView.historyFailed": "无法加载更早的消息。按上方向键重试。",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "继续规划",
     "chatView.limitDays": {
       "t": "{0} 天"
@@ -5556,7 +6079,9 @@
       "t": "第 {0} 版"
     },
     "chatView.queued": "排队的消息",
+    "chatView.quote": "引用",
     "chatView.recommended": "推荐",
+    "chatView.removeQuote": "去掉这段引用",
     "chatView.rewind": "回退到这里",
     "chatView.rewindNote": "把这条消息和它之后的所有内容移出对话。",
     "chatView.rewindStops": {
@@ -5565,9 +6090,11 @@
     "chatView.rewindUndone": "对话里有了新消息，已撤销回退。",
     "chatView.searchProjects": "搜索项目",
     "chatView.send": "发送",
+    "chatView.sendNow": "立即发送",
     "chatView.showChat": "显示对话",
     "chatView.showEarlier": "显示更早的消息",
     "chatView.showPlan": "显示计划",
+    "chatView.showQuote": "查看引用的原文",
     "chatView.showTerminal": "显示终端",
     "chatView.spendLimit": "额度",
     "chatView.starts.delete": "删除文件",
@@ -5579,12 +6106,34 @@
     "chatView.stop": "停止",
     "chatView.stopped": "已中断",
     "chatView.subagent": "子智能体",
+    "chatView.subagentRoles.explore": "探索",
+    "chatView.subagentRoles.fork": "分支",
+    "chatView.subagentRoles.general": "通用",
+    "chatView.subagentRoles.guide": "指南",
+    "chatView.subagentRoles.plan": "规划",
+    "chatView.subagentRoles.research": "调研",
+    "chatView.subagentRoles.statusline": "状态栏配置",
+    "chatView.subagentRoles.worker": "执行",
+    "chatView.subagentTools": {
+      "t": "{0} 次工具"
+    },
     "chatView.submit": "提交",
     "chatView.table.couldNotSave": "无法保存此表格。",
     "chatView.table.downloadCsv": "下载 CSV",
     "chatView.table.enlarge": "放大查看",
     "chatView.table.unnamed": "表格",
     "chatView.takeBack": "收回来改",
+    "chatView.tasks.allDone": "任务已全部完成",
+    "chatView.tasks.collapse": "收起任务列表",
+    "chatView.tasks.expand": "展开任务列表",
+    "chatView.tasks.progress": {
+      "t": "已完成 {0}/{1} 项任务"
+    },
+    "chatView.tasks.status.done": "已完成",
+    "chatView.tasks.status.dropped": "已跳过",
+    "chatView.tasks.status.now": "进行中",
+    "chatView.tasks.status.open": "待办",
+    "chatView.tasks.title": "任务",
     "chatView.thinks": "思考",
     "chatView.thought": "思考",
     "chatView.thoughtFor": {
@@ -5641,6 +6190,24 @@
     "chatView.translation.original": "原文",
     "chatView.translation.translate": "翻译",
     "chatView.translation.translated": "译文",
+    "chatView.turnChanges.collapseFiles": "收起文件",
+    "chatView.turnChanges.createdFile": {
+      "t": "已创建 {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "已删除 {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "已编辑 {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "已编辑 {0} 个文件"
+    },
+    "chatView.turnChanges.openFile": "打开文件",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "再显示 {0} 个文件"
+    },
+    "chatView.turnChanges.viewChanges": "查看改动",
     "chatView.unanswered": "未回答",
     "chatView.undoRewind": "撤销回退",
     "chatView.usage": "用量",
@@ -6013,6 +6580,7 @@
     },
     "chatView.approveAndSend": "核准並傳送",
     "chatView.approvePlan": "核准",
+    "chatView.back": "返回",
     "chatView.background.done": "背景工作結束",
     "chatView.background.failed": "背景工作失敗",
     "chatView.background.running": "背景工作有新訊息",
@@ -6045,6 +6613,7 @@
     "chatView.compacted": "對話已壓縮",
     "chatView.cost": "費用",
     "chatView.couldNotSend": "無法傳送這則訊息。",
+    "chatView.couldNotSendNow": "沒能把這則訊息送進目前這一輪。",
     "chatView.createProject": "建立專案…",
     "chatView.deny": "拒絕",
     "chatView.did.create": {
@@ -6125,7 +6694,24 @@
     },
     "chatView.file.openInApp": "以預設應用程式開啟",
     "chatView.file.preview": "在右側預覽",
+    "chatView.filesAndFolders": "檔案和資料夾",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "無法載入較早的訊息。",
+    "chatView.find.earlierNotSearched": "未搜尋較早的訊息",
+    "chatView.find.label": "在對話中尋找",
+    "chatView.find.loadEarlier": "載入較早訊息",
+    "chatView.find.next": "下一個符合項目",
+    "chatView.find.noMatches": "沒有符合的項目",
+    "chatView.find.placeholder": "在對話中尋找",
+    "chatView.find.previous": "上一個符合項目",
     "chatView.hidePlan": "收合計畫",
+    "chatView.history": "歷史",
+    "chatView.historyFailed": "無法載入更早的訊息。按向上鍵再試一次。",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "繼續規劃",
     "chatView.limitDays": {
       "t": "{0} 天"
@@ -6222,7 +6808,9 @@
       "t": "第 {0} 版"
     },
     "chatView.queued": "排隊的訊息",
+    "chatView.quote": "引用",
     "chatView.recommended": "推薦",
+    "chatView.removeQuote": "移除這段引用",
     "chatView.rewind": "回退到這裡",
     "chatView.rewindNote": "將這則訊息和之後的所有內容移出對話。",
     "chatView.rewindStops": {
@@ -6231,9 +6819,11 @@
     "chatView.rewindUndone": "對話裡有了新訊息，已取消回退。",
     "chatView.searchProjects": "搜尋專案",
     "chatView.send": "傳送",
+    "chatView.sendNow": "立即傳送",
     "chatView.showChat": "顯示對話",
     "chatView.showEarlier": "顯示更早的訊息",
     "chatView.showPlan": "顯示計畫",
+    "chatView.showQuote": "查看引用的原文",
     "chatView.showTerminal": "顯示終端機",
     "chatView.spendLimit": "額度",
     "chatView.starts.delete": "刪除檔案",
@@ -6245,12 +6835,34 @@
     "chatView.stop": "停止",
     "chatView.stopped": "已中斷",
     "chatView.subagent": "子代理程式",
+    "chatView.subagentRoles.explore": "探索",
+    "chatView.subagentRoles.fork": "分支",
+    "chatView.subagentRoles.general": "通用",
+    "chatView.subagentRoles.guide": "指南",
+    "chatView.subagentRoles.plan": "規劃",
+    "chatView.subagentRoles.research": "研究",
+    "chatView.subagentRoles.statusline": "狀態列設定",
+    "chatView.subagentRoles.worker": "執行",
+    "chatView.subagentTools": {
+      "t": "{0} 次工具"
+    },
     "chatView.submit": "提交",
     "chatView.table.couldNotSave": "無法儲存表格。",
     "chatView.table.downloadCsv": "下載 CSV",
     "chatView.table.enlarge": "放大檢視",
     "chatView.table.unnamed": "表格",
     "chatView.takeBack": "收回來改",
+    "chatView.tasks.allDone": "任務已全部完成",
+    "chatView.tasks.collapse": "收起任務列表",
+    "chatView.tasks.expand": "展開任務列表",
+    "chatView.tasks.progress": {
+      "t": "已完成 {0}/{1} 項任務"
+    },
+    "chatView.tasks.status.done": "已完成",
+    "chatView.tasks.status.dropped": "已跳過",
+    "chatView.tasks.status.now": "進行中",
+    "chatView.tasks.status.open": "待辦",
+    "chatView.tasks.title": "任務",
     "chatView.thinks": "思考",
     "chatView.thought": "思考",
     "chatView.thoughtFor": {
@@ -6307,6 +6919,24 @@
     "chatView.translation.original": "原文",
     "chatView.translation.translate": "翻譯",
     "chatView.translation.translated": "譯文",
+    "chatView.turnChanges.collapseFiles": "收合檔案",
+    "chatView.turnChanges.createdFile": {
+      "t": "已建立 {0}"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "已刪除 {0}"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "已編輯 {0}"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "已編輯 {0} 個檔案"
+    },
+    "chatView.turnChanges.openFile": "開啟檔案",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "再顯示 {0} 個檔案"
+    },
+    "chatView.turnChanges.viewChanges": "檢視變更",
     "chatView.unanswered": "未回答",
     "chatView.undoRewind": "取消回退",
     "chatView.usage": "用量",
@@ -6679,6 +7309,7 @@
     },
     "chatView.approveAndSend": "承認して送信",
     "chatView.approvePlan": "承認",
+    "chatView.back": "戻る",
     "chatView.background.done": "バックグラウンドの作業が終了",
     "chatView.background.failed": "バックグラウンドの作業が失敗",
     "chatView.background.running": "バックグラウンドの作業からの報告",
@@ -6711,6 +7342,7 @@
     "chatView.compacted": "会話を圧縮しました",
     "chatView.cost": "費用",
     "chatView.couldNotSend": "メッセージを送信できませんでした。",
+    "chatView.couldNotSendNow": "そのメッセージをこのターンに送れませんでした。",
     "chatView.createProject": "プロジェクトを作成…",
     "chatView.deny": "拒否",
     "chatView.did.create": {
@@ -6791,7 +7423,24 @@
     },
     "chatView.file.openInApp": "デフォルトのアプリで開く",
     "chatView.file.preview": "右側でプレビュー",
+    "chatView.filesAndFolders": "ファイルとフォルダ",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "以前のメッセージを読み込めませんでした。",
+    "chatView.find.earlierNotSearched": "以前のメッセージは検索されていません",
+    "chatView.find.label": "チャット内を検索",
+    "chatView.find.loadEarlier": "以前を読み込む",
+    "chatView.find.next": "次の一致",
+    "chatView.find.noMatches": "一致する項目はありません",
+    "chatView.find.placeholder": "チャット内を検索",
+    "chatView.find.previous": "前の一致",
     "chatView.hidePlan": "計画を隠す",
+    "chatView.history": "履歴",
+    "chatView.historyFailed": "以前のメッセージを読み込めませんでした。上キーでもう一度試してください。",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "計画を続ける",
     "chatView.limitDays": {
       "t": "{0} 日"
@@ -6888,7 +7537,9 @@
       "t": "第 {0} 版"
     },
     "chatView.queued": "順番待ちのメッセージ",
+    "chatView.quote": "引用",
     "chatView.recommended": "おすすめ",
+    "chatView.removeQuote": "引用を外す",
     "chatView.rewind": "ここまで巻き戻す",
     "chatView.rewindNote": "このメッセージとそれ以降のすべてを会話から取り除きます。",
     "chatView.rewindStops": {
@@ -6897,9 +7548,11 @@
     "chatView.rewindUndone": "新しいメッセージが届いたため、巻き戻しを元に戻しました。",
     "chatView.searchProjects": "プロジェクトを検索",
     "chatView.send": "送信",
+    "chatView.sendNow": "今すぐ送信",
     "chatView.showChat": "チャットを表示",
     "chatView.showEarlier": "以前のメッセージを表示",
     "chatView.showPlan": "計画を表示",
+    "chatView.showQuote": "引用元を表示",
     "chatView.showTerminal": "ターミナルを表示",
     "chatView.spendLimit": "上限",
     "chatView.starts.delete": "ファイルを削除中",
@@ -6911,12 +7564,34 @@
     "chatView.stop": "停止",
     "chatView.stopped": "中断しました",
     "chatView.subagent": "サブエージェント",
+    "chatView.subagentRoles.explore": "探索",
+    "chatView.subagentRoles.fork": "フォーク",
+    "chatView.subagentRoles.general": "汎用",
+    "chatView.subagentRoles.guide": "ガイド",
+    "chatView.subagentRoles.plan": "計画",
+    "chatView.subagentRoles.research": "調査",
+    "chatView.subagentRoles.statusline": "ステータスライン",
+    "chatView.subagentRoles.worker": "実行",
+    "chatView.subagentTools": {
+      "t": "ツール {0} 回"
+    },
     "chatView.submit": "回答",
     "chatView.table.couldNotSave": "表を保存できませんでした。",
     "chatView.table.downloadCsv": "CSV をダウンロード",
     "chatView.table.enlarge": "拡大表示",
     "chatView.table.unnamed": "表",
     "chatView.takeBack": "取り消して編集",
+    "chatView.tasks.allDone": "すべてのタスクが完了しました",
+    "chatView.tasks.collapse": "タスクリストを隠す",
+    "chatView.tasks.expand": "タスクリストを表示",
+    "chatView.tasks.progress": {
+      "t": "{1} 件中 {0} 件のタスクが完了"
+    },
+    "chatView.tasks.status.done": "完了",
+    "chatView.tasks.status.dropped": "スキップ",
+    "chatView.tasks.status.now": "進行中",
+    "chatView.tasks.status.open": "未着手",
+    "chatView.tasks.title": "タスク",
     "chatView.thinks": "思考中",
     "chatView.thought": "思考",
     "chatView.thoughtFor": {
@@ -6973,6 +7648,24 @@
     "chatView.translation.original": "原文",
     "chatView.translation.translate": "翻訳",
     "chatView.translation.translated": "訳文",
+    "chatView.turnChanges.collapseFiles": "ファイルを折りたたむ",
+    "chatView.turnChanges.createdFile": {
+      "t": "{0} を作成"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "{0} を削除"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "{0} を編集"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "{0} 件のファイルを編集"
+    },
+    "chatView.turnChanges.openFile": "ファイルを開く",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "他 {0} 件のファイルを表示"
+    },
+    "chatView.turnChanges.viewChanges": "変更を表示",
     "chatView.unanswered": "未回答",
     "chatView.undoRewind": "巻き戻しを元に戻す",
     "chatView.usage": "使用状況",
@@ -7345,6 +8038,7 @@
     },
     "chatView.approveAndSend": "승인하고 보내기",
     "chatView.approvePlan": "승인",
+    "chatView.back": "뒤로",
     "chatView.background.done": "백그라운드 작업 종료",
     "chatView.background.failed": "백그라운드 작업 실패",
     "chatView.background.running": "백그라운드 작업 알림",
@@ -7377,6 +8071,7 @@
     "chatView.compacted": "대화가 압축됨",
     "chatView.cost": "비용",
     "chatView.couldNotSend": "메시지를 보낼 수 없습니다.",
+    "chatView.couldNotSendNow": "그 메시지를 이번 턴에 보내지 못했습니다.",
     "chatView.createProject": "프로젝트 만들기…",
     "chatView.deny": "거부",
     "chatView.did.create": {
@@ -7457,7 +8152,24 @@
     },
     "chatView.file.openInApp": "기본 앱에서 열기",
     "chatView.file.preview": "오른쪽에서 미리보기",
+    "chatView.filesAndFolders": "파일 및 폴더",
+    "chatView.find.count": {
+      "t": "{0}/{1}+"
+    },
+    "chatView.find.earlierFailed": "이전 메시지를 불러오지 못했습니다.",
+    "chatView.find.earlierNotSearched": "이전 메시지는 검색되지 않음",
+    "chatView.find.label": "채팅에서 찾기",
+    "chatView.find.loadEarlier": "이전 메시지 불러오기",
+    "chatView.find.next": "다음 일치 항목",
+    "chatView.find.noMatches": "일치하는 항목 없음",
+    "chatView.find.placeholder": "채팅에서 찾기",
+    "chatView.find.previous": "이전 일치 항목",
     "chatView.hidePlan": "계획 숨기기",
+    "chatView.history": "기록",
+    "chatView.historyFailed": "이전 메시지를 불러오지 못했습니다. 위쪽 화살표를 눌러 다시 시도하세요.",
+    "chatView.historyPosition": {
+      "t": "{0}/{1}"
+    },
     "chatView.keepPlanning": "계속 계획하기",
     "chatView.limitDays": {
       "t": "{0}일"
@@ -7554,7 +8266,9 @@
       "t": "버전 {0}"
     },
     "chatView.queued": "대기 중인 메시지",
+    "chatView.quote": "인용",
     "chatView.recommended": "추천",
+    "chatView.removeQuote": "인용 제거",
     "chatView.rewind": "여기로 되감기",
     "chatView.rewindNote": "이 메시지와 그 이후의 모든 내용을 대화에서 제외합니다.",
     "chatView.rewindStops": {
@@ -7563,9 +8277,11 @@
     "chatView.rewindUndone": "새 메시지가 도착해 되감기를 취소했습니다.",
     "chatView.searchProjects": "프로젝트 검색",
     "chatView.send": "보내기",
+    "chatView.sendNow": "지금 보내기",
     "chatView.showChat": "채팅 보기",
     "chatView.showEarlier": "이전 메시지 보기",
     "chatView.showPlan": "계획 보기",
+    "chatView.showQuote": "인용한 원문 보기",
     "chatView.showTerminal": "터미널 보기",
     "chatView.spendLimit": "한도",
     "chatView.starts.delete": "파일 삭제 중",
@@ -7577,12 +8293,34 @@
     "chatView.stop": "중지",
     "chatView.stopped": "중단됨",
     "chatView.subagent": "서브에이전트",
+    "chatView.subagentRoles.explore": "탐색",
+    "chatView.subagentRoles.fork": "포크",
+    "chatView.subagentRoles.general": "일반",
+    "chatView.subagentRoles.guide": "가이드",
+    "chatView.subagentRoles.plan": "계획",
+    "chatView.subagentRoles.research": "조사",
+    "chatView.subagentRoles.statusline": "상태 표시줄",
+    "chatView.subagentRoles.worker": "작업",
+    "chatView.subagentTools": {
+      "t": "도구 {0}회"
+    },
     "chatView.submit": "제출",
     "chatView.table.couldNotSave": "표를 저장할 수 없습니다.",
     "chatView.table.downloadCsv": "CSV 다운로드",
     "chatView.table.enlarge": "크게 보기",
     "chatView.table.unnamed": "표",
     "chatView.takeBack": "되돌려 편집",
+    "chatView.tasks.allDone": "모든 작업 완료",
+    "chatView.tasks.collapse": "작업 목록 숨기기",
+    "chatView.tasks.expand": "작업 목록 보기",
+    "chatView.tasks.progress": {
+      "t": "{1}개 중 {0}개 작업 완료"
+    },
+    "chatView.tasks.status.done": "완료",
+    "chatView.tasks.status.dropped": "건너뜀",
+    "chatView.tasks.status.now": "진행 중",
+    "chatView.tasks.status.open": "대기",
+    "chatView.tasks.title": "작업",
     "chatView.thinks": "생각 중",
     "chatView.thought": "생각",
     "chatView.thoughtFor": {
@@ -7639,6 +8377,24 @@
     "chatView.translation.original": "원문",
     "chatView.translation.translate": "번역",
     "chatView.translation.translated": "번역문",
+    "chatView.turnChanges.collapseFiles": "파일 접기",
+    "chatView.turnChanges.createdFile": {
+      "t": "{0} 생성함"
+    },
+    "chatView.turnChanges.deletedFile": {
+      "t": "{0} 삭제함"
+    },
+    "chatView.turnChanges.editedFile": {
+      "t": "{0} 편집함"
+    },
+    "chatView.turnChanges.editedFiles": {
+      "t": "파일 {0}개 편집함"
+    },
+    "chatView.turnChanges.openFile": "파일 열기",
+    "chatView.turnChanges.showMoreFiles": {
+      "t": "파일 {0}개 더 보기"
+    },
+    "chatView.turnChanges.viewChanges": "변경 내용 보기",
     "chatView.unanswered": "답변 안 함",
     "chatView.undoRewind": "되감기 취소",
     "chatView.usage": "사용량",

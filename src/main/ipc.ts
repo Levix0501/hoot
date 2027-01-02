@@ -34,6 +34,7 @@ import {
   type ChatViewRetraction,
   type ChatViewSendResult,
   type ChatViewSteerResult,
+  type ChatViewSubagent,
   type ChatViewUsage,
   type ThoughtTranslation,
 } from '../shared/chat-view'
@@ -1943,6 +1944,18 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = sessionId.safeParse(value)
     return parsed.success && (await deps.chatViews.compact?.(parsed.data)) === true
   })
+  handle(
+    IpcChannel.readChatViewSubagent,
+    async (_event, ...args): Promise<ChatViewSubagent | null> => {
+      const parsed = z
+        .tuple([
+          sessionId,
+          z.object({ toolUseId: z.string().min(1), agentId: z.string().min(1).optional() }),
+        ])
+        .safeParse(args)
+      return parsed.success ? ((await deps.chatViews.readSubagent?.(...parsed.data)) ?? null) : null
+    },
+  )
   handle(
     IpcChannel.translateThought,
     async (_event, ...args): Promise<ChatResult<ThoughtTranslation>> => {

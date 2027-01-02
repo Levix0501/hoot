@@ -15,6 +15,7 @@ import {
   type ChatViewRow,
   type ChatViewToolResult,
   type ChatViewToolUse,
+  type SubagentInfo,
   type Todo,
   type ToolCall,
   type ToolPart,
@@ -87,15 +88,48 @@ function summaryIn(row: string): string {
 /** How the row starts by which Claude is told that something ended which went on in the background: during a turn with a reminder, which only it is told. */
 const TASK_ENDED = /^(<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*)?<task-notification>/
 
-/** What the subagents answered that went on in the background, as Claude was told, by the calls that started them. */
-function backgroundAnswers(rows: readonly ChatViewRow[]): ReadonlyMap<string, string> {
-  const answers = new Map<string, string>()
-  for (const { role, text } of rows) {
+/** How a background subagent ended, as reported in a `<task-notification>` row. */
+interface BackgroundOutcome {
+  answer?: string
+  state?: 'done' | 'failed' | 'stopped'
+  ended?: number
+  toolCalls?: number
+  tokens?: number
+  durationMs?: number
+}
+
+function numberIn(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim())
+  return undefined
+}
+
+/** What Claude was told of background subagents once they ended, by the calls that started them. */
+function backgroundOutcomes(rows: readonly ChatViewRow[]): ReadonlyMap<string, BackgroundOutcome> {
+  const outcomes = new Map<string, BackgroundOutcome>()
+  for (const { role, text, at } of rows) {
     if (role !== 'user' || !TASK_ENDED.test(text.trimStart())) continue
-    const [, answer] = /<result>([\s\S]*)<\/result>/.exec(text) ?? []
-    if (answer !== undefined) answers.set(tagged(text, 'tool-use-id') ?? '', answer.trim())
+    const useId = tagged(text, 'tool-use-id')
+    if (useId === null || useId === '') continue
+    const [head = ''] = text.split('<summary>', 1)
+    const state = ENDS[tagged(head, 'status') ?? '']
+    const [, rawAnswer] = /<result>([\s\S]*)<\/result>/.exec(text) ?? []
+    const usage = /<usage>([\s\S]*?)<\/usage>/.exec(text)?.[1] ?? ''
+    const tokens = numberIn(tagged(usage, 'total_tokens'))
+    const toolCalls = numberIn(tagged(usage, 'tool_uses'))
+    const durationMs = numberIn(tagged(usage, 'duration_ms'))
+    const prev = outcomes.get(useId)
+    outcomes.set(useId, {
+      ...prev,
+      ...(rawAnswer !== undefined && { answer: rawAnswer.trim() }),
+      ...(state !== undefined && { state }),
+      ...(at !== undefined && { ended: at }),
+      ...(toolCalls !== undefined && { toolCalls }),
+      ...(tokens !== undefined && { tokens }),
+      ...(durationMs !== undefined && { durationMs }),
+    })
   }
-  return answers
+  return outcomes
 }
 
 /** How something in the background ended, by what Claude Code calls that. */
@@ -104,6 +138,11 @@ const ENDS: Readonly<Record<string, 'done' | 'failed' | 'stopped' | undefined>> 
   failed: 'failed',
   killed: 'stopped',
   stopped: 'stopped',
+}
+
+/** Whether a tool call launches a subagent. */
+function isSubagentCall(name: string): boolean {
+  return name === 'Agent' || name === 'Task'
 }
 
 /** What Claude was told of something in the background, which it calls by what that is for. */
@@ -117,6 +156,8 @@ function backgroundItem(
   const state = ENDS[tagged(head, 'status') ?? '']
   if (state !== undefined) {
     const call = callOf(tagged(head, 'tool-use-id'))
+    // Subagents update their own card in place instead of printing a separate trailing row.
+    if (call !== null && isSubagentCall(call.name)) return null
     return { kind: 'background', id, state, call, text: '' }
   }
   const news = tagged(text, 'event')
@@ -223,7 +264,7 @@ function wordsOf(_use: ChatViewToolUse, { isError, text }: ChatViewToolResult): 
  * While `busy`, a call nothing came of yet runs.
  */
 export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[] {
-  const answers = backgroundAnswers(rows)
+  const outcomes = backgroundOutcomes(rows)
   const uses = new Map(rows.flatMap((row) => row.uses ?? []).map((use) => [use.id, use]))
   const callOf = (id: string | null) => {
     const use = id === null ? undefined : uses.get(id)
@@ -235,7 +276,7 @@ export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatVi
     calls: (use, result) => {
       // Not before it says what it asks.
       if (use.name === 'AskUserQuestion' && result === null) return []
-      const call = toolCall(use, result, busy, answers.get(use.id))
+      const call = toolCall(use, result, busy, outcomes.get(use.id))
       return [TASK_TOOLS.has(use.name) ? { ...call, ...readTask(use, result) } : call]
     },
     plan: planOf,
@@ -288,29 +329,112 @@ function taskReader(): (
   }
 }
 
-/** A tool call, with what came of it, if anything did yet, and what a subagent that went on in the background answered. */
+function concreteModel(...candidates: string[]): string | undefined {
+  for (const candidate of candidates) {
+    const trimmed = candidate.trim()
+    if (trimmed !== '' && trimmed !== 'inherit' && trimmed !== 'default') return trimmed
+  }
+  return undefined
+}
+
+function subagentMeta(
+  use: ChatViewToolUse,
+  input: Fields,
+  result: ChatViewToolResult | null,
+  outcome?: BackgroundOutcome,
+): { subagent?: SubagentInfo; isAsync: boolean } {
+  if (!isSubagentCall(use.name)) return { isAsync: false }
+  const record = fieldsOf(result?.result)
+  const resultText = result?.text ?? ''
+  const isAsync =
+    record.isAsync === true ||
+    record.status === 'async_launched' ||
+    /^Async agent launched\b/.test(resultText)
+  const id =
+    textOf(record.agentId) || /\bagentId:\s*([A-Za-z0-9_-]+)/.exec(resultText)?.[1] || undefined
+  const type = textOf(input.subagent_type) || textOf(record.agentType) || undefined
+  const model = concreteModel(
+    textOf(record.resolvedModel),
+    textOf(record.model),
+    textOf(input.model),
+  )
+  const background =
+    input.run_in_background === true || input.run_in_background === 'true' || isAsync || undefined
+  const toolCalls = outcome?.toolCalls ?? numberIn(record.totalToolUseCount)
+  const tokens = outcome?.tokens ?? numberIn(record.totalTokens)
+  const stopped = outcome?.state === 'stopped' || undefined
+  const subagent: SubagentInfo = {
+    ...(id !== undefined && { id }),
+    ...(type !== undefined && { type }),
+    ...(model !== undefined && { model }),
+    ...(background === true && { background }),
+    ...(toolCalls !== undefined && { toolCalls }),
+    ...(tokens !== undefined && { tokens }),
+    ...(stopped === true && { stopped }),
+  }
+  return { subagent: Object.keys(subagent).length > 0 ? subagent : undefined, isAsync }
+}
+
+/** A tool call, with what came of it, if anything did yet, and what a subagent that went on in the background reported. */
 export function toolCall(
   use: ChatViewToolUse,
   result: ChatViewToolResult | null,
   busy: boolean,
-  answer?: string,
+  outcome?: BackgroundOutcome | string,
 ): ToolCall {
+  const resolved: BackgroundOutcome | undefined =
+    typeof outcome === 'string' ? { answer: outcome } : outcome
   const input = fieldsOf(use.input)
   const file = textOf(input.file_path) || textOf(input.notebook_path) || null
   const question = textOf(listOf(input.questions)[0]?.question)
   const shell = textOf(input.command) === '' ? undefined : SHELLS[use.name]
+  const { subagent, isAsync } = subagentMeta(use, input, result, resolved)
+  const status: ToolCall['status'] =
+    result === null
+      ? busy
+        ? 'running'
+        : 'done'
+      : result.isError
+        ? 'failed'
+        : isAsync
+          ? resolved?.state !== undefined || resolved?.answer !== undefined
+            ? resolved.state === 'failed'
+              ? 'failed'
+              : 'done'
+            : busy
+              ? 'running'
+              : 'done'
+          : 'done'
+  const began = result?.began ?? use.began
+  const recordDuration = numberIn(fieldsOf(result?.result).totalDurationMs)
+  const ended =
+    status === 'running'
+      ? undefined
+      : isAsync
+        ? (resolved?.ended ??
+          (began !== undefined && resolved?.durationMs !== undefined
+            ? began + resolved.durationMs
+            : undefined))
+        : (result?.ended ??
+          use.ended ??
+          (began !== undefined && recordDuration !== undefined
+            ? began + recordDuration
+            : undefined))
   return {
     id: use.id,
     name: toolName(use.name),
     subject: firstLine(file ?? (question || subjectOf(input))),
     file,
     lines: result === null || result.isError ? null : changedLines(use.name, input, result),
-    status: result === null ? (busy ? 'running' : 'done') : result.isError ? 'failed' : 'done',
+    status,
     parts:
       shell !== undefined
         ? commandCallParts(shell, input, result)
-        : [...givenParts(use.name, input, result), ...gotParts(use.name, result, answer)],
+        : [...givenParts(use.name, input, result), ...gotParts(use.name, result, resolved)],
     ...pictured(result?.pictures),
+    ...(subagent !== undefined && { subagent }),
+    ...(began !== undefined && { began }),
+    ...(ended !== undefined && { ended }),
     ...(use.name === 'TodoWrite' &&
       result?.isError !== true &&
       todoList(listOf(input.todos).map((todo) => todoOf(todo.content, todo.status)))),
@@ -445,11 +569,18 @@ function foundParts({ text, result }: ChatViewToolResult): ToolPart[] {
 }
 
 /** What there is to see of what came of a tool call. */
-function gotParts(name: string, result: ChatViewToolResult | null, answer?: string): ToolPart[] {
+function gotParts(
+  name: string,
+  result: ChatViewToolResult | null,
+  outcome?: BackgroundOutcome,
+): ToolPart[] {
   if (result === null || (SILENT_TOOLS.has(name) && !result.isError)) return []
-  if ((name === 'Agent' || name === 'Task') && !result.isError) {
-    const text = plain(answer ?? waitedAnswer(result)).trim()
-    return text === '' ? [] : [{ kind: 'prose', text }]
+  if (isSubagentCall(name) && !result.isError) {
+    const text = plain(outcome?.answer ?? waitedAnswer(result)).trim()
+    if (text === '') return []
+    return outcome?.state === 'failed'
+      ? [{ kind: 'output', text, failed: true }]
+      : [{ kind: 'prose', text }]
   }
   if (name === 'WebSearch' && !result.isError) return foundParts(result)
   const told = toldBy(result)

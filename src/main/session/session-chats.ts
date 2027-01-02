@@ -7,6 +7,7 @@ import type {
   ChatViewSendHow,
   ChatViewSendResult,
   ChatViewSteerResult,
+  ChatViewSubagent,
   ChatViewUsage,
 } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
@@ -81,6 +82,11 @@ export interface SessionChats {
   usage?(sessionId: string): Promise<ChatViewUsage | null>
   /** Has the agent write the conversation down in short, to go on from, and tells whether it began that. */
   compact?(sessionId: string): Promise<boolean>
+  /** Reads a subagent's own conversation where the session's agent records one; `null` when unavailable. */
+  readSubagent?(
+    sessionId: string,
+    request: { toolUseId: string; agentId?: string },
+  ): Promise<ChatViewSubagent | null>
 }
 
 /** What came of taking back a message that the agent has read by then, or does not give back. */
@@ -113,6 +119,8 @@ export function allChats(
     change: async (sessionId, change) => (await of(sessionId).change?.(sessionId, change)) ?? false,
     usage: async (sessionId) => (await of(sessionId).usage?.(sessionId)) ?? null,
     compact: async (sessionId) => (await of(sessionId).compact?.(sessionId)) ?? false,
+    readSubagent: async (sessionId, request) =>
+      (await of(sessionId).readSubagent?.(sessionId, request)) ?? null,
   }
 }
 

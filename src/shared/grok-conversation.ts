@@ -536,11 +536,16 @@ function callsOf(
       return make('WebFetch', given.url, { parts: output })
     case 'Task': {
       const prompt = textOf(given.prompt) || textOf(given.instructions)
+      const type = textOf(given.subagent_type) || textOf(given.role) || undefined
+      const model = textOf(given.model) || undefined
       return make('Agent', textOf(given.description) || textOf(given.role) || prompt, {
         parts: [
           ...(prompt === '' ? [] : [{ kind: 'prose' as const, text: prompt }]),
           ...(rawText.trim() === '' ? [] : output),
         ],
+        ...((type !== undefined || model !== undefined) && {
+          subagent: { ...(type !== undefined && { type }), ...(model !== undefined && { model }) },
+        }),
       })
     }
     case 'TodoWrite': {

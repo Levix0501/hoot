@@ -12,6 +12,7 @@ import {
   type ChatViewSendHow,
   type ChatViewSendResult,
   type ChatViewSteerResult,
+  type ChatViewSubagent,
   type ChatViewTool,
   type ChatViewUsage,
 } from '../../shared/chat-view'
@@ -274,5 +275,12 @@ export class ChatViewHub implements SessionChatViews {
 
   async compact(sessionId: string): Promise<boolean> {
     return (await this.underlying.compact?.(sessionId)) ?? false
+  }
+
+  async readSubagent(
+    sessionId: string,
+    request: { toolUseId: string; agentId?: string },
+  ): Promise<ChatViewSubagent | null> {
+    return (await this.underlying.readSubagent?.(sessionId, request)) ?? null
   }
 }

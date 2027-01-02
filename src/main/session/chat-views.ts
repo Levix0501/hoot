@@ -14,6 +14,7 @@ import type {
   ChatViewSendResult,
   ChatViewSteerResult,
   ChatViewSettings,
+  ChatViewSubagent,
   ChatViewUsage,
   ChatViewUsagePart,
 } from '../../shared/chat-view'
@@ -28,6 +29,7 @@ import {
 import type { ContextFill } from '../../shared/info-bar'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
+import { readClaudeSubagent } from './claude-subagent'
 import { ClaudeTranscript } from './claude-transcript'
 import {
   commandOf,
@@ -1002,6 +1004,17 @@ export class ChatViews implements SessionChats {
     const link = this.links.get(sessionId)
     if (link?.tool !== 'claude') return null
     return claudeUsageOf(await this.command(sessionId, { do: 'usage' }))
+  }
+
+  async readSubagent(
+    sessionId: string,
+    request: { toolUseId: string; agentId?: string },
+  ): Promise<ChatViewSubagent | null> {
+    const link = this.links.get(sessionId)
+    if (link?.tool !== 'claude') return null
+    const file = this.options.transcriptOf(sessionId)
+    if (file === null) return null
+    return readClaudeSubagent(file, request)
   }
 
   private tellSettings(sessionId: string, link: Link): void {

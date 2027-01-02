@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -11,6 +12,7 @@ import {
 } from 'react'
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
+import { isAgentTool } from '../../lib/call-words'
 import { CHAT_READERS, firstAsk } from '../../lib/chat-readers'
 import { useLasting } from '../../lib/lasting'
 import { liveTaskList } from '../../lib/live-tasks'
@@ -50,6 +52,7 @@ import { MessageDock } from './message-dock'
 import { Notices } from './notice'
 import { QuoteSelection } from './quote-selection'
 import { PictureViewer } from './picture-viewer'
+import { SubagentView } from './subagent-view'
 import { TableViewer } from './table-viewer'
 import { SessionTray } from './tray'
 import { WaitingMessages } from './waiting-messages'
@@ -166,9 +169,32 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   )
   /** The table that is shown large (see `TableViewer`). */
   const [table, showTable] = useState<string | null>(null)
+  /** The subagent opened in place inside this session pane. */
+  const [openSubagent, setOpenSubagent] = useState<{
+    sessionId: string
+    id: string
+  } | null>(null)
+  const activeSubagent = openSubagent?.sessionId === id ? openSubagent : null
+  const handleOpenSubagent = useCallback(
+    (callId: string) => {
+      setOpenSubagent({ sessionId: id, id: callId })
+    },
+    [id],
+  )
+  const openSubagentCall = useMemo(() => {
+    if (activeSubagent === null || tool === null || rows === null) return null
+    for (const item of CHAT_READERS[tool].items(rows, isBusy)) {
+      if (item.kind !== 'calls') continue
+      for (const call of item.calls) {
+        if (call.id === activeSubagent.id && isAgentTool(call.name)) return call
+      }
+    }
+    return null
+  }, [activeSubagent, tool, rows, isBusy])
+  const inSubagent = openSubagentCall !== null
   const chat = useMemo(
-    (): ChatSession => ({ id, tool: toolId, folder, writes, showTable }),
-    [id, toolId, folder, writes, showTable],
+    (): ChatSession => ({ id, tool: toolId, folder, writes: writes && !inSubagent, showTable }),
+    [id, toolId, folder, writes, inSubagent, showTable],
   )
 
   // What it named before it made that is there once it is done.
@@ -231,11 +257,17 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     if (find.current?.handleKey(event)) return
     if (event.key === 'Escape') {
       if (event.repeat) return
+      if (inSubagent) {
+        event.preventDefault()
+        setOpenSubagent(null)
+        return
+      }
       if (answers.current === null) {
         if (turn !== null) stopChatTurn(id)
       } else if (showsAsk(id)) answers.current.answer(false)
       return
     }
+    if (inSubagent) return
     // Once all they typed since is taken back, and the key is pressed anew.
     const isOnText = event.target !== chatField(id) && isTypingOrOverlayTarget(event.target)
     const undoes = isUndoKey(event) && !event.repeat && !event.isDefaultPrevented()
@@ -310,12 +342,22 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
         }}
         onClick={(event) => {
           // As a click in a terminal does, unless it selected something.
-          if (onControl(event) || !(getSelection()?.isCollapsed ?? true)) return
+          if (inSubagent || onControl(event) || !(getSelection()?.isCollapsed ?? true)) return
           chatField(id)?.focus({ preventScroll: true })
         }}
         data-chat-view={id}
         data-testid="chat-view"
       >
+        {openSubagentCall !== null && (
+          <SubagentView
+            key={openSubagentCall.id}
+            sessionId={id}
+            tool={tool}
+            call={openSubagentCall}
+            folder={folder}
+            onBack={() => setOpenSubagent(null)}
+          />
+        )}
         <Conversation
           sessionId={id}
           tool={tool}
@@ -329,10 +371,12 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           focused={focused}
           overlayOpen={large !== null || table !== null}
           findRef={find}
+          hidden={inSubagent}
+          onOpenSubagent={handleOpenSubagent}
         />
         <Arrivals>
           {/* What the dock is as wide as goes by (see message-dock.css). */}
-          <div className="@container/message shrink-0">
+          <div className={cn('@container/message shrink-0', inSubagent && 'hidden')}>
             <div className="mx-auto w-full max-w-3xl px-5 pb-3.5">
               <div
                 className="flex flex-col gap-1.5 px-3.5 not-empty:pb-2.5"

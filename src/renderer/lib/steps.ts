@@ -1,7 +1,7 @@
 import type { ChatViewContent, ChatViewItem, Thought, ToolCall } from '../../shared/chat-view'
 import { firstLine, perFile } from '../../shared/conversation-parts'
 import type { Messages } from '../../shared/i18n/messages'
-import { callWords, splitPath, type CallWords } from './call-words'
+import { callWords, isAgentTool, splitPath, type CallWords } from './call-words'
 import { unmarked } from './plain-markdown'
 
 /** A step an agent takes: a tool it calls, or what it thinks before that. */
@@ -15,8 +15,19 @@ export interface StepsItem {
   steps: readonly Step[]
 }
 
+/** One or more subagent calls started next to each other, shown as standalone cards. */
+export interface SubagentsItem {
+  kind: 'subagents'
+  /** The id of the first subagent call. */
+  id: string
+  calls: readonly ToolCall[]
+}
+
 /** Something of the conversation, with the steps in it put together. */
-export type ShownItem = StepsItem | Exclude<ChatViewItem, { kind: 'calls' | 'thought' }>
+export type ShownItem =
+  | StepsItem
+  | SubagentsItem
+  | Exclude<ChatViewItem, { kind: 'calls' | 'thought' }>
 
 export function isThought(step: Step): step is Thought {
   return !('parts' in step)
@@ -39,21 +50,36 @@ export function callsIn(steps: readonly Step[]): ToolCall[] {
   return steps.filter((step): step is ToolCall => !isThought(step))
 }
 
-/** `items` with those of the steps an agent took one after the other put together, and `more` after them. */
+/** `items` with those of the steps an agent took one after the other put together, subagent calls grouped as cards of their own, and `more` after them. */
 export function withSteps(
   items: readonly ShownItem[],
   more: readonly ChatViewItem[],
 ): readonly ShownItem[] {
   const shown = [...items]
+  const pushStep = (id: string, step: Step) => {
+    const last = shown.at(-1)
+    if (last?.kind !== 'steps') shown.push({ kind: 'steps', id, steps: [step] })
+    else shown[shown.length - 1] = { ...last, steps: [...last.steps, step] }
+  }
+  const pushSubagent = (call: ToolCall) => {
+    const last = shown.at(-1)
+    if (last?.kind !== 'subagents') shown.push({ kind: 'subagents', id: call.id, calls: [call] })
+    else shown[shown.length - 1] = { ...last, calls: [...last.calls, call] }
+  }
   for (const item of more) {
-    if (item.kind !== 'calls' && item.kind !== 'thought') {
+    if (item.kind === 'thought') {
+      pushStep(item.id, item)
+      continue
+    }
+    if (item.kind !== 'calls') {
       shown.push(item)
       continue
     }
-    const steps = item.kind === 'calls' ? item.calls : [item]
-    const last = shown.at(-1)
-    if (last?.kind !== 'steps') shown.push({ kind: 'steps', id: item.id, steps })
-    else shown[shown.length - 1] = { ...last, steps: [...last.steps, ...steps] }
+    for (let index = 0; index < item.calls.length; index += 1) {
+      const call = item.calls[index]!
+      if (isAgentTool(call.name)) pushSubagent(call)
+      else pushStep(index === 0 ? item.id : call.id, call)
+    }
   }
   return shown
 }
@@ -307,6 +333,9 @@ export function doingOf(
   if (turn === null) return hadTurn ? 'awaitsTasks' : 'working'
   if (thought !== null && thought.ended === undefined) return 'thinking'
   if (answer !== null && calls.length === 0) return 'writing'
+  if (last?.kind === 'subagents') {
+    return last.calls.some(({ status: s }) => s === 'running') ? 'calling' : 'working'
+  }
   return last?.kind === 'steps' ? doingIn(last.steps, folder) : 'working'
 }
 

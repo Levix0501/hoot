@@ -23,6 +23,7 @@ import type {
   ChatViewSteerResult,
   ChatViewSettings,
   ChatViewStatus,
+  ChatViewSubagent,
   ChatViewTool,
   ChatViewUsage,
   ThoughtTranslation,
@@ -460,6 +461,7 @@ export const IpcChannel = {
   changeChatViewSettings: 'chat-view:change-settings',
   getChatViewUsage: 'chat-view:usage',
   compactChatView: 'chat-view:compact',
+  readChatViewSubagent: 'chat-view:subagent',
   translateThought: 'chat-view:translate',
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
@@ -1036,6 +1038,11 @@ export interface HootApi {
   getChatViewUsage(sessionId: string): Promise<ChatViewUsage | null>
   /** Has the session's agent write the conversation down in short, and tells whether that began. */
   compactChatView(sessionId: string): Promise<boolean>
+  /** Reads a subagent's own conversation for a session, where its agent records one. */
+  readChatViewSubagent(
+    sessionId: string,
+    request: { toolUseId: string; agentId?: string },
+  ): Promise<ChatViewSubagent | null>
   /**
    * What the session's agent thought in the language of the interface, as an
    * agent like it says that, asked beside the session (see `ThoughtTranslator`).

@@ -202,6 +202,8 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.changeChatViewSettings, sessionId, change),
   getChatViewUsage: (sessionId) => ipcRenderer.invoke(IpcChannel.getChatViewUsage, sessionId),
   compactChatView: (sessionId) => ipcRenderer.invoke(IpcChannel.compactChatView, sessionId),
+  readChatViewSubagent: (sessionId, request) =>
+    ipcRenderer.invoke(IpcChannel.readChatViewSubagent, sessionId, request),
   translateThought: (sessionId, text) =>
     ipcRenderer.invoke(IpcChannel.translateThought, sessionId, text),
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),

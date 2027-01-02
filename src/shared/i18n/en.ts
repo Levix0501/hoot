@@ -352,6 +352,21 @@ export const en = {
     thoughtFor: (time: string) => `Thought for ${time}`,
     /** What stands before what a subagent is to do. */
     subagent: 'Subagent',
+    /** How many tools a subagent called, on its card. */
+    subagentTools: (count: number) => (count === 1 ? '1 tool' : `${count} tools`),
+    /** Returns from a subagent's view to the main conversation. */
+    back: 'Back',
+    /** Labels for known built-in subagent roles; custom agent names are shown verbatim. */
+    subagentRoles: {
+      general: 'General',
+      explore: 'Explore',
+      plan: 'Plan',
+      fork: 'Fork',
+      research: 'Research',
+      worker: 'Worker',
+      guide: 'Guide',
+      statusline: 'Statusline',
+    },
     /** How many of its steps are done, or failed. */
     done: (count: number) => `${count} done`,
     failures: (count: number) => `${count} failed`,

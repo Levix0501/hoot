@@ -282,38 +282,118 @@ describe('claudeItems', () => {
     expect(shown([row('user', `${whole}`)])).toEqual([['compacted', summary]])
   })
 
-  it('has what a subagent answered that went on in the background with the call that started it', () => {
-    const agent = { id: 'a', name: 'Agent', input: { description: 'Count', prompt: 'Count it' } }
-    const launched = { isAsync: true, status: 'async_launched', agentId: 'x' }
+  it('updates a background subagent call in place with outcome, usage and answer without a trailing background row', () => {
+    const agent = {
+      id: 'a',
+      name: 'Agent',
+      input: { description: 'Count', subagent_type: 'Explore', prompt: 'Count it' },
+      began: 1_000,
+    }
+    const launched = {
+      isAsync: true,
+      status: 'async_launched',
+      agentId: 'agent_x',
+      resolvedModel: 'claude-haiku-4-5-20251001',
+    }
     const text = 'Async agent launched successfully. (This tool result is internal metadata.)'
     const started = [
       row('assistant', '', { uses: [agent] }),
-      row('user', '', { results: [{ id: 'a', text, isError: false, result: launched }] }),
+      row('user', '', {
+        results: [{ id: 'a', text, isError: false, result: launched, began: 1_000, ended: 1_020 }],
+      }),
     ]
-    const told = (result: string) =>
+    const told = (
+      result: string,
+      outcomeStatus = 'completed',
+      at = 9_500,
+      usage = '<usage><total_tokens>4200</total_tokens><tool_uses>5</tool_uses></usage>',
+    ) =>
       row(
         'user',
-        `<task-notification>\n<tool-use-id>a</tool-use-id>\n<summary>Done</summary>\n<result>${result}</result>\n</task-notification>`,
+        `<task-notification>\n<tool-use-id>a</tool-use-id>\n<status>${outcomeStatus}</status>\n<summary>Done</summary>\n<result>${result}</result>\n${usage}\n</task-notification>`,
+        { at },
       )
-    const parts = (...rows: ChatViewRow[]) => {
-      const [item] = claudeItems([...started, ...rows], false)
-      return (
-        item?.kind === 'calls' && item.calls[0]!.parts.map((part) => 'text' in part && part.text)
-      )
+    const callOf = (busy: boolean, ...rows: ChatViewRow[]) => {
+      const items = claudeItems([...started, ...rows], busy)
+      const first = items[0]
+      return {
+        items,
+        call: first?.kind === 'calls' ? first.calls[0]! : undefined,
+      }
     }
-    expect(parts()).toEqual(['Count it'])
-    expect(parts(told('It has **1** line.\n\n- `a.txt`'))).toEqual([
+
+    // While running in the background before any notification arrives.
+    const active = callOf(true)
+    expect(active.call?.status).toBe('running')
+    expect(active.call?.ended).toBeUndefined()
+    expect(active.call?.subagent).toEqual({
+      id: 'agent_x',
+      type: 'Explore',
+      model: 'claude-haiku-4-5-20251001',
+      background: true,
+    })
+    expect(active.call?.parts.map((part) => 'text' in part && part.text)).toEqual(['Count it'])
+
+    // Once completed: updates status, end time, usage and answer without emitting a duplicate background row.
+    const done = callOf(false, told('It has **1** line.\n\n- `a.txt`'))
+    expect(done.items.map((item) => item.kind)).toEqual(['calls'])
+    expect(done.call?.status).toBe('done')
+    expect(done.call?.ended).toBe(9_500)
+    expect(done.call?.subagent).toMatchObject({ toolCalls: 5, tokens: 4200 })
+    expect(done.call?.parts.map((part) => 'text' in part && part.text)).toEqual([
       'Count it',
       'It has **1** line.\n\n- `a.txt`',
     ])
-    // It went on after that, and was done again.
-    expect(parts(told('One.'), told('Two.'))).toEqual(['Count it', 'Two.'])
+
+    // Failed background subagent marks the call failed.
+    const failed = callOf(false, told('Exit code 1', 'failed', 12_000, ''))
+    expect(failed.call?.status).toBe('failed')
+    expect(failed.call?.ended).toBe(12_000)
+
+    // Falls back to parsing agentId from result text and ignores inherit/default model placeholders.
+    const fallback = claudeItems(
+      [
+        row('assistant', '', {
+          uses: [
+            {
+              id: 'b',
+              name: 'Agent',
+              input: { description: 'Fallback', model: 'inherit', run_in_background: 'true' },
+            },
+          ],
+        }),
+        row('user', '', {
+          results: [
+            {
+              id: 'b',
+              text: 'Async agent launched successfully.\nagentId: a9f001 (internal ID)',
+              isError: false,
+            },
+          ],
+        }),
+      ],
+      true,
+    )
+    const fallbackCall = fallback[0]?.kind === 'calls' ? fallback[0].calls[0] : undefined
+    expect(fallbackCall?.status).toBe('running')
+    expect(fallbackCall?.subagent).toEqual({ id: 'a9f001', background: true })
+
+    // Latest notification wins when a subagent completes again.
+    expect(
+      callOf(false, told('One.'), told('Two.')).call?.parts.map(
+        (part) => 'text' in part && part.text,
+      ),
+    ).toEqual(['Count it', 'Two.'])
+
     // Claude was told during its turn, of which the user is told by the call alone.
     const reminder = row(
       'user',
       `<system-reminder>\nThis is an automated event.\n\n${told('It has 1.').text}\n</system-reminder>`,
     )
-    expect(parts(reminder)).toEqual(['Count it', 'It has 1.'])
+    expect(callOf(false, reminder).call?.parts.map((part) => 'text' in part && part.text)).toEqual([
+      'Count it',
+      'It has 1.',
+    ])
     expect(shown([reminder])).toEqual([])
   })
 })

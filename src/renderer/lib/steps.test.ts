@@ -53,10 +53,14 @@ const running = { status: 'running' } as const
 const prose: ChatViewItem = { kind: 'prose', id: 'p', text: 'So.' }
 const calls = (...of: ToolCall[]): ChatViewItem => ({ kind: 'calls', id: of[0]!.id, calls: of })
 const thinks = (of: Thought): ChatViewItem => ({ kind: 'thought', ...of })
-/** Each thing that shows by its kind, or, of steps, the ids. */
+/** Each thing that shows by its kind, or, of steps / subagents, the ids. */
 const shape = (items: readonly ShownItem[]) =>
   items.map((item) =>
-    item.kind === 'steps' ? [item.id, item.steps.map(({ id }) => id)] : item.kind,
+    item.kind === 'steps'
+      ? [item.id, item.steps.map(({ id }) => id)]
+      : item.kind === 'subagents'
+        ? ['subagents', item.calls.map(({ id }) => id)]
+        : item.kind,
   )
 
 describe('withSteps', () => {
@@ -77,6 +81,20 @@ describe('withSteps', () => {
     expect(shape(withSteps(before, [calls(b)]))).toEqual(['prose', [a.id, [a.id, b.id]]])
     expect(shape(before)).toEqual(['prose', [a.id, [a.id]]])
     expect(shape(withSteps(before, []))).toEqual(shape(before))
+  })
+
+  it('splits subagent calls into their own groups while keeping adjacent tool calls in steps', () => {
+    const [r, a1, a2, b] = [
+      call('Read'),
+      call('Agent', 'One'),
+      call('Task', 'Two'),
+      call('Bash', 'ls'),
+    ]
+    expect(shape(withSteps([], [calls(r, a1, a2, b)]))).toEqual([
+      [r.id, [r.id]],
+      ['subagents', [a1.id, a2.id]],
+      [b.id, [b.id]],
+    ])
   })
 })
 

@@ -61,6 +61,7 @@ import type { PlanAsk } from './plan-reply'
 import { Prose } from './prose'
 import { Questions, type QuestionsAsk } from './questions'
 import { Steps } from './steps'
+import { SubagentCards } from './subagent'
 
 /** How many messages of the user's a conversation has before a rail beside it is of use. */
 const RAIL_FROM = 4
@@ -348,18 +349,24 @@ function answerOf(
 
 const Item = memo(function Item({
   item,
+  sessionId,
+  tool,
   folder,
   status,
   since,
   reveal,
+  onOpenSubagent,
 }: {
   item: Exclude<ShownItem, { kind: 'plan' | 'questions' }>
+  sessionId: string
+  tool: ChatViewTool
   folder: string
   /** What the agent does while this is the last thing it did; `idle` once it is not. */
   status: ChatViewStatus
   since: number | null
   /** A match find stepped to in this item, if it is this one. */
   reveal: FindReveal | null
+  onOpenSubagent: (callId: string) => void
 }) {
   switch (item.kind) {
     case 'message':
@@ -385,6 +392,16 @@ const Item = memo(function Item({
           findReveal={reveal}
         />
       )
+    case 'subagents':
+      return (
+        <SubagentCards
+          sessionId={sessionId}
+          tool={tool}
+          calls={item.calls}
+          folder={folder}
+          onOpen={onOpenSubagent}
+        />
+      )
     case 'output':
       return <Output text={item.text} findItem={item.id} />
     case 'note':
@@ -404,6 +421,8 @@ const Item = memo(function Item({
 /** The conversation up to the answer that is being written, which is drawn again far more often than this. */
 const Items = memo(function Items({
   items,
+  sessionId,
+  tool,
   folder,
   status,
   since,
@@ -414,8 +433,11 @@ const Items = memo(function Items({
   elsewhere,
   sends,
   findReveal,
+  onOpenSubagent,
 }: {
   items: readonly ShownItem[]
+  sessionId: string
+  tool: ChatViewTool
   folder: string
   /** What the agent does at the end of them. */
   status: ChatViewStatus
@@ -432,6 +454,7 @@ const Items = memo(function Items({
   sends: boolean
   /** A match find stepped to in one of these items, passed only to that one. */
   findReveal: FindReveal | null
+  onOpenSubagent: (callId: string) => void
 }) {
   const said = sends ? items.length : items.findLastIndex(({ kind }) => kind === 'message')
   return items.map((item, index) => {
@@ -467,10 +490,13 @@ const Items = memo(function Items({
           <Item
             key={item.id}
             item={item}
+            sessionId={sessionId}
+            tool={tool}
             folder={folder}
             status={index === items.length - 1 ? status : 'idle'}
             since={since}
             reveal={reveal}
+            onOpenSubagent={onOpenSubagent}
           />
         )
     }
@@ -530,6 +556,8 @@ export function Conversation({
   focused,
   overlayOpen,
   findRef,
+  hidden = false,
+  onOpenSubagent,
 }: {
   sessionId: string
   tool: ChatViewTool
@@ -551,6 +579,9 @@ export function Conversation({
   overlayOpen: boolean
   /** Where the chat finds what find is about, for its keys. */
   findRef?: RefObject<ChatFindHandle | null>
+  /** Hidden while viewing a subagent in place so scroll position and folds stay intact. */
+  hidden?: boolean
+  onOpenSubagent: (callId: string) => void
 }) {
   const { chatView } = useMessages()
   const { rows, earlier, thought, answer, calls, began } = view.content
@@ -725,7 +756,12 @@ export function Conversation({
   return (
     // What comes back is in its place at once.
     <Arrivals ready={loaded && rows[0]?.id !== older && !rewound}>
-      <div className="@container/conversation relative min-h-0 flex-1 fade-y-4 before:hidden after:absolute after:inset-x-5">
+      <div
+        className={cn(
+          '@container/conversation relative min-h-0 flex-1 fade-y-4 before:hidden after:absolute after:inset-x-5',
+          hidden && 'hidden',
+        )}
+      >
         <div
           ref={scroller}
           // What stays at its top, as the line of the calls that are open does, stays under the marks beside it.
@@ -778,6 +814,8 @@ export function Conversation({
             )}
             <Items
               items={listed}
+              sessionId={sessionId}
+              tool={tool}
               folder={folder}
               status={isAnswering ? 'idle' : atSteps}
               since={since}
@@ -788,12 +826,15 @@ export function Conversation({
               elsewhere={waitsElsewhere}
               sends={sends}
               findReveal={find.findReveal}
+              onOpenSubagent={onOpenSubagent}
             />
             {answer !== null && (
               <Written key={answer.id} text={answer.text} writing findItem={String(answer.id)} />
             )}
             <Items
               items={listedAfter}
+              sessionId={sessionId}
+              tool={tool}
               folder={folder}
               status={atSteps}
               since={since}
@@ -804,6 +845,7 @@ export function Conversation({
               elsewhere={waitsElsewhere}
               sends={sends}
               findReveal={find.findReveal}
+              onOpenSubagent={onOpenSubagent}
             />
             {askedPlan !== null && !isInIt && (
               <PlanItem

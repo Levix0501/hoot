@@ -446,11 +446,17 @@ function callsOf(
     }
     case 'invoke_subagent': {
       const prompt = textOf(given.Prompt)
+      const type = textOf(given.TypeName) || undefined
+      const model =
+        textOf(given.Model) && given.Model !== 'inherit' ? textOf(given.Model) : undefined
       return make('Agent', textOf(given.Role) || prompt, {
         parts: [
           ...(prompt === '' ? [] : [{ kind: 'prose' as const, text: prompt }]),
           ...(rawText.trim() === '' ? [] : output),
         ],
+        ...((type !== undefined || model !== undefined) && {
+          subagent: { ...(type !== undefined && { type }), ...(model !== undefined && { model }) },
+        }),
       })
     }
     case 'run_workflow':

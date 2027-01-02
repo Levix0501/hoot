@@ -542,6 +542,35 @@ export type ToolPart =
   /** The pages that a search found. */
   | { kind: 'pages'; pages: FoundPage[] }
 
+/** Extra details of a subagent call, where the agent's tool tells them. */
+export interface SubagentInfo {
+  /** The subagent's own id, used to read its conversation where the tool keeps one. */
+  id?: string
+  /** Its role or type, such as `Explore` or `fork`. */
+  type?: string
+  /** The model it ran on, as reported by the tool. */
+  model?: string
+  /** Whether it was launched in the background. */
+  background?: boolean
+  /** How many tool calls it made, where reported. */
+  toolCalls?: number
+  /** How many tokens it used, where reported. */
+  tokens?: number
+  /** Whether it was stopped before finishing. */
+  stopped?: boolean
+}
+
+/** What Hoot reads of a subagent's own conversation: its rows, model, role and counts. */
+export interface ChatViewSubagent {
+  rows: ChatViewRow[]
+  model?: string
+  type?: string
+  running: boolean
+  toolCalls: number
+  began?: number
+  ended?: number
+}
+
 /** A tool call, as the chat view shows it. */
 export interface ToolCall {
   id: string
@@ -568,6 +597,8 @@ export interface ToolCall {
    * them: it asks for each as it comes into sight (see `toolPictureUrl`).
    */
   pictures?: number
+  /** Extra details of a subagent call, where known. */
+  subagent?: SubagentInfo
   /** When it began, and when it was done, in milliseconds since the Unix epoch, as far as that is known. */
   began?: number
   ended?: number

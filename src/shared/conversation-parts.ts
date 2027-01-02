@@ -540,7 +540,10 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
       if (calls.length > 0) {
         // One that shows as several, as a script with the calls it made, was all of them at once.
         const { began = use.began, ended = use.ended } = result ?? use
-        Object.assign(calls[0]!, timesOf(began, ended))
+        const first = calls[0]!
+        if (first.began === undefined) {
+          Object.assign(first, timesOf(began, first.status === 'running' ? undefined : ended))
+        }
         const last = items.at(-1)
         if (last?.kind === 'calls') last.calls.push(...calls)
         else items.push({ kind: 'calls', id: useId, calls })

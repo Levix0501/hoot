@@ -245,7 +245,8 @@ interface Api {
       mode: 'replace' | 'append'
       cursor?: number
     }): Promise<{ isFilled?: boolean }>
-    submit?(args: { text: string; wait?: boolean; asUser?: boolean }): Promise<unknown>
+    /** Puts a message into the turn that runs; an older Claude Code has none, and calling it throws. */
+    submit(args: { text: string; wait?: boolean; asUser?: boolean }): Promise<unknown>
   }
   turn: { abort(args: { turnId: string }): Promise<unknown> }
   command: {
@@ -1085,7 +1086,9 @@ async function act($: Api, command: ViewCommand): Promise<unknown> {
       case 'usage':
         return await $.session.usage({ breakdown: 'summary' })
       case 'steer': {
-        if ($.prompt.submit === undefined) return null
+        // Claude Code's hooks compiler rejects an event of `$` read as a value
+        // rather than called, so an older Claude Code that has no `submit` is
+        // not asked for it first: the call throws and `act` gives `null`.
         const result = await $.prompt.submit({ text: command.text, wait: false, asUser: true })
         return result == null || (typeof result === 'object' && !('drop' in result))
       }

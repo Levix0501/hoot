@@ -430,6 +430,8 @@ export const es: Messages = {
     rewindUndone: 'El rebobinado se deshizo porque llegó un mensaje nuevo.',
     queued: 'Mensajes en cola',
     takeBack: 'Recuperar y editar',
+    sendNow: 'Enviar ahora',
+    couldNotSendNow: 'No se pudo enviar ese mensaje a este turno.',
     failed: 'Error',
     stopped: 'Interrumpido',
     compacted: 'Conversación compactada',

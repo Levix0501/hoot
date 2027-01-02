@@ -1,10 +1,16 @@
-import { Cancel01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, FlashIcon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { picturesOf } from '../../../shared/chat-view-pictures'
 import { filePicture } from '../../lib/chat-pictures'
 import { useMessages } from '../../lib/messages'
+import { formatModShortcut } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
-import { takeBackMessage, type WaitingMessage } from '../../store/chat-view-store'
+import {
+  sendWaitingNow,
+  takeBackMessage,
+  useChatViews,
+  type WaitingMessage,
+} from '../../store/chat-view-store'
 import { COMES_UP, useArrival } from './arrivals'
 import { rewrite } from './composer'
 import { SymbolButton } from './message-dock'
@@ -50,12 +56,59 @@ function Words({ message }: { message: string }) {
   )
 }
 
+/** The shortcut that sends a waiting message now, as the tooltip shows it. */
+export function sendNowKeys(): string {
+  return formatModShortcut({ key: 'Enter' })
+}
+
+/** Send now, edit, and delete for one waiting message. */
+function RowActions({
+  sessionId,
+  text,
+  sendNow,
+}: {
+  sessionId: string
+  text: string
+  sendNow: boolean
+}) {
+  const { chatView, common } = useMessages()
+  return (
+    <span className="flex shrink-0 items-center gap-0.5">
+      {sendNow && (
+        <SymbolButton
+          icon={FlashIcon}
+          label={chatView.sendNow}
+          keys={sendNowKeys()}
+          iconClassName="size-3.5"
+          onClick={() => sendWaitingNow(sessionId, text)}
+          data-testid="chat-send-now"
+        />
+      )}
+      <SymbolButton
+        icon={PencilEdit02Icon}
+        label={chatView.takeBack}
+        iconClassName="size-3.5"
+        onClick={() => rewrite(sessionId, () => takeBackMessage(sessionId, text, true))}
+        data-testid="chat-take-back"
+      />
+      <SymbolButton
+        icon={Cancel01Icon}
+        label={common.delete}
+        iconClassName="size-3.5"
+        onClick={() => takeBackMessage(sessionId, text)}
+        data-testid="chat-drop-waiting"
+      />
+    </span>
+  )
+}
+
 /**
  * The messages a session's agent has yet to read, the next one first, on cards
  * that come up from behind the box: the first shows, and how many there are
  * besides. While the pointer is on them all do, over the conversation, which
  * stays where it is. Those the agent gives back can be taken out, or back to
- * where messages are written.
+ * where messages are written. While a turn runs, Send now puts one of them
+ * into that turn.
  */
 export function WaitingMessages({
   sessionId,
@@ -65,7 +118,8 @@ export function WaitingMessages({
   /** At least one. */
   waiting: readonly WaitingMessage[]
 }) {
-  const { chatView, common } = useMessages()
+  const { chatView } = useMessages()
+  const running = useChatViews((state) => state.views[sessionId]?.content.turn != null)
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -128,24 +182,11 @@ export function WaitingMessages({
             {canGo && (
               <span
                 className={cn(
-                  'flex shrink-0 gap-0.5',
+                  'flex shrink-0',
                   !open && 'pointer-events-none -ml-2.5 w-0 opacity-0',
                 )}
               >
-                <SymbolButton
-                  icon={PencilEdit02Icon}
-                  label={chatView.takeBack}
-                  iconClassName="size-3.5"
-                  onClick={() => rewrite(sessionId, () => takeBackMessage(sessionId, text, true))}
-                  data-testid="chat-take-back"
-                />
-                <SymbolButton
-                  icon={Cancel01Icon}
-                  label={common.delete}
-                  iconClassName="size-3.5"
-                  onClick={() => takeBackMessage(sessionId, text)}
-                  data-testid="chat-drop-waiting"
-                />
+                <RowActions sessionId={sessionId} text={text} sendNow={running} />
               </span>
             )}
           </li>

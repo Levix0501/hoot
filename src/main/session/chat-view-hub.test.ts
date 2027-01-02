@@ -11,6 +11,7 @@ function fakeChats() {
     draft: vi.fn<SessionChats['draft']>(async () => null),
     setDraft: vi.fn<SessionChats['setDraft']>(async () => true),
     send: vi.fn<SessionChats['send']>(async () => 'sent' as const),
+    steer: vi.fn<SessionChats['steer']>(async () => 'sent' as const),
     retract: vi.fn<SessionChats['retract']>(async () => ({ isBack: false, rest: '' })),
     stop: vi.fn<SessionChats['stop']>(async () => ''),
     answer: vi.fn<SessionChats['answer']>(),

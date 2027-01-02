@@ -492,6 +492,18 @@ describe('a turn', () => {
     expect(started.sent).toEqual(['s-1', 's-1'])
   })
 
+  it('holds a queued send even with the plugin, and Send now uses steer', async () => {
+    const started = start()
+    await working(started)
+    await started.session.send('And the types', undefined, 'queue')
+    expect(harness.told).toEqual([])
+    expect(started.conversation.waiting).toEqual(['And the types'])
+    expect(await started.session.steer('And the types')).toBe('sent')
+    expect(harness.told).toEqual([
+      { do: 'steer', session: 's-1', message: expect.any(String), text: 'And the types' },
+    ])
+  })
+
   it('gives back a message sent meanwhile, unless it has read it', async () => {
     const started = start()
     await working(started)

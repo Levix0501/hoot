@@ -47,9 +47,12 @@ const api = {
     if (box.takes) box.text = text
     return box.takes
   },
-  sendChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewSendResult>>(
-    async () => box.sends,
-  ),
+  sendChatViewMessage: vi.fn<
+    (sessionId: string, text: string, how?: string) => Promise<ChatViewSendResult>
+  >(async () => box.sends),
+  steerChatViewMessage: vi.fn<
+    (sessionId: string, text: string) => Promise<'sent' | 'queued' | 'refused'>
+  >(async () => 'sent'),
   retractChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewRetraction>>(
     async () => ({ isBack: true, rest: '' }),
   ),
@@ -97,6 +100,7 @@ const {
   rewindChat,
   seedStartingChat,
   sendChatMessage,
+  sendWaitingNow,
   setChatDraft,
   showChat,
   showEarlier,
@@ -639,6 +643,42 @@ describe('a message sent', () => {
     await settled()
   })
 
+  it('queues while a turn runs, and does not while the agent is idle', async () => {
+    await shownAsChat()
+    tell(ID, [{ type: 'state', since: null, waitingFor: null, turn: 't1', status: 'busy' }])
+    setChatDraft(ID, 'Later')
+    sendChatMessage(ID, ID, false, 'queue')
+    expect(view().sending).toMatchObject([{ text: 'Later', waits: true }])
+    await settled()
+    expect(api.sendChatViewMessage).toHaveBeenCalledExactlyOnceWith(ID, 'Later', 'queue')
+    tell(ID, [{ type: 'queued', texts: ['Later'] }])
+
+    tell(ID, [{ type: 'state', since: null, waitingFor: null, turn: null, status: 'idle' }])
+    api.sendChatViewMessage.mockClear()
+    setChatDraft(ID, 'Now')
+    sendChatMessage(ID)
+    expect(view().sending).toMatchObject([{ text: 'Now', waits: false }])
+    await settled()
+    expect(api.sendChatViewMessage).toHaveBeenCalledExactlyOnceWith(ID, 'Now')
+  })
+
+  it('is not queued where it answers what the agent asks', async () => {
+    await shownAsChat()
+    tell(ID, [
+      { type: 'state', since: null, waitingFor: null, turn: 't1', status: 'waiting' },
+      {
+        type: 'asks',
+        asks: [
+          { id: 1, tool: 'ExitPlanMode', input: { plan: '# Plan' }, agent: null, suggestions: [] },
+        ],
+      },
+    ])
+    setChatDraft(ID, 'Smaller steps')
+    sendChatMessage(ID)
+    expect(view().sending).toMatchObject([{ text: 'Smaller steps', waits: false }])
+    await settled()
+  })
+
   it('is read at once where it is what to change in a plan, with which it comes into the conversation', async () => {
     await shownAsChat()
     const input = { plan: '# Plan' }
@@ -1027,6 +1067,31 @@ describe('a message that waits', () => {
     takeBackMessage(ID, 'First')
     await settled()
     expect(draft()).toBe('Second\n\nHalf')
+  })
+
+  it('goes into the turn that is running when it is sent now', async () => {
+    await shownAsChat()
+    tell(ID, [{ type: 'state', since: null, waitingFor: null, turn: 't1', status: 'busy' }])
+    waitFor(['First', 'Second', 'Third'])
+    sendWaitingNow(ID, 'Second')
+    expect(waitingTexts()).toEqual(['First', 'Third'])
+    await settled()
+    expect(api.steerChatViewMessage).toHaveBeenCalledExactlyOnceWith(ID, 'Second')
+    expect(waitingTexts()).toEqual(['First', 'Third'])
+    waitFor(['First', 'Third'])
+    await vi.waitFor(() => expect(waitingTexts()).toEqual(['First', 'Third']))
+  })
+
+  it('comes back on the cards where the host leaves it queued', async () => {
+    await shownAsChat()
+    tell(ID, [{ type: 'state', since: null, waitingFor: null, turn: 't1', status: 'busy' }])
+    waitFor(['First', 'Second'])
+    api.steerChatViewMessage.mockResolvedValueOnce('queued')
+    sendWaitingNow(ID, 'First')
+    expect(waitingTexts()).toEqual(['Second'])
+    await settled()
+    expect(waitingTexts()).toEqual(['First', 'Second'])
+    expect(toast.error).toHaveBeenCalled()
   })
 })
 

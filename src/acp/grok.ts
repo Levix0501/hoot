@@ -8,6 +8,8 @@ import type {
   ChatViewAsk,
   ChatViewCommand,
   ChatViewRow,
+  ChatViewSendHow,
+  ChatViewSteerResult,
   ChatViewToolResult,
 } from '../shared/chat-view'
 import { withPictures } from '../shared/chat-view-pictures'
@@ -331,7 +333,11 @@ export class GrokSession implements Session {
     for (const item of held) await this.send(item.text, item.pictures)
   }
 
-  async send(text: string, pictures: readonly string[] = []): Promise<boolean> {
+  async send(
+    text: string,
+    pictures: readonly string[] = [],
+    how?: ChatViewSendHow,
+  ): Promise<boolean> {
     if (!this.conversation.isOpen) {
       this.held.push({ text, pictures })
       this.showWaiting()
@@ -375,11 +381,66 @@ export class GrokSession implements Session {
     }
     this.sent(this.id)
     if (!this.isPrompting) void this.prompt(text, pictures)
+    else if (how === 'steer') return (await this.steer(text, pictures)) !== 'refused'
     else {
       this.held.push({ text, pictures })
       this.showWaiting()
     }
     return true
+  }
+
+  async steer(text: string, pictures: readonly string[] = []): Promise<ChatViewSteerResult> {
+    const at = this.held.findLastIndex((item) => withPictures(item.text, item.pictures) === text)
+    const held = at === -1 ? { text, pictures } : this.held.splice(at, 1)[0]!
+    this.showWaiting()
+    if (!this.isPrompting) return (await this.send(held.text, held.pictures)) ? 'sent' : 'refused'
+    const name = /^\/([\w-]+)(?:\s+([\s\S]+))?$/.exec(held.text.trim())?.[1]
+    if (choiceOf(name) === undefined && name !== undefined) {
+      this.held.push(held)
+      this.showWaiting()
+      return 'queued'
+    }
+    try {
+      const content = await this.promptBlocks(held.text, held.pictures)
+      const answer = fieldsOf(
+        await this.agent.request('_x.ai/interject', {
+          sessionId: this.id,
+          text: held.text,
+          content,
+        }),
+      )
+      if (answer.status !== 'queued' && answer.status !== undefined) throw new Error('refused')
+      const shown = withPictures(held.text, held.pictures)
+      if (shown !== '') this.conversation.add([{ id: randomUUID(), role: 'user', text: shown }])
+      return 'sent'
+    } catch {
+      return this.fallbackSteer(held.text, held.pictures)
+    }
+  }
+
+  /** Stops the turn without giving the rest of the queue back, then sends this message. */
+  private async fallbackSteer(
+    text: string,
+    pictures: readonly string[],
+  ): Promise<ChatViewSteerResult> {
+    const rest = this.held.splice(0)
+    this.showWaiting()
+    await this.agent.notify(acp.methods.agent.session.cancel, { sessionId: this.id })
+    if (this.conversation.turn !== null) {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          const before = this.cameToRest
+          this.cameToRest = () => {
+            before()
+            resolve()
+          }
+        }),
+        sleep(STOP_MS),
+      ])
+    }
+    this.held.push(...rest)
+    this.showWaiting()
+    return (await this.send(text, pictures)) ? 'sent' : 'refused'
   }
 
   async stop(): Promise<string[]> {

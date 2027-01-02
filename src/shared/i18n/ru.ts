@@ -443,6 +443,8 @@ export const ru: Messages = {
     rewindUndone: 'Откат отменен: в чате появилось новое сообщение.',
     queued: 'Сообщения в очереди',
     takeBack: 'Вернуть и изменить',
+    sendNow: 'Отправить сейчас',
+    couldNotSendNow: 'Не удалось отправить это сообщение в текущий ход.',
     failed: 'Ошибка',
     stopped: 'Прервано',
     compacted: 'Разговор сжат',

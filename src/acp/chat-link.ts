@@ -239,10 +239,17 @@ export class ChatLink {
   private async act(command: Command): Promise<unknown> {
     const { conversation, session, terminal } = this
     switch (command.do) {
-      case 'send':
-        return command.pictures.length > 0
-          ? session.send(command.text, command.pictures)
-          : session.send(command.text)
+      case 'send': {
+        const pictures = command.pictures.length > 0 ? command.pictures : undefined
+        if (command.how === undefined) {
+          return pictures === undefined
+            ? session.send(command.text)
+            : session.send(command.text, pictures)
+        }
+        return session.send(command.text, pictures, command.how)
+      }
+      case 'steer':
+        return (await session.steer?.(command.text)) ?? 'refused'
       case 'retract':
         return session.retract(command.text)
       case 'stop': {

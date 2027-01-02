@@ -228,6 +228,16 @@ async function startClaudeCode(
         Object.assign(box, { text, cursor: cursor ?? text.length })
         return { isFilled: true, text, cursor: box.cursor }
       },
+      submit: async ({ text, wait }: { text: string; wait?: boolean; asUser?: boolean }) => {
+        // `wait: false` puts the message into the turn that is running.
+        if (wait === false && turn !== null) {
+          history.push(text)
+          await append('user', text, 'steer')
+          return {}
+        }
+        await take(text)
+        return {}
+      },
     },
     turn: { abort: async ({ turnId }: { turnId: string }) => aborted.push(turnId) },
     command: {
@@ -1327,6 +1337,24 @@ describe('a message', () => {
     expect(await views.send(SESSION, 'Fix the bug\nand test it')).toBe('sent')
     expect(claude.box.text).toBe('')
     expect(hoot.typed).toEqual(['Fix the bug\nand test it'])
+  })
+
+  it('still queues a message sent with Enter during a turn', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Start')
+    await claude.startTurn()
+    await claude.state('busy')
+    expect(await views.send(SESSION, 'And this')).toBe('sent')
+    await expect.poll(() => hoot.content().queued).toEqual(['And this'])
+  })
+
+  it('puts a queued message into the turn that is running when it is sent now', async () => {
+    const { hoot, claude, views } = await waitsWith('one', 'two')
+    expect(await views.steer(SESSION, 'two')).toBe('sent')
+    expect(claude.waiting).toEqual(['one'])
+    await expect.poll(() => hoot.content().queued).toEqual(['one'])
+    await expect.poll(() => hoot.texts()).toContain('user: two')
   })
 
   it('is sent where it ends with what Enter would do something else after', async () => {

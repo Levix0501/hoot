@@ -19,8 +19,15 @@ class AgyServer {
   effort = 'high'
   mode = 'default'
   replayUpdates: acp.SessionUpdate[] = []
-  /** Resolves or rejects the active `session/prompt` request. */
+  /** Resolves or rejects the prompt that carries the turn. */
   finish: (reason: acp.StopReason | Error) => void = () => {}
+  /** The prompts still open, the one that carries the turn first. */
+  readonly prompts: Array<{
+    resolve: (value: { stopReason: acp.StopReason }) => void
+    reject: (error: Error) => void
+  }> = []
+  /** Whether the next overlapping prompt is refused, as while a permission waits. */
+  refusesSteer = false
   private end: (how: AgentEnd) => void = () => {}
 
   start(listener: AgentListener): Agent {
@@ -115,9 +122,21 @@ class AgyServer {
       }
       case 'session/prompt':
         return new Promise((resolve, reject) => {
+          if (this.prompts.length > 0) {
+            if (this.refusesSteer) {
+              reject(new Error("Can't add this prompt"))
+              return
+            }
+            // `agy acp` ends the prompt that carried the turn once it takes a steer.
+            this.prompts.shift()!.resolve({ stopReason: 'end_turn' })
+          }
+          const pending = { resolve, reject }
+          this.prompts.push(pending)
           this.finish = (outcome) => {
-            if (outcome instanceof Error) reject(outcome)
-            else resolve({ stopReason: outcome })
+            const current = this.prompts.pop()
+            if (current === undefined) return
+            if (outcome instanceof Error) current.reject(outcome)
+            else current.resolve({ stopReason: outcome })
           }
         })
       default:
@@ -598,5 +617,52 @@ describe('AntigravitySession', () => {
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('holds a send during a turn, and Send now prompts again', async () => {
+    const conversation = new Conversation()
+    const session = new AntigravitySession(makeGiven(), conversation, makeSent(), makePicked())
+    await session.open()
+    void session.send('first')
+    await new Promise((r) => setTimeout(r, 10))
+    await session.send('second', [], 'queue')
+    expect(conversation.waiting).toEqual(['second'])
+    expect(await session.steer('second')).toBe('sent')
+    expect(server.asked('session/prompt')).toHaveLength(2)
+    expect(conversation.waiting).toEqual([])
+    server.finish('end_turn')
+    session.quit()
+  })
+
+  it('prompts again for a steered send during a turn', async () => {
+    const conversation = new Conversation()
+    const session = new AntigravitySession(makeGiven(), conversation, makeSent(), makePicked())
+    await session.open()
+    void session.send('first')
+    await new Promise((r) => setTimeout(r, 10))
+    await session.send('second', [], 'queue')
+    await session.send('third', [], 'steer')
+    expect(conversation.waiting).toEqual(['second'])
+    expect(server.asked('session/prompt')).toHaveLength(2)
+    expect(server.asked('session/prompt')[1]).toEqual({
+      sessionId: 'conv-1',
+      prompt: [{ type: 'text', text: 'third' }],
+    })
+    server.finish('end_turn')
+    session.quit()
+  })
+
+  it('leaves a steered message queued where Antigravity refuses the overlapping prompt', async () => {
+    const conversation = new Conversation()
+    const session = new AntigravitySession(makeGiven(), conversation, makeSent(), makePicked())
+    await session.open()
+    void session.send('first')
+    await new Promise((r) => setTimeout(r, 10))
+    await session.send('second', [], 'queue')
+    server.refusesSteer = true
+    expect(await session.steer('second')).toBe('queued')
+    expect(conversation.waiting).toEqual(['second'])
+    server.finish('end_turn')
+    session.quit()
   })
 })

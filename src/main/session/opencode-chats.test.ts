@@ -1041,6 +1041,19 @@ describe('a message', () => {
     server.refuses.set('/api/session/s1/prompt', new Error('no such file'))
     expect(await chats.send(ID, 'Go on.')).toBe('refused')
   })
+
+  it('posts a queued send with queue delivery, and Send now with steer', async () => {
+    const { server, chats } = await showConversation()
+    server.begins()
+    expect(await chats.send(ID, 'Later', 'queue')).toBe('sent')
+    expect(server.calls.at(-1)).toEqual([
+      '/api/session/s1/prompt',
+      { text: 'Later', delivery: 'queue' },
+    ])
+    server.hears('u2', 'Later', true)
+    expect(await chats.steer(ID, 'Later')).toBe('sent')
+    expect(server.calls.at(-1)).toEqual(['/api/session/s1/inbox/u2', { delivery: 'steer' }])
+  })
 })
 
 describe('stopping', () => {

@@ -437,6 +437,8 @@ export const fr: Messages = {
     rewindUndone: 'Le retour en arrière a été annulé, car un nouveau message est arrivé.',
     queued: 'Messages en file d’attente',
     takeBack: 'Reprendre et modifier',
+    sendNow: 'Envoyer maintenant',
+    couldNotSendNow: 'Impossible d’envoyer ce message dans ce tour.',
     failed: 'Échec',
     stopped: 'Interrompu',
     compacted: 'Conversation compactée',

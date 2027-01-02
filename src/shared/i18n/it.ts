@@ -431,6 +431,8 @@ export const it: Messages = {
     rewindUndone: 'Il riavvolgimento è stato annullato perché è arrivato un nuovo messaggio.',
     queued: 'Messaggi in coda',
     takeBack: 'Riprendi e modifica',
+    sendNow: 'Invia ora',
+    couldNotSendNow: 'Impossibile inviare quel messaggio in questo turno.',
     failed: 'Non riuscito',
     stopped: 'Interrotto',
     compacted: 'Conversazione compattata',

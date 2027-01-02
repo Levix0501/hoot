@@ -416,6 +416,8 @@ export const ko: Messages = {
     rewindUndone: '새 메시지가 도착해 되감기를 취소했습니다.',
     queued: '대기 중인 메시지',
     takeBack: '되돌려 편집',
+    sendNow: '지금 보내기',
+    couldNotSendNow: '그 메시지를 이번 턴에 보내지 못했습니다.',
     failed: '실패',
     stopped: '중단됨',
     compacted: '대화가 압축됨',

@@ -18,7 +18,9 @@ import type {
   ChatViewNotice,
   ChatViewRow,
   ChatViewRetraction,
+  ChatViewSendHow,
   ChatViewSendResult,
+  ChatViewSteerResult,
   ChatViewSettings,
   ChatViewStatus,
   ChatViewUsage,
@@ -473,15 +475,20 @@ export class CodexChats implements SessionChats {
     return true
   }
 
-  async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
+  async send(
+    sessionId: string,
+    text: string,
+    how: ChatViewSendHow = 'now',
+  ): Promise<ChatViewSendResult> {
     const link = this.links.get(sessionId)
     if (link?.conversation == null) return 'refused'
     const { text: words, pictures } = picturesOf(text)
     const command = commandOf(words)
     const input: unknown[] = pictures.map((path) => ({ type: 'localImage', path }))
+    const running = (link.page?.turn ?? null) !== null
     if (command === null) {
       if (words !== '') input.unshift({ type: 'text', text: words, text_elements: [] })
-      return this.sendMessage(link, text, input)
+      return this.sendMessage(link, text, input, how)
     }
     const { name, rest } = command
     if (!takes(link, name)) await this.commands(sessionId)
@@ -493,7 +500,14 @@ export class CodexChats implements SessionChats {
         { type: 'text', text: called, text_elements: [] },
         { type: 'skill', name, path: skill },
       )
-      return this.sendMessage(link, text, input)
+      return this.sendMessage(link, text, input, how)
+    }
+    if (how === 'queue' && running) {
+      const message: Message = { id: randomUUID(), text, input, state: 'kept' }
+      this.update(link, () => {
+        link.messages.push(message)
+      })
+      return 'sent'
     }
     const threadId = link.conversation.id
     const target =
@@ -504,6 +518,19 @@ export class CodexChats implements SessionChats {
         ? await this.request(link, 'review/start', { threadId, target })
         : await this.request(link, 'thread/compact/start', { threadId })
     return done === null ? 'refused' : 'sent'
+  }
+
+  async steer(sessionId: string, text: string): Promise<ChatViewSteerResult> {
+    const link = this.links.get(sessionId)
+    const message = link?.messages.findLast((each) => each.state === 'kept' && each.text === text)
+    if (link === undefined || message === undefined) return 'refused'
+    const command = commandOf(picturesOf(text).text)
+    if (command !== null && (command.name === 'review' || command.name === 'compact')) {
+      if ((link.page?.turn ?? null) !== null) return 'queued'
+    }
+    const result = await this.startTurn(link, message)
+    if (result === 'kept') return 'queued'
+    return result === 'refused' ? 'refused' : 'sent'
   }
 
   /** What Codex has, it does not give back. */
@@ -1483,17 +1510,34 @@ export class CodexChats implements SessionChats {
     link: Link,
     text: string,
     input: readonly unknown[],
+    how: ChatViewSendHow = 'now',
   ): Promise<ChatViewSendResult> {
     const message: Message = { id: randomUUID(), text, input, state: 'sending' }
     link.messages.push(message)
     await this.putAskAway(link)
+    if (how === 'queue' && (link.page?.turn ?? null) !== null) {
+      this.update(link, () => {
+        message.state = 'kept'
+      })
+      return 'sent'
+    }
     return (await this.startTurn(link, message)) === 'refused' ? 'refused' : 'sent'
   }
 
   /** Sends the messages that had to wait, in their order, until one has to again. */
   private async sendKept(link: Link): Promise<void> {
     const next = link.messages.find(({ state }) => state === 'kept')
-    if (next !== undefined && (await this.startTurn(link, next)) === 'sent') {
+    if (next === undefined) return
+    const command = commandOf(picturesOf(next.text).text)
+    if (command !== null && (command.name === 'review' || command.name === 'compact')) {
+      this.update(link, () => {
+        link.messages = link.messages.filter((other) => other !== next)
+      })
+      await this.send(link.sessionId, next.text)
+      await this.sendKept(link)
+      return
+    }
+    if ((await this.startTurn(link, next)) === 'sent') {
       await this.sendKept(link)
     }
   }

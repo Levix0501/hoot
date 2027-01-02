@@ -818,7 +818,8 @@ const chatViews = {
   forget: vi.fn<(id: string) => void>(),
   draft: vi.fn<(id: string) => Promise<string | null>>(async () => 'half'),
   setDraft: vi.fn<(id: string, text: string) => Promise<boolean>>(async () => true),
-  send: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
+  send: vi.fn<(id: string, text: string, how?: string) => Promise<string>>(async () => 'sent'),
+  steer: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
   retract: vi.fn<(id: string, text: string) => Promise<ChatViewRetraction>>(async () => ({
     isBack: true,
     rest: '',
@@ -1519,6 +1520,12 @@ describe('the sessions shown as a chat', () => {
     expect(chatViews.close).toHaveBeenCalledExactlyOnceWith('window', 's1')
     expect(chatViews.setDraft).toHaveBeenCalledExactlyOnceWith('s1', 'more')
     expect(chatViews.send).toHaveBeenCalledExactlyOnceWith('s1', 'Hello')
+    expect(await invoke(IpcChannel.sendChatViewMessage, 's1', 'Queued', 'queue')).toBe('sent')
+    expect(chatViews.send).toHaveBeenLastCalledWith('s1', 'Queued', 'queue')
+    expect(await invoke(IpcChannel.sendChatViewMessage, 's1', 'Now', 'later')).toBe('sent')
+    expect(chatViews.send).toHaveBeenLastCalledWith('s1', 'Now')
+    expect(await invoke(IpcChannel.steerChatViewMessage, 's1', 'Queued')).toBe('sent')
+    expect(chatViews.steer).toHaveBeenCalledExactlyOnceWith('s1', 'Queued')
     expect(chatViews.retract).toHaveBeenCalledExactlyOnceWith('s1', 'Later')
     expect(chatViews.stop).toHaveBeenCalledExactlyOnceWith('s1')
     expect(chatViews.answer).toHaveBeenCalledExactlyOnceWith('s1', 3, {
@@ -1532,9 +1539,12 @@ describe('the sessions shown as a chat', () => {
     say(IpcChannel.answerChatView, 's1', 3, { allow: true, rule: 'Bash' })
     expect(await invoke(IpcChannel.getChatViewDraft, 7)).toBeNull()
     expect(() => invoke(IpcChannel.sendChatViewMessage, 's1', 7)).toThrow('expected string')
+    expect(() => invoke(IpcChannel.sendChatViewMessage, 7, 'Hello')).toThrow('expected string')
+    expect(() => invoke(IpcChannel.steerChatViewMessage, 7, 'Hello')).toThrow('expected string')
     expect(chatViews.open).not.toHaveBeenCalled()
     expect(chatViews.answer).not.toHaveBeenCalled()
     expect(chatViews.send).not.toHaveBeenCalled()
+    expect(chatViews.steer).not.toHaveBeenCalled()
   })
 
   it('have what their agents thought translated by what they run', async () => {

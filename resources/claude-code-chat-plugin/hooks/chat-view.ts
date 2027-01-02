@@ -37,6 +37,8 @@ export type ViewCommand = { id: number } & (
   | { do: 'pick'; what: 'model' | 'effort'; value: string }
   | { do: 'compact' }
   | { do: 'usage' }
+  /** Puts a message into the turn that is running. */
+  | { do: 'steer'; text: string }
 )
 
 /** What Hoot answers. */
@@ -243,6 +245,7 @@ interface Api {
       mode: 'replace' | 'append'
       cursor?: number
     }): Promise<{ isFilled?: boolean }>
+    submit?(args: { text: string; wait?: boolean; asUser?: boolean }): Promise<unknown>
   }
   turn: { abort(args: { turnId: string }): Promise<unknown> }
   command: {
@@ -1081,6 +1084,11 @@ async function act($: Api, command: ViewCommand): Promise<unknown> {
         return true
       case 'usage':
         return await $.session.usage({ breakdown: 'summary' })
+      case 'steer': {
+        if ($.prompt.submit === undefined) return null
+        const result = await $.prompt.submit({ text: command.text, wait: false, asUser: true })
+        return result == null || (typeof result === 'object' && !('drop' in result))
+      }
     }
   } catch {
     return null

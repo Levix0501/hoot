@@ -4,7 +4,9 @@ import type {
   ChatViewChange,
   ChatViewCommand,
   ChatViewRetraction,
+  ChatViewSendHow,
   ChatViewSendResult,
+  ChatViewSteerResult,
   ChatViewUsage,
 } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
@@ -41,8 +43,10 @@ export interface SessionChats {
   draft(sessionId: string): Promise<string | null>
   /** Puts a text in a session's input box in place of what it has, and tells whether it took it. */
   setDraft(sessionId: string, text: string): Promise<boolean>
-  /** Sends a message, as one written in the session's terminal. */
-  send(sessionId: string, text: string): Promise<ChatViewSendResult>
+  /** Sends a message, as one written in the session's terminal. `how` omitted is `now`. */
+  send(sessionId: string, text: string, how?: ChatViewSendHow): Promise<ChatViewSendResult>
+  /** Takes a queued message and puts it into the turn that is running. */
+  steer(sessionId: string, text: string): Promise<ChatViewSteerResult>
   /** Takes back a message that waits for the agent to read it, by what it says: the last of those that say the same. */
   retract(sessionId: string, text: string): Promise<ChatViewRetraction>
   /**
@@ -94,7 +98,11 @@ export function allChats(
     close: (sessionId) => of(sessionId).close(sessionId),
     draft: (sessionId) => of(sessionId).draft(sessionId),
     setDraft: (sessionId, text) => of(sessionId).setDraft(sessionId, text),
-    send: (sessionId, text) => of(sessionId).send(sessionId, text),
+    send: (sessionId, text, how) =>
+      how === undefined || how === 'now'
+        ? of(sessionId).send(sessionId, text)
+        : of(sessionId).send(sessionId, text, how),
+    steer: (sessionId, text) => of(sessionId).steer(sessionId, text),
     retract: (sessionId, text) => of(sessionId).retract(sessionId, text),
     stop: (sessionId) => of(sessionId).stop(sessionId),
     rewind: async (sessionId, before) => (await of(sessionId).rewind?.(sessionId, before)) ?? false,

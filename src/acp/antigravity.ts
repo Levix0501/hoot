@@ -16,6 +16,8 @@ import type {
   ChatViewAsk,
   ChatViewCommand,
   ChatViewRow,
+  ChatViewSendHow,
+  ChatViewSteerResult,
   ChatViewToolResult,
 } from '../shared/chat-view'
 import { withPictures } from '../shared/chat-view-pictures'
@@ -126,6 +128,10 @@ export class AntigravitySession implements Session {
   /** Tracks the `messageId` of the currently streaming assistant answer chunk. */
   private liveMessageId: string | null = null
   private isPrompting = false
+  /** How many `session/prompt` requests are open; a steer adds one. */
+  private prompts = 0
+  /** The prompt that carries the turn that is running; `null` while none is. */
+  private turnPrompt: Promise<unknown> | null = null
   private cameToRest = () => {}
   private readonly held: QueuedMessage[] = []
   private readonly calls = new Map<string, TrackedCall>()
@@ -199,7 +205,11 @@ export class AntigravitySession implements Session {
     for (const item of held) await this.send(item.text, item.pictures)
   }
 
-  async send(text: string, pictures: readonly string[] = []): Promise<boolean> {
+  async send(
+    text: string,
+    pictures: readonly string[] = [],
+    how?: ChatViewSendHow,
+  ): Promise<boolean> {
     if (!this.conversation.isOpen) {
       this.held.push({ text, pictures })
       this.showWaiting()
@@ -228,11 +238,66 @@ export class AntigravitySession implements Session {
     }
     this.sent(this.id)
     if (!this.isPrompting) void this.prompt(text, pictures)
+    else if (how === 'steer') return (await this.steer(text, pictures)) !== 'refused'
     else {
       this.held.push({ text, pictures })
       this.showWaiting()
     }
     return true
+  }
+
+  async steer(text: string, pictures: readonly string[] = []): Promise<ChatViewSteerResult> {
+    const at = this.held.findLastIndex((item) => withPictures(item.text, item.pictures) === text)
+    const held = at === -1 ? { text, pictures } : this.held.splice(at, 1)[0]!
+    this.showWaiting()
+    if (!this.isPrompting) return (await this.send(held.text, held.pictures)) ? 'sent' : 'refused'
+    const name = /^\/([\w-]+)(?:\s+([\s\S]+))?$/.exec(held.text.trim())?.[1]
+    if (name !== undefined && !isChoice(name)) {
+      this.held.push(held)
+      this.showWaiting()
+      return 'queued'
+    }
+    let blocks: acp.ContentBlock[]
+    try {
+      blocks = await this.promptBlocks(held.text, held.pictures)
+    } catch {
+      this.held.push(held)
+      this.showWaiting()
+      return 'queued'
+    }
+    // `agy acp` takes a second `session/prompt` as a steer: the prompt that
+    // carries the turn answers, and a refusal comes back on the new one.
+    const running = this.turnPrompt
+    this.prompts += 1
+    const steered = this.agent.request(acp.methods.agent.session.prompt, {
+      sessionId: this.id,
+      prompt: blocks,
+    })
+    this.turnPrompt = steered
+    const taken = await Promise.race([
+      steered.then(
+        () => true,
+        () => false,
+      ),
+      (running ?? steered).then(
+        () => true,
+        () => true,
+      ),
+    ])
+    if (!taken) {
+      this.prompts = Math.max(0, this.prompts - 1)
+      this.turnPrompt = running
+      this.held.push(held)
+      this.showWaiting()
+      return 'queued'
+    }
+    const shown = withPictures(held.text, held.pictures)
+    if (shown !== '') this.conversation.add([{ id: randomUUID(), role: 'user', text: shown }])
+    void steered.then(
+      () => this.promptEnded(),
+      () => this.promptEnded(),
+    )
+    return 'sent'
   }
 
   async stop(): Promise<string[]> {
@@ -297,16 +362,23 @@ export class AntigravitySession implements Session {
   private async prompt(text: string, pictures: readonly string[]): Promise<void> {
     const { conversation } = this
     this.isPrompting = true
+    this.prompts += 1
     conversation.setBusy(true)
     const shown = withPictures(text, pictures)
     if (shown !== '') conversation.add([{ id: randomUUID(), role: 'user', text: shown }])
     try {
       const blocks = await this.promptBlocks(text, pictures)
-      const { stopReason } = await this.agent.request(acp.methods.agent.session.prompt, {
+      const pending = this.agent.request(acp.methods.agent.session.prompt, {
         sessionId: this.id,
         prompt: blocks,
       })
+      this.turnPrompt = pending
+      const { stopReason } = await pending
       this.flushLive()
+      if (this.prompts > 1) {
+        this.prompts -= 1
+        return
+      }
       if (stopReason === 'cancelled') {
         conversation.went = 'idle'
         if (conversation.rows.at(-1)?.role !== 'stopped') {
@@ -317,10 +389,23 @@ export class AntigravitySession implements Session {
       }
     } catch (error) {
       this.flushLive()
+      if (this.prompts > 1) {
+        this.prompts -= 1
+        return
+      }
       const words = error instanceof Error ? error.message : String(error)
       conversation.add(errorRow(randomUUID(), words))
       conversation.went = 'error'
     }
+    this.turnPrompt = null
+    this.promptEnded()
+  }
+
+  /** Ends the turn once no prompt is open, then sends the next held message. */
+  private promptEnded(): void {
+    this.prompts = Math.max(0, this.prompts - 1)
+    if (this.prompts > 0) return
+    const { conversation } = this
     this.isPrompting = false
     conversation.setBusy(false)
     this.cameToRest()

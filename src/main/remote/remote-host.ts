@@ -830,6 +830,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         openChatView: (...args) => api().openChatView(viewer, ...args),
         closeChatView: (...args) => api().closeChatView(viewer, ...args),
         sendChatViewMessage: (...args) => api().sendChatViewMessage(...args),
+        steerChatViewMessage: (...args) => api().steerChatViewMessage(...args),
         retractChatViewMessage: (...args) => api().retractChatViewMessage(...args),
         stopChatView: (...args) => api().stopChatView(...args),
         answerChatView: (...args) => api().answerChatView(...args),

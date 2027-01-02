@@ -10,7 +10,9 @@ import type {
   ChatViewEvent,
   ChatViewLimit,
   ChatViewRetraction,
+  ChatViewSendHow,
   ChatViewSendResult,
+  ChatViewSteerResult,
   ChatViewSettings,
   ChatViewUsage,
   ChatViewUsagePart,
@@ -205,7 +207,9 @@ type Command = { id: number } & (
   /** For Claude Code alone. */
   | { do: 'abort'; turn: string }
   /** For Pi and DeepSeek Harness: gives it a message, with the pictures at these paths, which only Pi takes apart from it. */
-  | { do: 'send'; text: string; pictures: string[] }
+  | { do: 'send'; text: string; pictures: string[]; how?: 'queue' | 'steer' }
+  /** For Claude Code: puts a message into the turn that is running. */
+  | { do: 'steer'; text: string }
   /** For Pi and DeepSeek Harness: takes back a message it has yet to read, the last that says this, and tells whether that was done. */
   | { do: 'retract'; text: string }
   /** For Pi and DeepSeek Harness: stops the turn, and gives the messages it had yet to read. */
@@ -749,12 +753,16 @@ export class ChatViews implements SessionChats {
    * it. What is said while Claude Code asks something is in place of an
    * answer to that, such as what to change in its plan.
    */
-  async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
+  async send(
+    sessionId: string,
+    text: string,
+    how: ChatViewSendHow = 'now',
+  ): Promise<ChatViewSendResult> {
     const tool = this.links.get(sessionId)?.tool
     if (tool === 'pi' || tool === 'antigravity' || tool === 'grok') {
-      return this.sendWithPictures(sessionId, text)
+      return this.sendWithPictures(sessionId, text, how)
     }
-    if (tool === 'deepseek') return this.give(sessionId, text, [])
+    if (tool === 'deepseek') return this.give(sessionId, text, [], how)
     const asked = this.asks.get(sessionId)?.[0]
     // What a subagent asks is of no account to the agent the user talks to.
     if (asked?.ask.agent === null && commandOf(text) === null) {
@@ -762,7 +770,59 @@ export class ChatViews implements SessionChats {
       return 'sent'
     }
     await this.goesOn(sessionId)
+    if (how === 'steer' && (this.links.get(sessionId)?.turn ?? null) !== null) {
+      return this.steerClaude(sessionId, text)
+    }
     return this.enter(sessionId, text)
+  }
+
+  async steer(sessionId: string, text: string): Promise<ChatViewSteerResult> {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return 'refused'
+    const at = link.queued.findLastIndex((told) => saidIn(link.tool, told) === text)
+    if (at === -1) {
+      if (link.turn === null) {
+        return (await this.send(sessionId, text, 'now')) === 'sent' ? 'sent' : 'refused'
+      }
+      return 'refused'
+    }
+    if (link.tool === 'claude') {
+      const taken = await this.retract(sessionId, text)
+      if (!taken.isBack) return 'refused'
+      if (link.turn === null) {
+        return (await this.enter(sessionId, text)) === 'sent' ? 'sent' : 'refused'
+      }
+      if (commandOf(text) !== null) {
+        await this.enter(sessionId, text)
+        return 'queued'
+      }
+      const steered = await this.steerClaude(sessionId, text)
+      if (steered === 'sent') return 'sent'
+      return this.fallbackClaude(sessionId, text)
+    }
+    const taken = await this.command(sessionId, { do: 'steer', text })
+    if (taken === 'queued' || taken === 'sent' || taken === 'refused') return taken
+    if (taken === true) return 'sent'
+    return 'refused'
+  }
+
+  /** Puts a message into Claude Code's running turn, if this version can. */
+  private async steerClaude(sessionId: string, text: string): Promise<ChatViewSendResult> {
+    const taken = await this.command(sessionId, { do: 'steer', text })
+    return taken === true || taken === 'sent' ? 'sent' : 'refused'
+  }
+
+  /** Stops the turn, sends this message, and leaves the rest of the queue. */
+  private async fallbackClaude(sessionId: string, text: string): Promise<ChatViewSteerResult> {
+    const link = this.links.get(sessionId)
+    const rest = (link?.queued ?? []).filter((each) => saidIn('claude', each) !== text)
+    await this.stop(sessionId)
+    const sent = await this.enter(sessionId, text)
+    if (sent !== 'sent') return 'refused'
+    for (const each of rest) {
+      if (link?.queued.includes(each) !== true) await this.enter(sessionId, each)
+    }
+    return 'sent'
   }
 
   /** Has Claude Code take a text from its input box, as Enter does. */
@@ -1171,11 +1231,15 @@ export class ChatViews implements SessionChats {
   }
 
   /** Pi and Antigravity take pictures with a message, but none with a command, which names them. */
-  private async sendWithPictures(sessionId: string, message: string): Promise<ChatViewSendResult> {
+  private async sendWithPictures(
+    sessionId: string,
+    message: string,
+    how: ChatViewSendHow = 'now',
+  ): Promise<ChatViewSendResult> {
     const { text, pictures } = picturesOf(message)
     return commandOf(text) === null
-      ? this.give(sessionId, text, pictures)
-      : this.give(sessionId, message, [])
+      ? this.give(sessionId, text, pictures, how)
+      : this.give(sessionId, message, [], how)
   }
 
   /** Has the plugin give its agent a message. */
@@ -1183,8 +1247,14 @@ export class ChatViews implements SessionChats {
     sessionId: string,
     text: string,
     pictures: string[],
+    how: ChatViewSendHow = 'now',
   ): Promise<ChatViewSendResult> {
-    const isTaken = await this.command(sessionId, { do: 'send', text, pictures })
+    const isTaken = await this.command(sessionId, {
+      do: 'send',
+      text,
+      pictures,
+      ...(how === 'now' ? {} : { how }),
+    })
     return isTaken === true ? 'sent' : 'refused'
   }
 

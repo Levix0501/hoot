@@ -483,6 +483,8 @@ interface Unread extends Message {
   untold: boolean
   /** What the agent read of it. */
   message: PiMessage | null
+  /** Whether a queue send holds it until the turn ends. */
+  waitsForTurn?: boolean
 }
 
 /** The type of a picture, by how its file starts; `null` for one Pi does not take as it is, or no picture. */
@@ -1064,7 +1066,9 @@ class PiChat {
     const { ui } = this.context
     switch (command.do) {
       case 'send':
-        return this.send(command.text, command.pictures)
+        return this.send(command.text, command.pictures, command.how)
+      case 'steer':
+        return this.steer(command.text)
       case 'retract':
         return this.retract(command.text)
       case 'stop':
@@ -1198,11 +1202,19 @@ class PiChat {
    * that only its terminal knows what to do with, as most of Pi's own
    * commands, and those for the shell, which start with an exclamation mark.
    */
-  private async send(written: string, paths: readonly string[]): Promise<boolean> {
+  private async send(
+    written: string,
+    paths: readonly string[],
+    how?: 'queue' | 'steer',
+  ): Promise<boolean> {
     if (this.asking !== null || this.context.model === undefined) return false
     const text = written.trim()
     const name = /^\/([a-z][\w:.-]*)(?!\S)/i.exec(text)?.[1]
+    const waitsForTurn = how === 'queue' && !this.context.isIdle()
     if (name === 'compact') {
+      if (waitsForTurn || (how === 'steer' && !this.context.isIdle())) {
+        return this.hold(text, paths)
+      }
       const customInstructions = text.slice('/compact'.length).trim()
       this.context.compact(customInstructions === '' ? {} : { customInstructions })
       return true
@@ -1217,12 +1229,54 @@ class PiChat {
       this.give(message)
       return true
     }
-    const shows = this.sumsUp() || this.unread.some(({ stage }) => stage === 'held')
-    const sent: Unread = { ...message, stage: 'held', at: 0, shows, untold: true, message: null }
+    const holds =
+      waitsForTurn ||
+      this.sumsUp() ||
+      (how !== 'steer' && this.unread.some(({ stage }) => stage === 'held'))
+    const sent: Unread = {
+      ...message,
+      stage: 'held',
+      at: 0,
+      shows: holds,
+      untold: true,
+      message: null,
+      waitsForTurn,
+    }
     this.unread.push(sent)
-    if (!shows) return this.deliver(sent)
+    if (!holds) return this.deliver(sent)
     this.look()
     return true
+  }
+
+  /** Holds a message until the turn ends, as a queued send does. */
+  private async hold(text: string, paths: readonly string[]): Promise<boolean> {
+    const message = await messageOf(text, paths)
+    if (message === null) return false
+    this.unread.push({
+      ...message,
+      stage: 'held',
+      at: 0,
+      shows: true,
+      untold: true,
+      message: null,
+      waitsForTurn: true,
+    })
+    this.look()
+    return true
+  }
+
+  /** Puts a held message into the turn that is running, or sends it if that turn is over. */
+  private async steer(text: string): Promise<'sent' | 'queued' | 'refused'> {
+    const sent = this.unread.findLast((each) => each.stage === 'held' && each.text === text)
+    if (sent === undefined) return 'refused'
+    const name = /^\/([a-z][\w:.-]*)(?!\S)/i.exec(text)?.[1]
+    if (name === 'compact' && !this.context.isIdle()) return 'queued'
+    this.unread = this.unread.filter((other) => other !== sent)
+    if (this.context.isIdle()) {
+      this.unread.push(sent)
+      return (await this.deliver(sent)) ? 'sent' : 'refused'
+    }
+    return (await this.deliver(sent)) ? 'sent' : 'refused'
   }
 
   /** Takes back a message Pi was not given yet, by what it says, and tells whether it did. */
@@ -1266,7 +1320,10 @@ class PiChat {
     if (this.releasing) return
     this.releasing = true
     try {
-      const next = () => this.unread.find(({ stage }) => stage === 'held')
+      const next = () =>
+        this.unread.find(
+          (sent) => sent.stage === 'held' && (this.context.isIdle() || sent.waitsForTurn !== true),
+        )
       for (let sent = next(); sent !== undefined && !this.sumsUp(); sent = next()) {
         await this.deliver(sent)
       }

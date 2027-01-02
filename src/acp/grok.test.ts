@@ -144,6 +144,8 @@ class GrokServer {
       case '_x.ai/compact_conversation':
         this.compacted += 1
         return {}
+      case '_x.ai/interject':
+        return { status: 'queued' }
       default:
         throw new Error(`No ${method}`)
     }
@@ -1040,6 +1042,47 @@ describe('GrokSession queue', () => {
     await session.open()
     expect(server.asked('session/prompt')).toEqual([
       { sessionId: 'conv-1', prompt: [{ type: 'text', text: 'early' }] },
+    ])
+    server.finish('end_turn')
+    await settle()
+    session.quit()
+  })
+
+  it('holds a send during a turn, and Send now interjects it', async () => {
+    const { session, conversation } = start()
+    await session.open()
+    void session.send('first')
+    await settle()
+    await session.send('second', [], 'queue')
+    expect(conversation.waiting).toEqual(['second'])
+    expect(await session.steer('second')).toBe('sent')
+    expect(server.asked('_x.ai/interject')).toEqual([
+      {
+        sessionId: 'conv-1',
+        text: 'second',
+        content: [{ type: 'text', text: 'second' }],
+      },
+    ])
+    expect(conversation.waiting).toEqual([])
+    server.finish('end_turn')
+    await settle()
+    session.quit()
+  })
+
+  it('interjects a steered send during a turn, and still queues the others', async () => {
+    const { session, conversation } = start()
+    await session.open()
+    void session.send('first')
+    await settle()
+    await session.send('second', [], 'queue')
+    await session.send('third', [], 'steer')
+    expect(conversation.waiting).toEqual(['second'])
+    expect(server.asked('_x.ai/interject')).toEqual([
+      {
+        sessionId: 'conv-1',
+        text: 'third',
+        content: [{ type: 'text', text: 'third' }],
+      },
     ])
     server.finish('end_turn')
     await settle()

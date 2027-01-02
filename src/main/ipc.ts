@@ -33,6 +33,7 @@ import {
   type ChatViewCommand,
   type ChatViewRetraction,
   type ChatViewSendResult,
+  type ChatViewSteerResult,
   type ChatViewUsage,
   type ThoughtTranslation,
 } from '../shared/chat-view'
@@ -424,6 +425,17 @@ const submoduleArguments = z.tuple([
 ])
 const writeArguments = z.tuple([sessionId, z.string(), z.boolean().optional()])
 const chatViewText = z.tuple([sessionId, z.string().max(MAX_PROMPT_LENGTH)])
+const chatViewSendHow = z.enum(['now', 'queue', 'steer'])
+
+/** The session, text, and send mode of a chat send; an unknown mode is `now`. */
+function chatViewSendOf(args: unknown[]): [string, string, 'now' | 'queue' | 'steer'] | null {
+  const parsed = z
+    .tuple([sessionId, z.string().max(MAX_PROMPT_LENGTH), z.unknown().optional()])
+    .safeParse(args)
+  if (!parsed.success) return null
+  const how = chatViewSendHow.safeParse(parsed.data[2])
+  return [parsed.data[0], parsed.data[1], how.success ? how.data : 'now']
+}
 const thoughtText = z.tuple([sessionId, z.string().min(1).max(MAX_CHAT_TEXT_LENGTH)])
 const chatViewAnswer = z.union([
   z.strictObject({ allow: z.literal(false) }),
@@ -1875,8 +1887,17 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.setChatViewDraft, (_event, ...args): Promise<boolean> =>
     deps.chatViews.setDraft(...chatViewText.parse(args)),
   )
-  handle(IpcChannel.sendChatViewMessage, (_event, ...args): Promise<ChatViewSendResult> =>
-    deps.chatViews.send(...chatViewText.parse(args)),
+  handle(IpcChannel.sendChatViewMessage, (_event, ...args): Promise<ChatViewSendResult> => {
+    const parsed = chatViewSendOf(args)
+    if (parsed === null) {
+      chatViewText.parse(args)
+      throw new Error('Invalid send.')
+    }
+    const [id, text, how] = parsed
+    return how === 'now' ? deps.chatViews.send(id, text) : deps.chatViews.send(id, text, how)
+  })
+  handle(IpcChannel.steerChatViewMessage, (_event, ...args): Promise<ChatViewSteerResult> =>
+    deps.chatViews.steer(...chatViewText.parse(args)),
   )
   handle(IpcChannel.retractChatViewMessage, (_event, ...args): Promise<ChatViewRetraction> =>
     deps.chatViews.retract(...chatViewText.parse(args)),
@@ -3623,8 +3644,14 @@ export function registerIpc(deps: IpcDependencies): void {
       if (parsed.success) deps.chatViews.close(viewer, parsed.data)
     },
     sendChatViewMessage: async (...args) => {
+      const parsed = chatViewSendOf(args)
+      if (parsed === null) return 'refused'
+      const [id, text, how] = parsed
+      return how === 'now' ? deps.chatViews.send(id, text) : deps.chatViews.send(id, text, how)
+    },
+    steerChatViewMessage: async (...args) => {
       const parsed = chatViewText.safeParse(args)
-      return parsed.success ? deps.chatViews.send(...parsed.data) : 'refused'
+      return parsed.success ? deps.chatViews.steer(...parsed.data) : 'refused'
     },
     retractChatViewMessage: async (...args) => {
       const parsed = chatViewText.safeParse(args)

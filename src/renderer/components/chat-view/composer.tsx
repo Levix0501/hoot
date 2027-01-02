@@ -42,11 +42,13 @@ import {
   chatShown,
   hasEarlier,
   sendChatMessage,
+  sendWaitingNow,
   setChatDraft,
   setChatRecalled,
   showEarlier,
   stopChatTurn,
   useChatViews,
+  waitingMessages,
 } from '../../store/chat-view-store'
 import { lookAtFolder, useFolderListing } from '../../store/folder-listing'
 import { Icon } from '../icon'
@@ -201,6 +203,7 @@ export function MessageBox({
   onShiftTab,
   onCommandsOpenChange,
   onSend,
+  onSendNow,
   onStop,
   onFiles,
   start,
@@ -225,6 +228,8 @@ export function MessageBox({
   /** Called whenever the menu of the commands, or of the files, opens or closes. */
   onCommandsOpenChange?: (open: boolean) => void
   onSend: () => void
+  /** Ctrl+Enter on Windows and Linux, Cmd+Enter on macOS, in the session chat. */
+  onSendNow?: () => void
   onStop?: () => void
   onFiles: (files: readonly File[]) => void
   /** What is under the text: after the button that adds files, and before the one that sends. */
@@ -482,6 +487,17 @@ export function MessageBox({
       void moveHistory(event.key as 'ArrowUp' | 'ArrowDown')
       return
     }
+    const sendsNow =
+      api.primaryModifier === 'meta'
+        ? event.metaKey && !event.ctrlKey
+        : event.ctrlKey && !event.metaKey
+    if (event.key === 'Enter' && sendsNow && !event.shiftKey && !event.altKey) {
+      event.preventDefault()
+      if (open || disabled) return
+      if (onSendNow !== undefined) onSendNow()
+      else if (!empty) onSend()
+      return
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (!empty && !disabled) onSend()
@@ -670,6 +686,9 @@ export function Composer({
     if (next !== null) void api.changeChatViewSettings(sessionId, { mode: next })
   }, [modes, mode, sessionId])
 
+  const view = useChatViews((state) => state.views[sessionId])
+  const answersAsk = view?.content.asks[0]?.agent === null
+  const turn = view?.content.turn ?? null
   const onSend = () => {
     if (pendingNew !== null) {
       const text = chatShown(sessionId).trimEnd()
@@ -690,7 +709,24 @@ export function Composer({
       )
       return
     }
-    sendChatMessage(sessionId)
+    sendChatMessage(sessionId, sessionId, false, turn !== null && !answersAsk ? 'queue' : 'now')
+  }
+  const onSendNow = () => {
+    if (pendingNew !== null) {
+      onSend()
+      return
+    }
+    if (turn === null) {
+      onSend()
+      return
+    }
+    const text = chatShown(sessionId).trimEnd()
+    if (text !== '') {
+      sendChatMessage(sessionId, sessionId, false, answersAsk ? 'now' : 'steer')
+      return
+    }
+    const first = view === undefined ? undefined : waitingMessages(view).find(({ canGo }) => canGo)
+    if (first !== undefined) sendWaitingNow(sessionId, first.text)
   }
 
   return (
@@ -704,6 +740,7 @@ export function Composer({
       onPageKey={onAskKey}
       onShiftTab={modes.length > 1 ? onShiftTab : undefined}
       onSend={onSend}
+      onSendNow={onSendNow}
       onStop={() => void stopChatTurn(sessionId)}
       onFiles={(files) => void addChatFiles(sessionId, files)}
       quoteSession={sessionId}

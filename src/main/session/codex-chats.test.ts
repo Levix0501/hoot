@@ -799,6 +799,30 @@ describe('a message', () => {
     expect(content().queued).toEqual([])
   })
 
+  it('holds a queued send during a turn, and Send now calls turn/start', async () => {
+    const { codex, chats, content } = await showConversation(HELLO)
+    void chats.send(ID, 'Go on.')
+    await after(150)
+    codex.begin('u1')
+    expect(await chats.send(ID, 'And this.', 'queue')).toBe('sent')
+    expect(codex.asked('turn/start')).toHaveLength(1)
+    expect(content().queued).toEqual(['And this.'])
+    void chats.steer(ID, 'And this.')
+    await after(150)
+    expect(codex.asked('turn/start')).toHaveLength(2)
+  })
+
+  it('leaves a queued message where Codex cannot steer this turn', async () => {
+    const { codex, chats, content } = await showConversation(HELLO)
+    void chats.send(ID, 'Go on.')
+    await after(150)
+    codex.begin('u1')
+    expect(await chats.send(ID, 'And this.', 'queue')).toBe('sent')
+    codex.answers.set('turn/start', () => new Error('cannot steer a compact turn'))
+    expect(await chats.steer(ID, 'And this.')).toBe('queued')
+    expect(content().queued).toEqual(['And this.'])
+  })
+
   it('has the pictures it names, also without a word', async () => {
     const { codex, chats } = await showConversation(HELLO)
     void chats.send(ID, withPictures('What is it?', ['/me/a shot.png']))

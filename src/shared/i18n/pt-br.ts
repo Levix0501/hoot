@@ -440,6 +440,8 @@ export const ptBR: Messages = {
     rewindUndone: 'O retrocesso foi desfeito porque chegou uma nova mensagem.',
     queued: 'Mensagens na fila',
     takeBack: 'Recuperar e editar',
+    sendNow: 'Enviar agora',
+    couldNotSendNow: 'Não foi possível enviar essa mensagem neste turno.',
     failed: 'Falhou',
     stopped: 'Interrompido',
     compacted: 'Conversa compactada',

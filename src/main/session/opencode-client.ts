@@ -13,7 +13,7 @@ export interface OpenCodeListener {
 /** A connection to a server of OpenCode's, which tells it what happens there. */
 export interface OpenCodeConnection {
   /** Has the server do something, or tell something; fails with an `OpenCodeError` where it does not. */
-  request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<Fields>
+  request(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: object): Promise<Fields>
   close(): void
 }
 

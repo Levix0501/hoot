@@ -418,6 +418,8 @@ export const ja: Messages = {
     rewindUndone: '新しいメッセージが届いたため、巻き戻しを元に戻しました。',
     queued: '順番待ちのメッセージ',
     takeBack: '取り消して編集',
+    sendNow: '今すぐ送信',
+    couldNotSendNow: 'そのメッセージをこのターンに送れませんでした。',
     failed: '失敗',
     stopped: '中断しました',
     compacted: '会話を圧縮しました',

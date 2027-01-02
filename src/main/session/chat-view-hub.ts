@@ -9,7 +9,9 @@ import {
   type ChatViewContent,
   type ChatViewEvent,
   type ChatViewRetraction,
+  type ChatViewSendHow,
   type ChatViewSendResult,
+  type ChatViewSteerResult,
   type ChatViewTool,
   type ChatViewUsage,
 } from '../../shared/chat-view'
@@ -224,8 +226,14 @@ export class ChatViewHub implements SessionChatViews {
     return this.underlying.setDraft(sessionId, text)
   }
 
-  send(sessionId: string, text: string): Promise<ChatViewSendResult> {
-    return this.underlying.send(sessionId, text)
+  send(sessionId: string, text: string, how?: ChatViewSendHow): Promise<ChatViewSendResult> {
+    return how === undefined || how === 'now'
+      ? this.underlying.send(sessionId, text)
+      : this.underlying.send(sessionId, text, how)
+  }
+
+  steer(sessionId: string, text: string): Promise<ChatViewSteerResult> {
+    return this.underlying.steer(sessionId, text)
   }
 
   retract(sessionId: string, text: string): Promise<ChatViewRetraction> {

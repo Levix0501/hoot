@@ -18,7 +18,9 @@ import {
   type ChatViewLimit,
   type ChatViewRow,
   type ChatViewRetraction,
+  type ChatViewSendHow,
   type ChatViewSendResult,
+  type ChatViewSteerResult,
   type ChatViewSettings,
   type ChatViewUsage,
   type ChatViewUsagePart,
@@ -496,7 +498,11 @@ export class OpenCodeChats implements SessionChats {
    * Sends a message as the terminal does: in the conversation it is on, or a
    * new one, to the agent and the model picked there.
    */
-  async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
+  async send(
+    sessionId: string,
+    text: string,
+    how: ChatViewSendHow = 'now',
+  ): Promise<ChatViewSendResult> {
     const link = this.links.get(sessionId)
     const connection = link?.host.connection
     if (link === undefined || connection == null) return 'refused'
@@ -534,13 +540,38 @@ export class OpenCodeChats implements SessionChats {
       if (wantedModel !== null) {
         await connection.request('POST', `${path}/model`, { model: wantedModel })
       }
-      const [to, body] = messageFor(link, command, words, pictures)
+      if (how === 'queue' && command !== null && this.stateOf(link).turn !== null) {
+        await waitWhile(() => this.stateOf(link).turn !== null)
+      }
+      const [to, body] = messageFor(link, command, words, pictures, how)
       await connection.request('POST', `${path}/${to}`, body)
       return 'sent'
     } catch (error) {
       console.error('OpenCode did not take a message:', error)
       return 'refused'
     }
+  }
+
+  async steer(sessionId: string, text: string): Promise<ChatViewSteerResult> {
+    const link = this.links.get(sessionId)
+    const page = link?.page
+    if (link === undefined || page == null || page.conversation === null) return 'refused'
+    const message = unread(page.read).findLast((each) => each.text === text)
+    if (message === undefined) {
+      if (this.stateOf(link).turn === null) {
+        return (await this.send(sessionId, text, 'now')) === 'sent' ? 'sent' : 'refused'
+      }
+      return 'refused'
+    }
+    const command = commandOf(picturesOf(text).text)
+    if (command !== null && command.name === COMPACT.name && this.stateOf(link).turn !== null) {
+      return 'queued'
+    }
+    const path = `${pathOf(page.conversation)}/inbox/${encodeURIComponent(message.id)}`
+    if ((await this.request(link.host, 'PATCH', path, { delivery: 'steer' })) === null) {
+      return 'queued'
+    }
+    return 'sent'
   }
 
   async retract(sessionId: string, text: string): Promise<ChatViewRetraction> {
@@ -793,7 +824,7 @@ export class OpenCodeChats implements SessionChats {
   /** Has a server do something, or tell something; `null` where it does not. */
   private async request(
     { connection }: Host,
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     body?: object,
     quiet = false,
@@ -1412,10 +1443,13 @@ function messageFor(
   command: ReturnType<typeof commandOf>,
   text: string,
   pictures: readonly string[],
+  how: ChatViewSendHow = 'now',
 ): [to: string, body: object] {
   const files = pictures.map((path) => ({ uri: pathToFileURL(path).href, name: basename(path) }))
   const more = files.length === 0 ? {} : { files }
-  if (command === null) return ['prompt', { text, ...more }]
+  const delivery =
+    how === 'queue' ? { delivery: 'queue' } : how === 'steer' ? { delivery: 'steer' } : {}
+  if (command === null) return ['prompt', { text, ...more, ...delivery }]
   const { name, rest } = command
   if (name === COMPACT.name) return ['compact', {}]
   if (commands.has(name)) return ['command', { name, text: rest, ...more }]
@@ -1424,6 +1458,6 @@ function messageFor(
   const skill = { id: name, mention: { start: 0, end: mention.length, text: mention } }
   return [
     'prompt',
-    { text: rest === '' ? mention : `${mention} ${rest}`, skills: [skill], ...more },
+    { text: rest === '' ? mention : `${mention} ${rest}`, skills: [skill], ...more, ...delivery },
   ]
 }

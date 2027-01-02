@@ -6,7 +6,9 @@ import type {
   ChatViewCommand,
   ChatViewEvent,
   ChatViewRetraction,
+  ChatViewSendHow,
   ChatViewSendResult,
+  ChatViewSteerResult,
 } from '../../shared/chat-view'
 import type { ArchivedSessionInfo, NewSessionOptions, SavedSessionInfo } from '../../shared/chats'
 import {
@@ -285,7 +287,12 @@ export interface HostFunctions {
   openChatView(sessionId: string, rows: number): void
   /** Unsubscribes this viewer from a session's chat view. */
   closeChatView(sessionId: string): void
-  sendChatViewMessage(sessionId: string, text: string): Promise<ChatViewSendResult>
+  sendChatViewMessage(
+    sessionId: string,
+    text: string,
+    how?: ChatViewSendHow,
+  ): Promise<ChatViewSendResult>
+  steerChatViewMessage(sessionId: string, text: string): Promise<ChatViewSteerResult>
   retractChatViewMessage(sessionId: string, text: string): Promise<ChatViewRetraction>
   stopChatView(sessionId: string): Promise<string>
   answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void

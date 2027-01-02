@@ -187,6 +187,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   if (view === undefined || tool === null) return null
   const { turn } = view.content
   const waiting = waitingMessages(view)
+  const works = turn !== null
 
   /** Whether a key is for what the agent asks, which has the keyboard, or is typed where no message is written. */
   const takesKey = (event: KeyboardEvent): boolean => {
@@ -343,8 +344,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
                   <Composer
                     session={session}
                     tool={tool}
-                    works={turn !== null}
-                    stopsByKey={turn !== null && asked === null}
+                    works={works}
+                    stopsByKey={works && asked === null}
                     onAskKey={takesFieldKey}
                   />
                 )}

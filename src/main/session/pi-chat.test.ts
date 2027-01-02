@@ -600,6 +600,29 @@ describe('a message', () => {
     expect(staysFrom(hoot, 'and test it')).toBe(true)
   })
 
+  it('holds a queued send until the turn ends, and Send now gives it to Pi', async () => {
+    const { hoot, pi, views } = await startChat()
+    expect(await hoot.send('Fix the bug')).toBe('sent')
+    await expect.poll(hoot.texts).toEqual(['user: Fix the bug'])
+    expect(await views.send(SESSION, 'and test it', 'queue')).toBe('sent')
+    await expect.poll(() => hoot.content().queued).toEqual(['and test it'])
+    expect(pi.given).toEqual(['Fix the bug'])
+    expect(await views.steer(SESSION, 'and test it')).toBe('sent')
+    await expect.poll(() => hoot.content().queued).toEqual([])
+    expect(pi.given).toEqual(['Fix the bug', 'and test it'])
+  })
+
+  it('gives Pi a steered send even while another message is queued', async () => {
+    const { hoot, pi, views } = await startChat()
+    expect(await hoot.send('Fix the bug')).toBe('sent')
+    await expect.poll(hoot.texts).toEqual(['user: Fix the bug'])
+    expect(await views.send(SESSION, 'later', 'queue')).toBe('sent')
+    await expect.poll(() => hoot.content().queued).toEqual(['later'])
+    expect(await views.send(SESSION, 'now please', 'steer')).toBe('sent')
+    await expect.poll(() => pi.given).toEqual(['Fix the bug', 'now please'])
+    expect(hoot.content().queued).toContain('later')
+  })
+
   it('waits no more once it was taken back in the terminal', async () => {
     const { hoot, pi } = await startChat()
     pi.take('Go')

@@ -409,6 +409,8 @@ export const zhTW: Messages = {
     rewindUndone: '對話裡有了新訊息，已取消回退。',
     queued: '排隊的訊息',
     takeBack: '收回來改',
+    sendNow: '立即傳送',
+    couldNotSendNow: '沒能把這則訊息送進目前這一輪。',
     failed: '失敗',
     stopped: '已中斷',
     compacted: '對話已壓縮',

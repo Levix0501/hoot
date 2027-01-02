@@ -18,7 +18,9 @@ import type {
   ChatViewCommand,
   ChatViewEvent,
   ChatViewRetraction,
+  ChatViewSendHow,
   ChatViewSendResult,
+  ChatViewSteerResult,
   ChatViewSettings,
   ChatViewStatus,
   ChatViewTool,
@@ -447,6 +449,7 @@ export const IpcChannel = {
   getChatViewDraft: 'chat-view:draft',
   setChatViewDraft: 'chat-view:set-draft',
   sendChatViewMessage: 'chat-view:send',
+  steerChatViewMessage: 'chat-view:steer',
   retractChatViewMessage: 'chat-view:retract',
   addChatViewPicture: 'chat-view:add-picture',
   stopChatView: 'chat-view:stop',
@@ -995,7 +998,13 @@ export interface HootApi {
   getChatViewDraft(sessionId: string): Promise<string | null>
   /** Puts a text there in place of what it has, and tells whether the agent took it. */
   setChatViewDraft(sessionId: string, text: string): Promise<boolean>
-  sendChatViewMessage(sessionId: string, text: string): Promise<ChatViewSendResult>
+  sendChatViewMessage(
+    sessionId: string,
+    text: string,
+    how?: ChatViewSendHow,
+  ): Promise<ChatViewSendResult>
+  /** Takes a queued message and puts it into the turn that is running. */
+  steerChatViewMessage(sessionId: string, text: string): Promise<ChatViewSteerResult>
   /** Takes back a message that the session's agent has yet to read, by what it says (see `SessionChats.retract`). */
   retractChatViewMessage(sessionId: string, text: string): Promise<ChatViewRetraction>
   /**

@@ -1,4 +1,10 @@
-import type { ChatViewAnswer, ChatViewAsk, ChatViewCommand } from '../shared/chat-view'
+import type {
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewCommand,
+  ChatViewSendHow,
+  ChatViewSteerResult,
+} from '../shared/chat-view'
 
 /** A picture a tool gave back, in base64. */
 export interface Picture {
@@ -8,8 +14,10 @@ export interface Picture {
 
 /** A session with an agent, as its terminal and Hoot's chat view work with it. */
 export interface Session {
-  /** Gives the agent a message, or a command to run, with any attached picture paths; tells whether it took it. */
-  send(text: string, pictures?: readonly string[]): Promise<boolean>
+  /** Gives the agent a message, or a command to run, with any attached picture paths; tells whether it took it. `how` omitted is `now`. */
+  send(text: string, pictures?: readonly string[], how?: ChatViewSendHow): Promise<boolean>
+  /** Puts a queued message into the turn that is running. */
+  steer?(text: string, pictures?: readonly string[]): Promise<ChatViewSteerResult>
   /** Takes back a message the agent has yet to read, by what it says: the last of those that say the same. Tells whether it did. */
   retract(text: string): Promise<boolean>
   /** Stops the turn that runs, and gives the messages the agent had yet to read. */

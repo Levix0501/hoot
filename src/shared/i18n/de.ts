@@ -428,6 +428,8 @@ export const de: Messages = {
       'Das Zurückspulen wurde rückgängig gemacht, da eine neue Nachricht hinzugekommen ist.',
     queued: 'Nachrichten in der Warteschlange',
     takeBack: 'Zurückholen und bearbeiten',
+    sendNow: 'Jetzt senden',
+    couldNotSendNow: 'Die Nachricht konnte nicht in diesen Zug gesendet werden.',
     failed: 'Fehlgeschlagen',
     stopped: 'Unterbrochen',
     compacted: 'Unterhaltung komprimiert',

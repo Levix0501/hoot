@@ -431,6 +431,8 @@ export const tr: Messages = {
     rewindUndone: 'Yeni bir mesaj geldiği için geri sarma geri alındı.',
     queued: 'Sıradaki mesajlar',
     takeBack: 'Geri al ve düzenle',
+    sendNow: 'Şimdi gönder',
+    couldNotSendNow: 'Bu ileti bu tura gönderilemedi.',
     failed: 'Başarısız',
     stopped: 'Kesildi',
     compacted: 'Konuşma özetlendi',

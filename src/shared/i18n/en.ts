@@ -475,6 +475,8 @@ export const en = {
     queued: 'Queued messages',
     /** To the box messages are written in. */
     takeBack: 'Take back and edit',
+    sendNow: 'Send now',
+    couldNotSendNow: 'Could not send that message into this turn.',
     failed: 'Failed',
     /** The user stopped the agent. */
     stopped: 'Interrupted',

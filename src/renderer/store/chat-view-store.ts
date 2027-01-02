@@ -14,6 +14,7 @@ import {
   type ChatViewEvent,
   type ChatViewNotice,
   type ChatViewRow,
+  type ChatViewSendHow,
   type ChatViewTool,
 } from '../../shared/chat-view'
 import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view-versions'
@@ -860,7 +861,12 @@ let lastMessage = 0
  * just `approved` that. Where they took the chat back, the agent goes back
  * there first.
  */
-export function sendChatMessage(sessionId: string, place = sessionId, approved = false): void {
+export function sendChatMessage(
+  sessionId: string,
+  place = sessionId,
+  approved = false,
+  how: ChatViewSendHow = 'now',
+): void {
   const { rewinds } = useChatViews.getState()
   const text = chatShown(place).trimEnd()
   if (text === '') return
@@ -872,14 +878,19 @@ export function sendChatMessage(sessionId: string, place = sessionId, approved =
     return
   }
   changeView(sessionId, (view) => {
-    const { status, asks } = view.content
+    const { status, asks, turn } = view.content
     // What is said in place of an answer, as what to change in its plan, the agent goes on with at once.
     const isAnswer = !approved && asks[0]?.agent === null
-    const waits = (status !== 'idle' && !isAnswer) || view.sending.length > 0
+    const waits =
+      how === 'steer'
+        ? false
+        : how === 'queue'
+          ? turn !== null && !isAnswer
+          : (status !== 'idle' && !isAnswer) || view.sending.length > 0
     const answered = isAnswer ? { ask: asks[0]!.id, answers: {} } : view.answered
     return { ...view, answered, sending: [...view.sending, { id, text, waits }] }
   })
-  withBox(sessionId, () => deliver(sessionId, { id, text }))
+  withBox(sessionId, () => deliver(sessionId, { id, text }, how))
 }
 
 /** Has a message no longer show as on its way. */
@@ -896,24 +907,79 @@ function endSending(sessionId: string, sent: number): void {
 async function deliver(
   sessionId: string,
   { id, text }: Pick<SendingMessage, 'id' | 'text'>,
+  how: ChatViewSendHow = 'now',
 ): Promise<void> {
-  const result = await api.sendChatViewMessage(sessionId, text).catch(() => 'refused' as const)
+  const result = await (
+    how === 'now'
+      ? api.sendChatViewMessage(sessionId, text)
+      : api.sendChatViewMessage(sessionId, text, how)
+  ).catch(() => 'refused' as const)
   if (result === 'sent') {
+    if (how === 'steer') {
+      const view = useChatViews.getState().views[sessionId]
+      if (view !== undefined && waitingMessages(view).some((message) => message.text === text)) {
+        endSending(sessionId, id)
+        toast.error(messages().chatView.couldNotSendNow)
+        return
+      }
+    }
     const { command, message } = ARRIVAL_MS
     setTimeout(() => endSending(sessionId, id), text.startsWith('/') ? command : message)
     return
   }
-  notSent(sessionId, { id, text })
+  notSent(sessionId, { id, text }, how)
 }
 
 /** A message that shows as on its way was not sent: it goes to the message box, which a toast says. */
-function notSent(sessionId: string, { id, text }: Pick<SendingMessage, 'id' | 'text'>): void {
+function notSent(
+  sessionId: string,
+  { id, text }: Pick<SendingMessage, 'id' | 'text'>,
+  how: ChatViewSendHow = 'now',
+): void {
   endSending(sessionId, id)
   setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n'))
-  const { couldNotSend, showTerminal } = messages().chatView
-  toast.error(couldNotSend, {
+  const { couldNotSend, couldNotSendNow, showTerminal } = messages().chatView
+  toast.error(how === 'steer' ? couldNotSendNow : couldNotSend, {
     action: { label: showTerminal, onClick: () => showChat(sessionId, false) },
   })
+}
+
+/**
+ * Puts a waiting message into the turn that is running. The card goes at
+ * once; one the agent reads just then stays gone, and one the host leaves
+ * queued shows again.
+ */
+export function sendWaitingNow(sessionId: string, text: string): void {
+  const view = useChatViews.getState().views[sessionId]
+  if (view === undefined) return
+  if (!waitingMessages(view).some((message) => message.canGo && message.text === text)) return
+  changeView(sessionId, (each) => ({ ...each, retracted: [...each.retracted, text] }))
+  withBox(sessionId, async () => {
+    const result = await api.steerChatViewMessage(sessionId, text).catch(() => 'refused' as const)
+    if (result === 'sent') await waitUntilUnreadGone(sessionId, text)
+    changeView(sessionId, (each) => {
+      const at = each.retracted.indexOf(text)
+      return at === -1 ? each : { ...each, retracted: each.retracted.toSpliced(at, 1) }
+    })
+    if (result === 'sent') return
+    const now = useChatViews.getState().views[sessionId]
+    const still = now !== undefined && waitingMessages(now).some((message) => message.text === text)
+    if (result === 'queued' || still) toast.error(messages().chatView.couldNotSendNow)
+  })
+}
+
+/** Whether a chat still has this text waiting, including one hidden as it is sent now. */
+function stillUnread({ content, sending }: ChatView, text: string): boolean {
+  return content.queued.includes(text) || sending.some((each) => each.waits && each.text === text)
+}
+
+/** Waits until a message sent now is no longer waiting, or until that wait is long enough. */
+async function waitUntilUnreadGone(sessionId: string, text: string): Promise<void> {
+  for (let waited = 0; waited < 2_000; waited += 30) {
+    const view = useChatViews.getState().views[sessionId]
+    if (view === undefined || !stillUnread(view, text)) return
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  }
 }
 
 /** Sends a message from where the user took a session's chat back to. Where the agent cannot go back there, all is as it was before. */

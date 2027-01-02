@@ -287,6 +287,23 @@ export type ChatViewSendResult =
   /** The text is in the agent's input box, which did not send it. */
   | 'unsent'
 
+/** How a send from the chat view is delivered while a turn runs. Omitted is `now`. */
+export type ChatViewSendHow = 'now' | 'queue' | 'steer'
+
+/** Whether a value is a send mode the chat view takes. */
+export function isChatViewSendHow(value: unknown): value is ChatViewSendHow {
+  return value === 'now' || value === 'queue' || value === 'steer'
+}
+
+/** What came of putting a queued message into the turn that is running. */
+export type ChatViewSteerResult =
+  /** The agent has the message, or will read it in this turn. */
+  | 'sent'
+  /** It is still waiting: the turn refused it, or the command must wait. */
+  | 'queued'
+  /** The session cannot take it. */
+  | 'refused'
+
 /** A command the agent takes as a message that starts with a slash. */
 export interface ChatViewCommand {
   name: string

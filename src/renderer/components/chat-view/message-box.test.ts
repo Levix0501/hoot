@@ -170,3 +170,34 @@ it('takes the picked file on Enter while the menu is open, and closes the menu o
   expect(onSend).not.toHaveBeenCalled()
   expect(useChatViews.getState().drafts[PLACE]).toBe('@src/app.ts @but')
 })
+
+it('sends now on Ctrl+Enter, and keeps the round button as Send or Stop', async () => {
+  const onSend = vi.fn<() => void>()
+  const onSendNow = vi.fn<() => void>()
+  render(
+    createElement(
+      MessageDock,
+      { tray: null } as { tray: ReactNode; children: ReactNode },
+      createElement(MessageBox, {
+        place: PLACE,
+        folder: FOLDER,
+        placeholder: 'Message',
+        listCommands: async () => [],
+        takesAllCommands: false,
+        works: true,
+        onSend,
+        onSendNow,
+        onStop: () => {},
+        onFiles: () => {},
+      }),
+    ),
+  )
+  const field = screen.getByTestId('chat-composer')
+  expect(screen.getByTestId('chat-stop')).toBeTruthy()
+  expect(screen.queryByTestId('chat-send-now')).toBeNull()
+  act(() => setChatDraft(PLACE, 'Later'))
+  await waitFor(() => expect(screen.getByTestId('chat-send')).toBeTruthy())
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
+  expect(onSendNow).toHaveBeenCalledOnce()
+  expect(onSend).not.toHaveBeenCalled()
+})

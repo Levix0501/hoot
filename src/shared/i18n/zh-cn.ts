@@ -409,6 +409,8 @@ export const zhCN: Messages = {
     rewindUndone: '对话里有了新消息，已撤销回退。',
     queued: '排队的消息',
     takeBack: '收回来改',
+    sendNow: '立即发送',
+    couldNotSendNow: '没能把这条消息送进当前这一轮。',
     failed: '失败',
     stopped: '已中断',
     compacted: '对话已压缩',

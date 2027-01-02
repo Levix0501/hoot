@@ -270,6 +270,7 @@ function fakeApi(
     openChatView: vi.fn<HostApi['openChatView']>(),
     closeChatView: vi.fn<HostApi['closeChatView']>(),
     sendChatViewMessage: vi.fn<HostApi['sendChatViewMessage']>(async () => 'refused'),
+    steerChatViewMessage: vi.fn<HostApi['steerChatViewMessage']>(async () => 'refused'),
     retractChatViewMessage: vi.fn<HostApi['retractChatViewMessage']>(async () => ({
       isBack: false,
       rest: '',

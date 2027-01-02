@@ -33,6 +33,10 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
       asked('send', ...given)
       return 'sent'
     },
+    steer: async (...given) => {
+      asked('steer', ...given)
+      return 'sent'
+    },
     retract: async (...given) => {
       asked('retract', ...given)
       return { isBack: true, rest: '' }

@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import * as acp from '@agentclientprotocol/sdk'
 import type { AcpSession } from '../shared/acp-session'
-import type { ChatViewAnswer, ChatViewAsk, ChatViewCommand } from '../shared/chat-view'
+import type {
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewCommand,
+  ChatViewSendHow,
+  ChatViewSteerResult,
+} from '../shared/chat-view'
 import { listOf, textOf } from '../shared/conversation-parts'
 import {
   deepSeekAnswer,
@@ -226,7 +232,7 @@ export class DeepSeekSession implements Session {
     for (const text of held) await this.send(text)
   }
 
-  async send(text: string): Promise<boolean> {
+  async send(text: string, _pictures?: readonly string[], how?: ChatViewSendHow): Promise<boolean> {
     if (!this.conversation.isOpen) {
       this.held.push(text)
       this.showWaiting()
@@ -249,6 +255,12 @@ export class DeepSeekSession implements Session {
     }
     await this.settled
     this.sent(this.id)
+    const busy = this.isPrompting || this.isRunning
+    if (how === 'queue' && busy) {
+      this.held.push(text)
+      this.showWaiting()
+      return true
+    }
     if (name !== undefined && isChoice(name)) {
       this.choose(name)
       return true
@@ -257,7 +269,7 @@ export class DeepSeekSession implements Session {
       this.agent.tell({ do: 'run', session: this.id, line: text })
       return true
     }
-    if (!this.isPrompting && !this.isRunning) void this.prompt(text)
+    if (!busy) void this.prompt(text)
     else if (this.hasPlugin) {
       this.agent.tell({ do: 'steer', session: this.id, message: randomUUID(), text })
     } else {
@@ -265,6 +277,37 @@ export class DeepSeekSession implements Session {
       this.showWaiting()
     }
     return true
+  }
+
+  async steer(text: string): Promise<ChatViewSteerResult> {
+    const at = this.held.lastIndexOf(text)
+    if (at !== -1) this.held.splice(at, 1)
+    else if (!(await this.retract(text))) return 'refused'
+    this.showWaiting()
+    if (!this.isPrompting && !this.isRunning) {
+      return (await this.send(text)) ? 'sent' : 'refused'
+    }
+    if (this.hasPlugin) {
+      this.agent.tell({ do: 'steer', session: this.id, message: randomUUID(), text })
+      return 'sent'
+    }
+    return this.fallbackSteer(text)
+  }
+
+  /** Stops the turn without giving the rest of the queue back, then sends this message. */
+  private async fallbackSteer(text: string): Promise<ChatViewSteerResult> {
+    const rest = this.held.splice(0)
+    this.showWaiting()
+    const stop = this.cameToRest
+    const restWait = new Promise<void>((resolve) => {
+      this.cameToRest = resolve
+    })
+    await this.agent.notify(acp.methods.agent.session.cancel, { sessionId: this.id })
+    if (this.conversation.turn !== null) await Promise.race([restWait, sleep(STOP_MS)])
+    this.cameToRest = stop
+    this.held.push(...rest)
+    this.showWaiting()
+    return (await this.send(text)) ? 'sent' : 'refused'
   }
 
   async retract(text: string): Promise<boolean> {

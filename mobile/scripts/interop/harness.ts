@@ -195,7 +195,9 @@ async function startHost(params: Json): Promise<Json> {
       calls.close.push([args[0] as string])
       hub.close(viewer, ...(args as [string]))
     },
-    sendChatViewMessage: async (...args: unknown[]) => chats.send(...(args as [string, string])),
+    sendChatViewMessage: async (...args: unknown[]) =>
+      chats.send(...(args as [string, string, ('now' | 'queue' | 'steer')?])),
+    steerChatViewMessage: async (...args: unknown[]) => chats.steer(...(args as [string, string])),
     retractChatViewMessage: async (...args: unknown[]) =>
       chats.retract(...(args as [string, string])),
     stopChatView: async (value: unknown) => chats.stop(value as string),

@@ -270,6 +270,19 @@ export const ja: Messages = {
     historyFailed: '以前のメッセージを読み込めませんでした。上キーでもう一度試してください。',
     waitsInTerminal: (agent) => `${agent} がターミナルで入力を待っています。`,
     showEarlier: '以前のメッセージを表示',
+    tasks: {
+      title: 'タスク',
+      allDone: 'すべてのタスクが完了しました',
+      progress: (done, total) => `${total} 件中 ${done} 件のタスクが完了`,
+      expand: 'タスクリストを表示',
+      collapse: 'タスクリストを隠す',
+      status: {
+        open: '未着手',
+        now: '進行中',
+        done: '完了',
+        dropped: 'スキップ',
+      },
+    },
     doing: {
       run: (what) => parts`${what} を実行中`,
       read: (what) => parts`${what} を読み取り中`,

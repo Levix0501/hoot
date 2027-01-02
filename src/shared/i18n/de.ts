@@ -279,6 +279,19 @@ export const de: Messages = {
       'Frühere Nachrichten konnten nicht geladen werden. Drücken Sie die Auf-Taste, um es erneut zu versuchen.',
     waitsInTerminal: (agent) => `${agent} wartet im Terminal auf Sie.`,
     showEarlier: 'Frühere Nachrichten anzeigen',
+    tasks: {
+      title: 'Aufgaben',
+      allDone: 'Alle Aufgaben erledigt',
+      progress: (done, total) => `${done} von ${total} Aufgaben erledigt`,
+      expand: 'Aufgabenliste anzeigen',
+      collapse: 'Aufgabenliste ausblenden',
+      status: {
+        open: 'Offen',
+        now: 'In Arbeit',
+        done: 'Erledigt',
+        dropped: 'Übersprungen',
+      },
+    },
     doing: {
       run: (what) => parts`${what} ausführen`,
       read: (what) => parts`${what} lesen`,

@@ -283,6 +283,19 @@ export const it: Messages = {
     historyFailed: 'Impossibile caricare i messaggi precedenti. Premi Su per riprovare.',
     waitsInTerminal: (agent) => `${agent} attende una tua risposta nel terminale.`,
     showEarlier: 'Mostra messaggi precedenti',
+    tasks: {
+      title: 'Attività',
+      allDone: 'Tutte le attività completate',
+      progress: (done, total) => `${done} di ${total} attività completate`,
+      expand: 'Mostra elenco attività',
+      collapse: 'Nascondi elenco attività',
+      status: {
+        open: 'Da fare',
+        now: 'In corso',
+        done: 'Completata',
+        dropped: 'Saltata',
+      },
+    },
     doing: {
       run: (what) => parts`Esegue ${what}`,
       read: (what) => parts`Legge ${what}`,

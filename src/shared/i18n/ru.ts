@@ -294,6 +294,19 @@ export const ru: Messages = {
     historyFailed: 'Не удалось загрузить более ранние сообщения. Нажмите «вверх», чтобы повторить.',
     waitsInTerminal: (agent) => `${agent} ждет вас в терминале.`,
     showEarlier: 'Показать более ранние сообщения',
+    tasks: {
+      title: 'Дела',
+      allDone: 'Все дела выполнены',
+      progress: (done, total) => `Выполнено ${done} из ${total} дел`,
+      expand: 'Показать список дел',
+      collapse: 'Скрыть список дел',
+      status: {
+        open: 'Ожидает',
+        now: 'В работе',
+        done: 'Готово',
+        dropped: 'Пропущено',
+      },
+    },
     doing: {
       run: (what) => parts`Выполняет ${what}`,
       read: (what) => parts`Читает ${what}`,

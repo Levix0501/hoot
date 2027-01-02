@@ -262,6 +262,19 @@ export const zhTW: Messages = {
     historyFailed: '無法載入更早的訊息。按向上鍵再試一次。',
     waitsInTerminal: (agent) => `${agent} 正在終端機中等你回應。`,
     showEarlier: '顯示更早的訊息',
+    tasks: {
+      title: '任務',
+      allDone: '任務已全部完成',
+      progress: (done, total) => `已完成 ${done}/${total} 項任務`,
+      expand: '展開任務列表',
+      collapse: '收起任務列表',
+      status: {
+        open: '待辦',
+        now: '進行中',
+        done: '已完成',
+        dropped: '已跳過',
+      },
+    },
     doing: {
       run: (what) => parts`執行 ${what}`,
       read: (what) => parts`讀取 ${what}`,

@@ -102,9 +102,20 @@ function Picture({ element }: { element: Element }) {
 }
 
 /** The box of a task, with a tick in it once that is done, and a dot while it is being done, which is `mixed`. */
-export function TaskBox({ checked }: { checked: boolean | 'mixed' }) {
+export function TaskBox({
+  checked,
+  className,
+}: {
+  checked: boolean | 'mixed'
+  className?: string
+}) {
   return (
-    <span className="chat-task" role="checkbox" aria-checked={checked} aria-disabled>
+    <span
+      className={cn('chat-task', className)}
+      role="checkbox"
+      aria-checked={checked}
+      aria-disabled
+    >
       {checked === true && <Icon icon={Tick02Icon} strokeWidth={3} />}
     </span>
   )

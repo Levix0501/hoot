@@ -284,6 +284,20 @@ export const en = {
     historyFailed: 'Could not load earlier messages. Press Up to try again.',
     waitsInTerminal: (agent: string) => `${agent} is waiting for you in the terminal.`,
     showEarlier: 'Show earlier messages',
+    /** The agent's current checklist, docked over the message box. */
+    tasks: {
+      title: 'Tasks',
+      allDone: 'All tasks completed',
+      progress: (done: number, total: number) => `${done} of ${total} tasks completed`,
+      expand: 'Show task list',
+      collapse: 'Hide task list',
+      status: {
+        open: 'Pending',
+        now: 'In progress',
+        done: 'Completed',
+        dropped: 'Skipped',
+      },
+    },
     /** What the agent is doing, to `what`: a command, a file, what it looks for or the like. */
     doing: {
       run: <T>(what: T) => parts`Run ${what}`,

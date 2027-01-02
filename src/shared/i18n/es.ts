@@ -281,6 +281,19 @@ export const es: Messages = {
       'No se pudieron cargar los mensajes anteriores. Pulsa Arriba para intentarlo de nuevo.',
     waitsInTerminal: (agent) => `${agent} te espera en la terminal.`,
     showEarlier: 'Mostrar mensajes anteriores',
+    tasks: {
+      title: 'Tareas',
+      allDone: 'Todas las tareas completadas',
+      progress: (done, total) => `${done} de ${total} tareas completadas`,
+      expand: 'Mostrar lista de tareas',
+      collapse: 'Ocultar lista de tareas',
+      status: {
+        open: 'Pendiente',
+        now: 'En curso',
+        done: 'Completada',
+        dropped: 'Omitida',
+      },
+    },
     doing: {
       run: (what) => parts`Ejecutando ${what}`,
       read: (what) => parts`Leyendo ${what}`,

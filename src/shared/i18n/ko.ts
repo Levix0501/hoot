@@ -268,6 +268,19 @@ export const ko: Messages = {
     historyFailed: '이전 메시지를 불러오지 못했습니다. 위쪽 화살표를 눌러 다시 시도하세요.',
     waitsInTerminal: (agent) => `${agent}이(가) 터미널에서 응답을 기다리고 있습니다.`,
     showEarlier: '이전 메시지 보기',
+    tasks: {
+      title: '작업',
+      allDone: '모든 작업 완료',
+      progress: (done, total) => `${total}개 중 ${done}개 작업 완료`,
+      expand: '작업 목록 보기',
+      collapse: '작업 목록 숨기기',
+      status: {
+        open: '대기',
+        now: '진행 중',
+        done: '완료',
+        dropped: '건너뜀',
+      },
+    },
     doing: {
       run: (what) => parts`${what} 실행 중`,
       read: (what) => parts`${what} 읽는 중`,

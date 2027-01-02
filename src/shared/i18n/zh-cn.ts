@@ -262,6 +262,19 @@ export const zhCN: Messages = {
     historyFailed: '无法加载更早的消息。按上方向键重试。',
     waitsInTerminal: (agent) => `${agent} 正在终端里等待你处理。`,
     showEarlier: '显示更早的消息',
+    tasks: {
+      title: '任务',
+      allDone: '任务已全部完成',
+      progress: (done, total) => `已完成 ${done}/${total} 项任务`,
+      expand: '展开任务列表',
+      collapse: '收起任务列表',
+      status: {
+        open: '待办',
+        now: '进行中',
+        done: '已完成',
+        dropped: '已跳过',
+      },
+    },
     doing: {
       run: (what) => parts`运行 ${what}`,
       read: (what) => parts`读取 ${what}`,

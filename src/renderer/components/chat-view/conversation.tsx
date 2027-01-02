@@ -12,6 +12,7 @@ import {
 import type {
   ChatViewAnswer,
   ChatViewAsk,
+  ChatViewItem,
   ChatViewStatus,
   ChatViewTool,
   PlanMode,
@@ -520,6 +521,7 @@ export function Conversation({
   sessionId,
   tool,
   view,
+  items,
   rewound,
   folder,
   asked,
@@ -532,6 +534,8 @@ export function Conversation({
   sessionId: string
   tool: ChatViewTool
   view: ChatView
+  /** What the tool's rows show as, read once by the chat view. */
+  items: readonly ChatViewItem[]
   /** Whether the user took it back to where it ends. */
   rewound: boolean
   folder: string
@@ -565,9 +569,7 @@ export function Conversation({
     if (first !== undefined) setOlder(first)
     showEarlier(sessionId)
   }, [sessionId, rows])
-  const reader = CHAT_READERS[tool]
   const isBusy = status !== 'idle'
-  const items = useMemo(() => reader.items(rows ?? [], isBusy), [reader, rows, isBusy])
   const shown = useMemo(() => withSteps([], items), [items])
   const versions = useMemo(() => planVersions(items), [items])
 

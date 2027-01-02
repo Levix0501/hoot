@@ -283,6 +283,19 @@ export const tr: Messages = {
     historyFailed: 'Önceki iletiler yüklenemedi. Yeniden denemek için Yukarı tuşuna basın.',
     waitsInTerminal: (agent) => `${agent} terminalde sizi bekliyor.`,
     showEarlier: 'Önceki mesajları göster',
+    tasks: {
+      title: 'Görevler',
+      allDone: 'Tüm görevler tamamlandı',
+      progress: (done, total) => `${total} görevden ${done} tanesi tamamlandı`,
+      expand: 'Görev listesini göster',
+      collapse: 'Görev listesini gizle',
+      status: {
+        open: 'Bekliyor',
+        now: 'Sürüyor',
+        done: 'Tamamlandı',
+        dropped: 'Atlandı',
+      },
+    },
     doing: {
       run: (what) => parts`${what} çalıştırılıyor`,
       read: (what) => parts`${what} okunuyor`,

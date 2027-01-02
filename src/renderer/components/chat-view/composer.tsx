@@ -84,7 +84,7 @@ export function isAlone({ shiftKey, altKey, metaKey, ctrlKey }: KeyboardEvent): 
 
 /** What is clicked for its own sake, rather than to write in the message. */
 const OWN_CLICK =
-  'button, a[href], [role="link"], input, textarea, [contenteditable], label, [data-chat-find]'
+  'button, a[href], [role="link"], input, textarea, [contenteditable], label, [data-chat-find], [data-chat-tasks]'
 
 /** Whether a click is on something that takes it, so the page leaves the keyboard there. */
 export function takesOwnClick(target: EventTarget | null): boolean {

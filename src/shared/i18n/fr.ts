@@ -288,6 +288,19 @@ export const fr: Messages = {
       'Impossible de charger les messages précédents. Appuyez sur Haut pour réessayer.',
     waitsInTerminal: (agent) => `${agent} vous attend dans le terminal.`,
     showEarlier: 'Afficher les messages précédents',
+    tasks: {
+      title: 'Tâches',
+      allDone: 'Toutes les tâches sont terminées',
+      progress: (done, total) => `${done} tâches sur ${total} terminées`,
+      expand: 'Afficher la liste des tâches',
+      collapse: 'Masquer la liste des tâches',
+      status: {
+        open: 'À faire',
+        now: 'En cours',
+        done: 'Terminée',
+        dropped: 'Ignorée',
+      },
+    },
     doing: {
       run: (what) => parts`Exécute ${what}`,
       read: (what) => parts`Lit ${what}`,

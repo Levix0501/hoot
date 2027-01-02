@@ -292,6 +292,19 @@ export const ptBR: Messages = {
       'Não foi possível carregar mensagens anteriores. Pressione Cima para tentar de novo.',
     waitsInTerminal: (agent) => `${agent} está aguardando você no terminal.`,
     showEarlier: 'Mostrar mensagens anteriores',
+    tasks: {
+      title: 'Tarefas',
+      allDone: 'Todas as tarefas concluídas',
+      progress: (done, total) => `${done} de ${total} tarefas concluídas`,
+      expand: 'Mostrar lista de tarefas',
+      collapse: 'Ocultar lista de tarefas',
+      status: {
+        open: 'Pendente',
+        now: 'Em andamento',
+        done: 'Concluída',
+        dropped: 'Ignorada',
+      },
+    },
     doing: {
       run: (what) => parts`Executando ${what}`,
       read: (what) => parts`Lendo ${what}`,

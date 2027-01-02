@@ -11,8 +11,9 @@ import {
 } from 'react'
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
-import { firstAsk } from '../../lib/chat-readers'
+import { CHAT_READERS, firstAsk } from '../../lib/chat-readers'
 import { useLasting } from '../../lib/lasting'
+import { liveTaskList } from '../../lib/live-tasks'
 import { useMessages } from '../../lib/messages'
 import { pastesFiles } from '../../lib/pasted-file'
 import { isSubmitKey, isTypingOrOverlayTarget, isUndoKey } from '../../lib/shortcuts'
@@ -43,6 +44,7 @@ import { ChatSessionProvider, type ChatSession } from './chat-session'
 import type { AskAnswer } from './choices'
 import { Composer, composes, isAlone, rewrite, takesOwnClick } from './composer'
 import { Conversation } from './conversation'
+import { DockedTaskList } from './docked-task-list'
 import type { ChatFindHandle } from './find-bar'
 import { MessageDock } from './message-dock'
 import { Notices } from './notice'
@@ -143,6 +145,14 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     const said = now.length === 0 ? [] : (rows ?? []).filter(({ role }) => role === 'notice')
     return unsaidNotices(now, said)
   }, [now, rows])
+  const isBusy = (view?.content.status ?? 'idle') !== 'idle'
+  // Read once, for both the conversation and the task card over the message box.
+  const items = useMemo(
+    () => (tool === null ? [] : CHAT_READERS[tool].items(rows ?? [], isBusy)),
+    [tool, rows, isBusy],
+  )
+  const hasPendingTurn = view?.sending.some(({ waits }) => !waits) ?? false
+  const liveTasks = useMemo(() => liveTaskList(items, { hasPendingTurn }), [items, hasPendingTurn])
   const waitsElsewhere = useLasting(
     view?.content.status === 'waiting' && asks.length === 0,
     UNKNOWN_ASK_MS,
@@ -310,6 +320,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           sessionId={id}
           tool={tool}
           view={view}
+          items={items}
           rewound={rewind !== undefined && view !== told}
           folder={folder}
           asked={asked}
@@ -330,6 +341,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
               >
                 <Notices notices={notices} />
               </div>
+              {liveTasks !== null && <DockedTaskList sessionId={id} tasks={liveTasks} />}
               <MessageDock
                 behind={
                   waiting.length > 0 ? (

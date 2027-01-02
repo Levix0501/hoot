@@ -189,7 +189,8 @@ describe('runCommand', () => {
           ),
           env: { SystemRoot: systemRoot },
         },
-        20_000,
+        // Cold PowerShell on a loaded Windows runner has taken over 20 s.
+        60_000,
       )
       // With what it wrote, which says why when PowerShell fails.
       const { code, timedOut, output } = result

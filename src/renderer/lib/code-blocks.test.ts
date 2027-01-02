@@ -46,6 +46,17 @@ describe('codeBlock', () => {
     expect(codeBlock('bash', '', false)).toMatchObject({ kind: 'code', text: '' })
   })
 
+  it('takes Mermaid fences as diagrams, without the end of their last line', () => {
+    expect(codeBlock('mermaid', 'flowchart LR\n  A --> B\n', false)).toEqual({
+      kind: 'mermaid',
+      text: 'flowchart LR\n  A --> B',
+    })
+    expect(codeBlock('Mermaid', 'pie\n  "Dogs": 3\n\n', false)).toEqual({
+      kind: 'mermaid',
+      text: 'pie\n  "Dogs": 3',
+    })
+  })
+
   it('has commands for PowerShell where that is the shell', () => {
     expect(codeBlock('powershell', 'Get-Item a\n', true)).toEqual({
       kind: 'command',

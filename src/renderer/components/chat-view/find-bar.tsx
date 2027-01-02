@@ -419,7 +419,7 @@ export function useChatFind({
       end.current?.leave()
       const root = scroller.current
       if (root === null) return
-      await waitFor(() => revealMounted(root, match.itemId, match.stepId), REVEAL_MS, root)
+      await waitFor(() => revealMounted(root, match.itemId, match.stepId, query), REVEAL_MS, root)
       if (
         !mountedRef.current ||
         seq !== seqRef.current ||

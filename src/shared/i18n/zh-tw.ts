@@ -418,6 +418,16 @@ export const zhTW: Messages = {
       unnamed: '表格',
       couldNotSave: '無法儲存表格。',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: '檢視原始碼',
+      showDiagram: '檢視圖表',
+      enlarge: '放大檢視',
+      downloadSvg: '下載 SVG',
+      unnamed: '圖表',
+      invalid: '無法繪製圖表',
+      couldNotSave: '無法儲存圖表。',
+    },
     callouts: {
       note: '說明',
       tip: '提示',

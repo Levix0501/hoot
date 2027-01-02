@@ -439,6 +439,16 @@ export const tr: Messages = {
       unnamed: 'Tablo',
       couldNotSave: 'Tablo kaydedilemedi.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Kodu göster',
+      showDiagram: 'Diyagramı göster',
+      enlarge: 'Büyüt',
+      downloadSvg: 'SVG İndir',
+      unnamed: 'Diyagram',
+      invalid: 'Diyagram gösterilemedi',
+      couldNotSave: 'Diyagram kaydedilemedi.',
+    },
     callouts: {
       note: 'Not',
       tip: 'İpucu',

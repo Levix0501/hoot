@@ -44,7 +44,7 @@ export async function copyPicture(picture: ChatPicture): Promise<boolean> {
 
 /** What a picture is to be saved as: the name of its file, if it is one's, with the extension of what it is now. */
 export function nameToSave({ path, name }: ChatPicture, type: string, unnamed: string): string {
-  const stem = path === null ? unnamed : name.replace(/\.[^.]*$/, '')
+  const stem = (path === null && name === '' ? unnamed : name).replace(/\.[^.]*$/, '')
   const extension = issueMediaExtension(type)
   return extension === null ? stem : `${stem}.${extension}`
 }

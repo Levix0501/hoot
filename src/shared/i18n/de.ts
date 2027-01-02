@@ -436,6 +436,16 @@ export const de: Messages = {
       unnamed: 'Tabelle',
       couldNotSave: 'Die Tabelle konnte nicht gespeichert werden.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Code anzeigen',
+      showDiagram: 'Diagramm anzeigen',
+      enlarge: 'Vergrößern',
+      downloadSvg: 'SVG herunterladen',
+      unnamed: 'Diagramm',
+      invalid: 'Diagramm konnte nicht dargestellt werden',
+      couldNotSave: 'Das Diagramm konnte nicht gespeichert werden.',
+    },
     callouts: {
       note: 'Hinweis',
       tip: 'Tipp',

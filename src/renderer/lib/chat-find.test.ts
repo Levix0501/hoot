@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ToolCall, ToolPart, Thought } from '../../shared/chat-view'
 import { en } from '../../shared/i18n/en'
 import {
   MAX_MATCHES,
+  MERMAID_REVEAL_EVENT,
   countInText,
   findQuery,
   foldedMatchesOf,
@@ -11,6 +12,7 @@ import {
   keepActiveIndex,
   outerScrollTarget,
   pickInitialIndex,
+  revealMermaidMatches,
   revealMounted,
   revealRange,
   scanChatFind,
@@ -467,5 +469,110 @@ describe('scroll targets', () => {
     root.querySelector('[data-find-step="other"]')!.append(emptyDiff)
     expect(revealMounted(root, 's1', 'target')).toBe(true)
     expect(revealMounted(root, 's1', 'other')).toBe(false)
+  })
+})
+
+const mermaidCard = (source: string, extra = ''): string =>
+  `<div data-find-mermaid="" ${extra}><pre data-find-mermaid-source="" hidden aria-hidden="true">${source}</pre></div>`
+
+describe('find in Mermaid diagrams', () => {
+  it('counts matches in the hidden source of diagram cards in strict document order', () => {
+    const root = mount(`
+      <div data-find-item="p1">
+        <p>needle before</p>
+        ${mermaidCard('flowchart LR\n  A[needle] --> B[needle]')}
+        <p>needle after</p>
+        ${mermaidCard('flowchart LR\n  C[other] --> D')}
+      </div>
+      <div data-find-item="s1" data-open>
+        <div data-find-step="use1" data-open>
+          ${mermaidCard('flowchart LR\n  A[needle] --> B')}
+        </div>
+        <div hidden>${mermaidCard('flowchart LR\n  A[needle] --> B')}</div>
+      </div>
+    `)
+    const { matches } = scanChatFind({ root, query: 'needle' })
+    expect(
+      matches.map(({ kind, itemId, stepId, occurrence }) => [kind, itemId, stepId, occurrence]),
+    ).toEqual([
+      ['dom', 'p1', null, 0],
+      ['folded', 'p1', null, 1],
+      ['folded', 'p1', null, 2],
+      ['dom', 'p1', null, 3],
+      ['folded', 's1', 'use1', 0],
+    ])
+  })
+
+  it('asks only matching diagram cards to show their source, and waits for them to flip', () => {
+    const root = mount(`
+      <div data-find-item="p1">
+        ${mermaidCard('flowchart LR\n  A[needle] --> B', 'id="one"')}
+        ${mermaidCard('flowchart LR\n  C[other] --> D', 'id="two"')}
+      </div>
+    `)
+    const [one, two] = [
+      root.querySelector<HTMLElement>('#one')!,
+      root.querySelector<HTMLElement>('#two')!,
+    ]
+    const asked = vi.fn<() => void>()
+    one.addEventListener(MERMAID_REVEAL_EVENT, () => {
+      asked()
+      one.removeAttribute('data-find-mermaid')
+    })
+    two.addEventListener(MERMAID_REVEAL_EVENT, () => asked())
+    expect(revealMermaidMatches(root, 'missing')).toBe(false)
+    expect(asked).not.toHaveBeenCalled()
+    // A plain prose item is open already, as it has no closed panel.
+    expect(revealMounted(root, 'p1', null, 'needle')).toBe(true)
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(one.hasAttribute('data-find-mermaid')).toBe(false)
+    expect(two.hasAttribute('data-find-mermaid')).toBe(true)
+  })
+
+  it('waits for a matching diagram card that has not switched yet', () => {
+    const root = mount(
+      `<div data-find-item="p1">${mermaidCard('flowchart LR\n  A[needle] --> B')}</div>`,
+    )
+    const one = root.querySelector<HTMLElement>('[data-find-mermaid]')!
+    const heard = vi.fn<() => void>()
+    one.addEventListener(MERMAID_REVEAL_EVENT, heard)
+    expect(revealMounted(root, 'p1', null, 'needle')).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(1)
+    one.removeAttribute('data-find-mermaid')
+    expect(revealMounted(root, 'p1', null, 'needle')).toBe(true)
+  })
+
+  it('keeps waiting on a closed item', () => {
+    const root = mount(`
+      <div data-find-item="plan" data-closed>
+        ${mermaidCard('flowchart LR\n  A[needle] --> B')}
+      </div>
+    `)
+    expect(revealMounted(root, 'plan', null, 'needle')).toBe(false)
+  })
+
+  it('asks a pending-load Mermaid card whose source matches to stay in source view', () => {
+    const root = mount(`
+      <div data-find-item="plan" data-open>
+        <div data-find-mermaid-pending="" id="pending">
+          <pre><code>flowchart LR\n  A[needle] --> B</code></pre>
+        </div>
+        <div data-find-mermaid-pending="" id="other">
+          <pre><code>flowchart LR\n  C[unrelated] --> D</code></pre>
+        </div>
+      </div>
+    `)
+    const pending = root.querySelector<HTMLElement>('#pending')!
+    const other = root.querySelector<HTMLElement>('#other')!
+    const asked = vi.fn<() => void>()
+    pending.addEventListener(MERMAID_REVEAL_EVENT, () => {
+      asked()
+      pending.removeAttribute('data-find-mermaid-pending')
+    })
+    other.addEventListener(MERMAID_REVEAL_EVENT, asked)
+    expect(revealMounted(root, 'plan', null, 'needle')).toBe(true)
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(pending.hasAttribute('data-find-mermaid-pending')).toBe(false)
+    expect(other.hasAttribute('data-find-mermaid-pending')).toBe(true)
   })
 })

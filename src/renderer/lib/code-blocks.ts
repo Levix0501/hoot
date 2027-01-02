@@ -12,6 +12,8 @@ export type CodeBlock =
       /** The file whose code it is, where it says that instead. */
       file: string | null
     }
+  /** A Mermaid diagram, to draw from its source where it says that. */
+  | { kind: 'mermaid'; text: string }
 
 const SHELLS = new Set(['bash', 'sh', 'shell', 'zsh', 'fish', 'ksh'])
 const POWERSHELLS = new Set(['powershell', 'pwsh', 'ps1'])
@@ -46,6 +48,7 @@ export function codeBlock(says: string, code: string, isWindows: boolean): CodeB
     return { kind: 'command', text, language: 'ps1' }
   }
   if (TEXTS.has(language)) return { kind: 'code', text, language: null, file: null }
+  if (language === 'mermaid') return { kind: 'mermaid', text }
   const file = /[./\\]/.test(says) ? fileMention(says) : null
   return { kind: 'code', text, language: says, file: file?.path ?? null }
 }

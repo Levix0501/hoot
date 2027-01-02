@@ -449,6 +449,16 @@ export const ptBR: Messages = {
       unnamed: 'Tabela',
       couldNotSave: 'Não foi possível salvar a tabela.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Mostrar código',
+      showDiagram: 'Mostrar diagrama',
+      enlarge: 'Ampliar',
+      downloadSvg: 'Baixar SVG',
+      unnamed: 'Diagrama',
+      invalid: 'Não foi possível renderizar o diagrama',
+      couldNotSave: 'Não foi possível salvar o diagrama.',
+    },
     callouts: {
       note: 'Nota',
       tip: 'Dica',

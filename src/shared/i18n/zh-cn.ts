@@ -418,6 +418,16 @@ export const zhCN: Messages = {
       unnamed: '表格',
       couldNotSave: '无法保存此表格。',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: '查看源码',
+      showDiagram: '查看图表',
+      enlarge: '放大查看',
+      downloadSvg: '下载 SVG',
+      unnamed: '图表',
+      invalid: '无法渲染图表',
+      couldNotSave: '无法保存图表。',
+    },
     callouts: {
       note: '说明',
       tip: '提示',

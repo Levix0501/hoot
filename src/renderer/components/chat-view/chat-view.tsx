@@ -13,6 +13,7 @@ import {
 import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
 import { isAgentTool } from '../../lib/call-words'
+import type { ChatPicture } from '../../lib/chat-pictures'
 import { CHAT_READERS, firstAsk } from '../../lib/chat-readers'
 import { useLasting } from '../../lib/lasting'
 import { liveTaskList } from '../../lib/live-tasks'
@@ -192,9 +193,45 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     return null
   }, [activeSubagent, tool, rows, isBusy])
   const inSubagent = openSubagentCall !== null
+  /** The address of the picture that is shown large. */
+  const [large, setLarge] = useState<string | null>(null)
+  /** The diagram shown large, with the address it is at. */
+  const [diagram, setDiagram] = useState<{ src: string; picture: ChatPicture } | null>(null)
+  /** The address of the diagram shown large: kept through the fade-out, revoked as another comes or the chat goes. */
+  const diagramUrl = useRef<string | null>(null)
+  const showDiagram = useCallback(
+    (svgXml: string) => {
+      const url = URL.createObjectURL(new Blob([svgXml], { type: 'image/svg+xml' }))
+      const previous = diagramUrl.current
+      diagramUrl.current = url
+      if (previous !== null) URL.revokeObjectURL(previous)
+      setDiagram({
+        src: url,
+        picture: { src: url, name: chatView.diagram.unnamed, path: null },
+      })
+      setLarge(url)
+    },
+    [chatView.diagram.unnamed],
+  )
+  useEffect(
+    () => () => {
+      if (diagramUrl.current !== null) {
+        URL.revokeObjectURL(diagramUrl.current)
+        diagramUrl.current = null
+      }
+    },
+    [],
+  )
   const chat = useMemo(
-    (): ChatSession => ({ id, tool: toolId, folder, writes: writes && !inSubagent, showTable }),
-    [id, toolId, folder, writes, inSubagent, showTable],
+    (): ChatSession => ({
+      id,
+      tool: toolId,
+      folder,
+      writes: writes && !inSubagent,
+      showTable,
+      showDiagram,
+    }),
+    [id, toolId, folder, writes, inSubagent, showTable, showDiagram],
   )
 
   // What it named before it made that is there once it is done.
@@ -203,14 +240,14 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     if (isIdle) findNamedFilesAgain(id)
   }, [isIdle, id])
 
-  /** The address of the picture that is shown large. */
-  const [large, setLarge] = useState<string | null>(null)
   const isLarge = large !== null
   // Those that come meanwhile, too.
   const pictures = useMemo(
     () => (isLarge && rows !== null ? picturesInChat(id) : []),
     [isLarge, rows, id],
   )
+  /** The diagram shown large is alone, with no arrows to the pictures of the chat. */
+  const diagramPictures = useMemo(() => (diagram === null ? [] : [diagram.picture]), [diagram])
 
   // As its pane becomes the focused one, and where what had the keyboard here gave way to something else.
   const shown = useRef<string>(null)
@@ -418,7 +455,12 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
           </div>
         </Arrivals>
       </ChatMenu>
-      <PictureViewer session={chat} pictures={pictures} src={large} onShow={setLarge} />
+      <PictureViewer
+        session={chat}
+        pictures={diagram !== null && large === diagram.src ? diagramPictures : pictures}
+        src={large}
+        onShow={setLarge}
+      />
       <TableViewer session={chat} html={table} onClose={() => showTable(null)} />
     </ChatSessionProvider>
   )

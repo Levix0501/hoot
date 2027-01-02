@@ -241,7 +241,10 @@ function Viewer({
               own?.glides &&
                 'transition-[width,height,translate] duration-200 ease-out motion-reduce:transition-none',
               !isWhole && 'cursor-grab active:cursor-grabbing',
-              view.scale >= PIXELS_FROM && '[image-rendering:pixelated]',
+              // SVG diagrams stay sharp zoomed in, as vector images.
+              view.scale >= PIXELS_FROM &&
+                !src.startsWith('blob:') &&
+                '[image-rendering:pixelated]',
             )}
             style={{
               ...(size !== null && {

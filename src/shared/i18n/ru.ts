@@ -453,6 +453,16 @@ export const ru: Messages = {
       unnamed: 'Таблица',
       couldNotSave: 'Не удалось сохранить таблицу.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Показать код',
+      showDiagram: 'Показать диаграмму',
+      enlarge: 'Увеличить',
+      downloadSvg: 'Скачать SVG',
+      unnamed: 'Диаграмма',
+      invalid: 'Не удалось отобразить диаграмму',
+      couldNotSave: 'Не удалось сохранить диаграмму.',
+    },
     callouts: {
       note: 'Примечание',
       tip: 'Совет',

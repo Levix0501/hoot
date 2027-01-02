@@ -128,6 +128,7 @@ function Options({
         {options.map(({ label, preview }, index) => {
           if (preview === null) return null
           const [, says = '', code = preview] = FENCED.exec(preview) ?? []
+          const block = codeBlock(says, code, false)
           return (
             <pre
               key={label}
@@ -138,7 +139,7 @@ function Options({
               )}
               data-user-text=""
             >
-              <Code text={code} language={codeBlock(says, code, false).language} />
+              <Code text={code} language={'language' in block ? block.language : null} />
             </pre>
           )
         })}

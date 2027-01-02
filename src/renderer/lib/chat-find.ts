@@ -481,6 +481,41 @@ const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TITLE'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
+/** What a Mermaid card shown as a diagram listens for to switch to its source. */
+export const MERMAID_REVEAL_EVENT = 'hoot:find-reveal-mermaid'
+
+/** The source a Mermaid card keeps, whether shown as a diagram or still loading. */
+function mermaidSourceOf(card: Element): string {
+  if (card.hasAttribute('data-find-mermaid')) {
+    return card.querySelector('[data-find-mermaid-source]')?.textContent ?? ''
+  }
+  return card.querySelector('code')?.textContent ?? card.textContent ?? ''
+}
+
+/** The Mermaid cards under `scope` whose diagram is shown or pending load and whose source contains lowercased `needle`. */
+function mermaidCardsMatching(scope: ParentNode, needle: string): HTMLElement[] {
+  const cards: HTMLElement[] = []
+  if (needle === '') return cards
+  for (const card of scope.querySelectorAll<HTMLElement>(
+    '[data-find-mermaid], [data-find-mermaid-pending]',
+  )) {
+    if (card.closest('[hidden], [aria-hidden="true"], [inert]') !== null) continue
+    if (mermaidSourceOf(card).toLowerCase().includes(needle)) cards.push(card)
+  }
+  return cards
+}
+
+/**
+ * Has every Mermaid card under `scope` whose source matches `query` switch to
+ * its source view, so that find can highlight the match in its text. Returns
+ * whether any card was asked to.
+ */
+export function revealMermaidMatches(scope: Element, query: string): boolean {
+  const cards = mermaidCardsMatching(scope, findQuery(query))
+  for (const card of cards) card.dispatchEvent(new CustomEvent(MERMAID_REVEAL_EVENT))
+  return cards.length > 0
+}
+
 function shouldSkip(element: Element): boolean {
   if (IGNORED_TAGS.has(element.tagName) || element.namespaceURI === SVG_NS) return true
   return element.matches(SKIP_SELECTOR)
@@ -673,8 +708,31 @@ function appendText(state: WalkState, node: Text): void {
   run.lastCollapsedSpace = collapsedLast
 }
 
+/** Counts matches in a diagram card's hidden source at its place in the document order. */
+function addMermaidMatches(state: WalkState, source: Element): void {
+  flushRun(state)
+  const count = occurrencesIn((source.textContent ?? '').toLowerCase(), state.needle).length
+  if (count === 0) return
+  const key = unitKey(state.itemId, state.stepId)
+  let occurrence = state.counts.get(key) ?? 0
+  for (let each = 0; each < count; each += 1) {
+    if (state.matches.length >= state.limit) {
+      state.capped = true
+      state.stopped = true
+      break
+    }
+    state.matches.push({ kind: 'folded', itemId: state.itemId, stepId: state.stepId, occurrence })
+    occurrence += 1
+  }
+  state.counts.set(key, occurrence)
+}
+
 function walkElement(state: WalkState, element: Element): void {
   if (state.stopped) return
+  if (element.hasAttribute('data-find-mermaid-source')) {
+    addMermaidMatches(state, element)
+    return
+  }
   if (shouldSkip(element)) return
   const tag = element.tagName
   if (tag === 'BR' || tag === 'HR') {
@@ -830,8 +888,13 @@ export function findStepElement(root: ParentNode, stepId: string): HTMLElement |
   return null
 }
 
-/** Whether what was folded away for `itemId` and `stepId` has opened into the DOM. */
-export function revealMounted(root: Element, itemId: string, stepId: string | null): boolean {
+/** Whether what was folded away for `itemId` and `stepId` has opened into the DOM, and any Mermaid card matched by `query` shows its source. */
+export function revealMounted(
+  root: Element,
+  itemId: string,
+  stepId: string | null,
+  query = '',
+): boolean {
   const item = findItemElement(root, itemId)
   if (item === null) return false
   let scope: Element = item
@@ -841,7 +904,7 @@ export function revealMounted(root: Element, itemId: string, stepId: string | nu
     if (step === null) return false
     if (!step.hasAttribute('data-open') && !step.hasAttribute('data-disabled')) return false
     scope = step
-  } else if (!item.hasAttribute('data-open')) {
+  } else if (item.hasAttribute('data-closed')) {
     return false
   }
   for (const host of scope.querySelectorAll('diffs-container')) {
@@ -849,7 +912,8 @@ export function revealMounted(root: Element, itemId: string, stepId: string | nu
       return false
     }
   }
-  return true
+  revealMermaidMatches(scope, query)
+  return mermaidCardsMatching(scope, findQuery(query)).length === 0
 }
 
 /* -------------------------------------------------------------------------- */

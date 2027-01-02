@@ -439,6 +439,16 @@ export const es: Messages = {
       unnamed: 'Tabla',
       couldNotSave: 'No se pudo guardar la tabla.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Mostrar código',
+      showDiagram: 'Mostrar diagrama',
+      enlarge: 'Ampliar',
+      downloadSvg: 'Descargar SVG',
+      unnamed: 'Diagrama',
+      invalid: 'No se pudo representar el diagrama',
+      couldNotSave: 'No se pudo guardar el diagrama.',
+    },
     callouts: {
       note: 'Nota',
       tip: 'Consejo',

@@ -426,6 +426,16 @@ export const ja: Messages = {
       unnamed: '表',
       couldNotSave: '表を保存できませんでした。',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'コードを表示',
+      showDiagram: '図を表示',
+      enlarge: '拡大表示',
+      downloadSvg: 'SVG をダウンロード',
+      unnamed: '図',
+      invalid: '図を表示できませんでした',
+      couldNotSave: '図を保存できませんでした。',
+    },
     callouts: {
       note: 'メモ',
       tip: 'ヒント',

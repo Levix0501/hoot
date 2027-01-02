@@ -424,6 +424,16 @@ export const ko: Messages = {
       unnamed: '표',
       couldNotSave: '표를 저장할 수 없습니다.',
     },
+    diagram: {
+      title: 'Mermaid',
+      showCode: '코드 보기',
+      showDiagram: '다이어그램 보기',
+      enlarge: '크게 보기',
+      downloadSvg: 'SVG 다운로드',
+      unnamed: '다이어그램',
+      invalid: '다이어그램을 표시할 수 없습니다',
+      couldNotSave: '다이어그램을 저장할 수 없습니다.',
+    },
     callouts: {
       note: '참고',
       tip: '팁',

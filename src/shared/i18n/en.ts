@@ -474,6 +474,19 @@ export const en = {
       unnamed: 'Table',
       couldNotSave: 'Could not save the table.',
     },
+    /** What can be done with a Mermaid diagram. */
+    diagram: {
+      title: 'Mermaid',
+      showCode: 'Show code',
+      showDiagram: 'Show diagram',
+      enlarge: 'Enlarge',
+      downloadSvg: 'Download SVG',
+      /** What a diagram is called that is shown large, or saved. */
+      unnamed: 'Diagram',
+      /** Said in the card header when the diagram syntax could not be rendered. */
+      invalid: 'Could not render diagram',
+      couldNotSave: 'Could not save the diagram.',
+    },
     /** The kinds of quotes that stand out from the text, as GitHub's Markdown has them. */
     callouts: {
       note: 'Note',

@@ -13,6 +13,8 @@ export interface ChatSession {
   writes: boolean
   /** Shows a table large, by its HTML (see `TableViewer`). */
   showTable: (html: string) => void
+  /** Shows a Mermaid diagram large, by its standalone SVG (see `PictureViewer`). */
+  showDiagram: (svgXml: string) => void
 }
 
 const Context = createContext<ChatSession | null>(null)

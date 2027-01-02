@@ -1,0 +1,19 @@
+.chat-mermaid .pele {
+  --pele-bg: var(--mermaid-bg, var(--card));
+  --pele-fg: var(--foreground);
+  --pele-fg-on-light: #1f1f1f;
+  --pele-fg-on-dark: #f5f5f5;
+  --pele-muted: var(--muted-foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-surface: var(--secondary);
+  --pele-surface-alt: var(--accent);
+  --pele-border: color-mix(in srgb, var(--foreground) 24%, transparent);
+  --pele-accent: var(--chart-2);
+  --pele-critical: var(--destructive);
+}
+
+.chat-mermaid svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

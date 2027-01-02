@@ -1080,6 +1080,8 @@ describe('a message that waits', () => {
     expect(waitingTexts()).toEqual(['First', 'Third'])
     waitFor(['First', 'Third'])
     await vi.waitFor(() => expect(waitingTexts()).toEqual(['First', 'Third']))
+    // The retraction comes off once the host has taken the message off the queue, and with it the box's work ends.
+    await vi.waitFor(() => expect(view().retracted).toEqual([]))
   })
 
   it('comes back on the cards where the host leaves it queued', async () => {

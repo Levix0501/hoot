@@ -1,5 +1,167 @@
 # hoot
 
+## 0.11.0
+
+### Minor Changes
+
+- [`485adae`](https://github.com/Levix0501/hoot/commit/485adae32e99ccdb57e66de3e0e76149a1ad22b4) - Agents are listed in an order you drag, by the pointer or by keys, and new sessions start with the first; one dialog makes and changes them, each with a model of any provider its harness can run, and every harness you install brings an agent by itself.
+
+- [`c34571b`](https://github.com/Levix0501/hoot/commit/c34571b5ee42f4ee154a1aca6e553dfa3ec78f64) - Antigravity CLI sessions now run over the Agent Client Protocol (`agy acp`) and show as chats by default, with streaming thoughts, tool cards, file diffs, images, slash commands and permission approvals.
+
+- [`e5e58ae`](https://github.com/Levix0501/hoot/commit/e5e58ae8d30f278ab41c52074e63e08af6c13f38) - Antigravity CLI's questions now show as pickable cards in the chat: choose from its options or write your own answer, and the agent goes on with what you picked.
+
+- [`479ae81`](https://github.com/Levix0501/hoot/commit/479ae815edd0a815d1c1e70cde04a0638c86bc15) - Appearance settings show the themes as small pictures, keep the fonts of the interface and of code apart, and set their sizes on a slider.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - When something an agent left running in the background ends, fails or reports, its chat says so on a line with the command or the subagent, so that it is clear why the agent goes on.
+
+- [`9b19e17`](https://github.com/Levix0501/hoot/commit/9b19e17cbb82aed41271f187a99f56117c8b2ae4) - The chat message box folds the branch, changes, context usage, memory and terminal toggle into a tray beneath it, lets you change models, effort and permission modes mid-session or take back waiting messages, and starts new sessions directly from the box with computer, project and branch or worktree choices above it.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - A chat moves with its agent at work: a light goes over the step it is at, which shows as soon as the agent begins to write it, and the end of the chat says what the agent is at and for how long, with about how many tokens a thought of Claude Code has so far, then how long its turn took.
+
+- [`2f697c3`](https://github.com/Levix0501/hoot/commit/2f697c35b1a723bef7167940912ce914a65bb233) - On Windows, the installer now lets you choose the folder Hoot is installed in, and updates keep it there.
+
+- [`e5e6285`](https://github.com/Levix0501/hoot/commit/e5e62852bff79f064b9dc4b2794d40b1c95af8b8) - A Claude Code session can be shown as a chat instead of its terminal, and back again at any moment, even while it works, with the switch below it or ⌘⇧J (Ctrl+Shift+J on Windows and Linux); it takes Claude Code 2.1.339 or later.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - In a chat, blocks of code have their language, line numbers, and buttons to copy them and to wrap their lines, commands can be opened in a terminal, tables can be shown large, copied as Markdown or saved as CSV, and callouts, task lists and pictures of this computer are drawn as such.
+
+- [`cc8e525`](https://github.com/Levix0501/hoot/commit/cc8e525a756a231285153e156ec8e3792257b1f4) - A Codex session can be shown as a chat, too, as a Claude Code session can; it takes Codex 0.178.0 or later, and is not on Windows yet.
+
+- [`7b21f03`](https://github.com/Levix0501/hoot/commit/7b21f0391f9ce18711abb2e582d530533f8bd7f9) - In a session chat, Up and Down in the message box recall messages you already sent, and Down past the latest brings back the draft you were writing.
+
+- [`db43419`](https://github.com/Levix0501/hoot/commit/db434195dbf087962554f80ddca4a2dd6814ecf4) - Appearance settings have a font and a size for content as well, that is for chats, tasks, Markdown files and skills, and each font there comes with a sample of it.
+
+- [`7493f84`](https://github.com/Levix0501/hoot/commit/7493f841c80bbb125ea4d1253ae9f5c704a5b3be) - DeepSeek Harness joins the agents: Hoot installs, updates and uninstalls it, runs it on the DeepSeek account or key it has or on your providers, and shows its sessions as chats.
+
+- [`07531f4`](https://github.com/Levix0501/hoot/commit/07531f40c358c095a872dc6f1a2baa378f5f219c) - Type @ in the message box of a chat or a new session to name a file or a folder of the project: pick it from the list, where Tab goes into a folder, and it shows in the message by its icon and name.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - The files an agent names in a chat have their icons, show what is in them while the pointer rests on them, and open beside the chat with a click; links have the icon of their site, for which Hoot asks Google by the site's name alone.
+
+- [`1d4dcb3`](https://github.com/Levix0501/hoot/commit/1d4dcb300d1ac7f9c8dc4e91c8cf02ad40dc340d) - Your own messages in a chat show the files they name by their icons and names as well, to look into and open, and set links, commands and code apart from the text.
+
+- [`488d334`](https://github.com/Levix0501/hoot/commit/488d334a4b7e7e70f031d6e6d951429e33e1e092) - Press Cmd+F (Ctrl+F on Windows and Linux) in a session chat to find text across messages, code blocks, diffs, and collapsed steps, plans, and summaries.
+
+- [`db43419`](https://github.com/Levix0501/hoot/commit/db434195dbf087962554f80ddca4a2dd6814ecf4) - Unless set otherwise, the interface is 13 pixels in size now, and code 12, the same in files, diffs and chats; they can be set from 11 to 16 and from 8 to 24.
+
+- [`133ddf5`](https://github.com/Levix0501/hoot/commit/133ddf573da6fdfa49593d1861c1e261714b8fd6) - Settings open on a new General page, where the language is picked now.
+
+- [`2841dce`](https://github.com/Levix0501/hoot/commit/2841dced2f81da309080e71b97ae795c144b90a8) - Point at a message of yours in a chat to see when it was sent, copy it, or take the conversation back to before it: the message goes into the message box, to be changed and sent anew, and until then a click, or ⌘Z (Ctrl+Z on Windows and Linux), has all of it back; your files stay as they are.
+
+- [`fea7156`](https://github.com/Levix0501/hoot/commit/fea7156c5ee0ae2b236e2ca7e446383f570e2619) - Grok Build joins the agents: Hoot installs, updates and uninstalls it, runs it on the Grok account or key it has or on your providers, and shows its sessions as chats.
+
+- [`de1a3ee`](https://github.com/Levix0501/hoot/commit/de1a3ee2deeb23eefdccc172b0b4a6415cbe7052) - Installing, updating and uninstalling Claude Code, Codex and the others has a settings page of its own, Harnesses, which also shows the providers each can run.
+
+- [`d9837ec`](https://github.com/Levix0501/hoot/commit/d9837ecb463fbc8e3337791ed80fccc2a3f5e1e5) - Browser tabs show HTML files on this computer, with their styles, scripts and pictures: type a file's path in the address bar or paste the file there, or have an agent open it with `hoot browser open`.
+
+- [`83facc5`](https://github.com/Levix0501/hoot/commit/83facc569080b537b04c7997b3b0b8ef5e486ebd) - Show the agent's live task checklist in a collapsible card with a segmented progress bar above the message box, updating automatically across turns and rewinds.
+
+- [`0691764`](https://github.com/Levix0501/hoot/commit/06917642eef9006f8a47010e977e6fff4a618de9) - The window has a new look, with new colors in both appearances, and the main area lies on a card.
+
+- [`6ab0dc0`](https://github.com/Levix0501/hoot/commit/6ab0dc07e0820747f71ca4cf7473fe1b924fef8f) - Hoot and its phone app have new icons, those of Hugeicons.
+
+- [`8f4f452`](https://github.com/Levix0501/hoot/commit/8f4f4522128f39caa4b0841512708ef9e971bb4c) - Hovering a file name in a chat no longer shows a preview card; click the name to open the file.
+
+- [`80a5c64`](https://github.com/Levix0501/hoot/commit/80a5c647f5daafa2dd843bb966bcb0d27b80fca1) - An OpenCode session can be shown as a chat, too, as Claude Code and Codex sessions can.
+
+- [`b828e96`](https://github.com/Levix0501/hoot/commit/b828e96adb2aa3156c03e3a25a76ccb359233a43) - A Pi session can be shown as a chat, too, as Claude Code, Codex and OpenCode sessions can.
+
+- [`713a526`](https://github.com/Levix0501/hoot/commit/713a526fa598d7f531adbdfa214b3d6e1d5640bd) - A chat shows the pictures the agent's tools give back, such as a screenshot it took or read, right where it got them; a click on any picture of a chat shows it large.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - The pictures of a chat show small beside the step that gave them, and large over the whole window, to zoom in, copy, save, or go through all those of the chat; a button adds one to the message box, or drag it there.
+
+- [`b75d064`](https://github.com/Levix0501/hoot/commit/b75d064c8d5521d6b92fe2daf05ed41a396bbc62) - A plan the agent asks you to approve is part of the conversation instead of a card over it: edit it there, approve it in the permission mode you pick, or write under it what to change, and a new version shows what changed in it.
+
+- [`ce3e95d`](https://github.com/Levix0501/hoot/commit/ce3e95df7f754a1d7e40496c300b14b3d5814cc1) - The projects' tabs and the button that adds a project left the top of the window for one list, which opens from the project's name at the top of the sidebar: type to find a project, drag them into another order, or create one.
+
+- [`3126f1d`](https://github.com/Levix0501/hoot/commit/3126f1d60b7a9e026c6631cb6f71137243e8582e) - Providers open in the same dialog as agents, where nothing changes until you save; you can delete one while agents use it, which then ask for another model, and make an agent on one as soon as you have added it.
+
+- [`abb9f99`](https://github.com/Levix0501/hoot/commit/abb9f99728cbe9017c9b0a056b4fd24c4d0e5141) - What the agent asks in a chat is part of the conversation instead of a card over it: go through its answers with the arrow keys and pick one with Enter, or write a message instead, and what you answered stays with each question.
+
+- [`78f8f1b`](https://github.com/Levix0501/hoot/commit/78f8f1b15442e4c3523a6c5cdbae80c040ec13cc) - While an agent is working, Enter queues a follow-up on the stacked cards, and Send now on a card puts that message into the turn that is running.
+
+- [`f30a0a2`](https://github.com/Levix0501/hoot/commit/f30a0a2dde8fc4a6afaf9b202e956d1f9acaa74a) - Select text in what an agent wrote in a chat to quote it in the message box; a click on a quote goes back to that text and lights it up.
+
+- [`693afe7`](https://github.com/Levix0501/hoot/commit/693afe7ad84cb0a76005b8c75fd7601167b9d074) - The tabs beside a session can take all the room: with the new button in the window's top row, or by dragging the handle between the two far enough to the left.
+
+- [`de7d874`](https://github.com/Levix0501/hoot/commit/de7d87418f243d32dcfc5c7ab0e87040eed851dc) - An agent's session has the left side of the window to itself, and files, web pages, changes and terminals open beside it in a right panel of tabs and split panes: drag the handle between the two to resize them.
+
+- [`35adfa8`](https://github.com/Levix0501/hoot/commit/35adfa85b0ca54511ae6029479305727ef5eaab9) - While the tabs have all the room, the session stays at the start of the window's top row: a click on it shows it in their place, and the small button next to it puts the two side by side again.
+
+- [`f66db6c`](https://github.com/Levix0501/hoot/commit/f66db6c87f92e0d4a28704c42fd59a4407f9edc5) - The title of an agent's session is in the window's top row, above the session, and a click on it opens the session's menu; the button at the end of the row shows and hides the tabs on the right.
+
+- [`b520f35`](https://github.com/Levix0501/hoot/commit/b520f350fa0aa318107b5f8db220a2ee9fa03003) - The sidebar lists a project's sessions by branch: each branch is a title over its sessions, whose rows show the agent's icon without the mark of its provider, and at their end a light while there is something to tell.
+
+- [`72b1291`](https://github.com/Levix0501/hoot/commit/72b12911af65209c93c3f0473bd716275ef1ec22) - Settings now open in a centered dialog with a maximum width instead of replacing the workspace, avoiding excessive side whitespace on wide screens.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - The steps of a chat show what they came to by their kind: all files changed at once with their names, the pages a search found as links, to-dos as a checklist, and what a subagent answered at the step that started it.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - A chat keeps what the agent does between two of its texts on one line: while it works, the step it is at, by what its command is for where it says so or else by the command it runs or the file it is about, then once it is done all that it did, such as "Read price.ts, cart.ts · Ran 3 commands", or what its command is for where it ran alone and says so; a click opens the steps, each by what its command is for where it says so, else by what it did, with its command card, changes and what came of it, the end of a long output first.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - A step of a chat opens into a card below its line, which stays where it is; what is long scrolls inside of the card, and a command can be opened in a terminal beside the chat, ready to run.
+
+- [`b12dc10`](https://github.com/Levix0501/hoot/commit/b12dc10e351f68a2ca98a4c2e5f1ae49ba53ca65) - Subagents appear as standalone single-row cards in chats with their live status, model, tool count and elapsed time, and clicking one opens its task, steps and reply in place.
+
+- [`32d5f42`](https://github.com/Levix0501/hoot/commit/32d5f42bd80821b327898e52ee97cfa33dfe54e8) - The tabs beside a session are in the window's top row, and the file tree is inside the page of a file, next to the file, also where the panes are split.
+
+- [`e859d09`](https://github.com/Levix0501/hoot/commit/e859d09069661c5ac2c03d778c9265ae261f53a9) - New task, Tasks and Scheduled are no longer tabs: their rows in the sidebar open them with all the room beside it, and a click on a session brings it back with its tabs as they were.
+
+- [`605999f`](https://github.com/Levix0501/hoot/commit/605999fb8f0403a13a8299bd5de3fc9434c36984) - Appearance settings have a font and a size for terminals as well; unless set otherwise, terminals have the font of code and stay at 14 pixels.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - A chat shows what the agent thinks among its steps, as it thinks it; Claude Code sums that up in the sessions Hoot starts, unless your own settings say whether to with `showThinkingSummaries`.
+
+- [`2c4fffd`](https://github.com/Levix0501/hoot/commit/2c4fffd98c99074223115b2ebc42835473b7009f) - What an agent thinks in another language than that of Hoot can be translated with a button at its step, by the session's own agent and provider.
+
+- [`cf25a66`](https://github.com/Levix0501/hoot/commit/cf25a66ce2804ea7ae568bfc063f85c0112494c1) - Each finished assistant turn that changes files now shows a summary card listing the touched files and line counts, and clicking a file jumps directly to it in Changes or the editor.
+
+- [`eef2f96`](https://github.com/Levix0501/hoot/commit/eef2f96129a747b17996d216bce9682f946ccab7) - A chat shows what the agent warns of in its terminal, too, such as a memory file over its limit, a hook that failed or a request it is about to try again, and has what went wrong in red.
+
+- [`391dbfc`](https://github.com/Levix0501/hoot/commit/391dbfc2345e1fa3e5ebbafa614c5ede78c98ee5) - A narrow window no longer squeezes everything it holds: the file tree makes way first, then the session or the tabs beside it, whichever is not in use, then the sidebar, and the button of each brings it back over the page or in its place.
+
+- [`8c32010`](https://github.com/Levix0501/hoot/commit/8c32010a7523b8c1967e43ea4b91f35afec80836) - A chat with at least four of your messages has a mark for each at its left, those in sight brighter; point at one to see the message and how its answer starts, click it to go there, or drag along them.
+
+### Patch Changes
+
+- [`b686433`](https://github.com/Levix0501/hoot/commit/b68643301d617eee2862d3aecea60e6512ffc8ad) - Back and Forward, drawn as chevrons now, are above the right end of the sidebar, and next to its button while it is closed.
+
+- [`d130211`](https://github.com/Levix0501/hoot/commit/d13021190855e8de046f8cc57edf02852026ad4e) - A new browser tab whose first address was stopped, or led to a download, opens the next one typed in it.
+
+- [`9e1f739`](https://github.com/Levix0501/hoot/commit/9e1f7395de9d6f62c9ed14aaaf7a9110cda81b71) - On Windows, a Claude Code session can now be shown as a chat, with its switch between the terminal and the chat.
+
+- [`44dd0fb`](https://github.com/Levix0501/hoot/commit/44dd0fb3bbe657b7aed934c9af35ddd04fb8be88) - A question or a dialog that opens over another one dims it, as it does the window.
+
+- [`41b619a`](https://github.com/Levix0501/hoot/commit/41b619afd9cb2f6f27e583365385f04f4f85408e) - A browser tab says why a page could not be opened, instead of showing it blank.
+
+- [`5ebe63a`](https://github.com/Levix0501/hoot/commit/5ebe63a52910cfd539fc71d65dd498a415ceabfb) - After you close the dialog that adds a computer, or delete an archived session, what you type no longer goes to the terminal behind the settings.
+
+- [`50356f4`](https://github.com/Levix0501/hoot/commit/50356f40635441df2651e17e3cd30cdb430d8311) - Going from one session to another, and coming back to Hoot from another app, no longer takes up a little more memory each time.
+
+- [`3d8b680`](https://github.com/Levix0501/hoot/commit/3d8b68009bcbadb4160d87b00f37652685ba7ab7) - In Simplified Chinese, a provider is called 供应商 instead of 提供商.
+
+- [`d7089aa`](https://github.com/Levix0501/hoot/commit/d7089aae0c8bd75bdd7a9f8374f9f102ecef4511) - Plain text is drawn in the regular weight of its font everywhere, so that Chinese and Korean on macOS are no longer as heavy as emphasized text.
+
+- [`f7a250b`](https://github.com/Levix0501/hoot/commit/f7a250b1b17146ae55118d022f2f024f1e967ef3) - Lists, pages, documents, code and conversations fade out at their edges as they scroll, instead of being cut off there.
+
+- [`92e531b`](https://github.com/Levix0501/hoot/commit/92e531b27862e53b3b38963cf3e67a5493be380e) - Every scrollbar, the terminal's too, now stays in sight: a 6px pill in the middle of its room with no track, faint at rest and darker while the pointer is on it, and no wider on hover.
+
+- [`61c7dbf`](https://github.com/Levix0501/hoot/commit/61c7dbfa9add9eb102e8cf6b42af55f596fe86de) - Every scrollbar, the terminal's too, looks the same now: it shows while something is scrolled, and grows wider while the pointer is at its track.
+
+- [`44aca07`](https://github.com/Levix0501/hoot/commit/44aca07e7794ec747e8d8883c5c3f802cb7f9f7d) - The Computers and Browser settings take the look of the General and Appearance pages.
+
+- [`50324f0`](https://github.com/Levix0501/hoot/commit/50324f0d1b8abe1ab3a2a1b46d7079a4775ee9ee) - Dragging the edge of the sidebar or of the file panel stays smooth beside a long document, where it used to stutter.
+
+- [`b06bb29`](https://github.com/Levix0501/hoot/commit/b06bb29571c0b9cec8cca18155faa64c102df4b5) - Switches grow and shrink with the interface's font size, instead of their knob leaving its track.
+
+- [`50356f4`](https://github.com/Levix0501/hoot/commit/50356f40635441df2651e17e3cd30cdb430d8311) - On macOS, the text of a new terminal no longer starts out heavier and turns thinner once you come back to it.
+
+- [`d3661cd`](https://github.com/Levix0501/hoot/commit/d3661cdc6c03331f27a0c426147a571808a72e78) - After you click the button of a notice, what you type goes to what the button opened, instead of to where you were before.
+
+- [`3bf82b8`](https://github.com/Levix0501/hoot/commit/3bf82b8ef45280054706649afaba5d6cf4d1698d) - Tooltips look like the menus, show as soon as the pointer is on a button everywhere, and are no longer in the way of what is under them.
+
+- [`c372649`](https://github.com/Levix0501/hoot/commit/c37264986c7b98d60cff34154d6e5df69cb0bec6) - A browser tab whose page has no title goes by the page's address, instead of by the title of the page before it.
+
+- [`cb09035`](https://github.com/Levix0501/hoot/commit/cb09035a5332d3af5946a803c516d36a79a93209) - The settings dialog is wider and taller on tall windows, and the pages in it keep their content in one centered column with room on each side.
+
+- [`f38cf36`](https://github.com/Levix0501/hoot/commit/f38cf36e2a1bb6da7793fac47fc0dfd298bdb3b8) - Hoot's window opens at 1280 × 820 pixels, or smaller on a small screen, and can be made as small as 480 × 600.
+
 ## 0.10.0
 
 ### Minor Changes

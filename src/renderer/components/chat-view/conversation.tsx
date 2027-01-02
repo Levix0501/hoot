@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import type {
@@ -33,6 +34,7 @@ import { useMessages } from '../../lib/messages'
 import { planVersions, type PlanVersion } from '../../lib/plan-changes'
 import { doingOf, endsInWords, withSteps, type ShownItem } from '../../lib/steps'
 import { TEXT_COLORS } from '../../lib/text-colors'
+import { TURN_CHANGES_TAIL, turnChangesMap, type TurnChanges } from '../../lib/turn-changes'
 import { cn } from '../../lib/utils'
 import {
   answerChat,
@@ -62,6 +64,7 @@ import { Prose } from './prose'
 import { Questions, type QuestionsAsk } from './questions'
 import { Steps } from './steps'
 import { SubagentCards } from './subagent'
+import { TurnChangesCard } from './turn-changes'
 
 /** How many messages of the user's a conversation has before a rail beside it is of use. */
 const RAIL_FROM = 4
@@ -433,6 +436,7 @@ const Items = memo(function Items({
   elsewhere,
   sends,
   findReveal,
+  turnChanges,
   onOpenSubagent,
 }: {
   items: readonly ShownItem[]
@@ -454,10 +458,12 @@ const Items = memo(function Items({
   sends: boolean
   /** A match find stepped to in one of these items, passed only to that one. */
   findReveal: FindReveal | null
+  /** Per-turn changed-file summaries keyed by the item id they precede. */
+  turnChanges?: ReadonlyMap<string, TurnChanges>
   onOpenSubagent: (callId: string) => void
 }) {
   const said = sends ? items.length : items.findLastIndex(({ kind }) => kind === 'message')
-  return items.map((item, index) => {
+  const renderItem = (item: ShownItem, index: number) => {
     const isOver = index < said
     const reveal = findReveal !== null && findReveal.itemId === item.id ? findReveal : null
     switch (item.kind) {
@@ -500,7 +506,16 @@ const Items = memo(function Items({
           />
         )
     }
+  }
+  const out: ReactNode[] = []
+  items.forEach((item, index) => {
+    const summary = turnChanges?.get(item.id)
+    if (summary !== undefined) out.push(<TurnChangesCard key={summary.id} turn={summary} />)
+    out.push(renderItem(item, index))
   })
+  const tail = turnChanges?.get(TURN_CHANGES_TAIL)
+  if (tail !== undefined) out.push(<TurnChangesCard key={tail.id} turn={tail} />)
+  return out
 })
 
 /** Whether an item tells how a turn ended. */
@@ -679,6 +694,11 @@ export function Conversation({
   }, [sessionId, questions, keptAs, answers])
   const aside = plan === null && questions === null ? asked : null
   const sends = view.sending.length > 0
+  const turnChanges = useMemo(
+    () =>
+      turnChangesMap(listed, folder, !isBusy && !isAnswering && !sends && listedAfter.length === 0),
+    [listed, folder, isBusy, isAnswering, sends, listedAfter.length],
+  )
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
   /** What items the conversation has, for the text that folds away. */
   const findModels = useMemo(() => {
@@ -826,6 +846,7 @@ export function Conversation({
               elsewhere={waitsElsewhere}
               sends={sends}
               findReveal={find.findReveal}
+              turnChanges={turnChanges}
               onOpenSubagent={onOpenSubagent}
             />
             {answer !== null && (

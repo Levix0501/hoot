@@ -357,6 +357,16 @@ export const zhTW: Messages = {
       silentFor: (time) => `已 ${time}沒有新輸出`,
     },
     took: (time) => `耗時 ${time}`,
+    turnChanges: {
+      editedFiles: (count) => `已編輯 ${count} 個檔案`,
+      editedFile: (name) => `已編輯 ${name}`,
+      createdFile: (name) => `已建立 ${name}`,
+      deletedFile: (name) => `已刪除 ${name}`,
+      viewChanges: '檢視變更',
+      openFile: '開啟檔案',
+      showMoreFiles: (count) => `再顯示 ${count} 個檔案`,
+      collapseFiles: '收合檔案',
+    },
     background: {
       done: '背景工作結束',
       failed: '背景工作失敗',

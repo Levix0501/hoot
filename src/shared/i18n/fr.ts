@@ -384,6 +384,17 @@ export const fr: Messages = {
       silentFor: (time) => `rien de nouveau depuis ${time}`,
     },
     took: (time) => `Durée\u00a0: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => (count === 1 ? '1 fichier modifié' : `${count} fichiers modifiés`),
+      editedFile: (name) => `${name} modifié`,
+      createdFile: (name) => `${name} créé`,
+      deletedFile: (name) => `${name} supprimé`,
+      viewChanges: 'Voir les modifications',
+      openFile: 'Ouvrir le fichier',
+      showMoreFiles: (count) =>
+        count === 1 ? 'Afficher 1 autre fichier' : `Afficher ${count} autres fichiers`,
+      collapseFiles: 'Réduire les fichiers',
+    },
     background: {
       done: 'Tâche en arrière-plan terminée',
       failed: 'Échec de la tâche en arrière-plan',

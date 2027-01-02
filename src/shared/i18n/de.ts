@@ -374,6 +374,17 @@ export const de: Messages = {
       silentFor: (time) => `seit ${time} nichts Neues`,
     },
     took: (time) => `Dauer: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => (count === 1 ? '1 Datei bearbeitet' : `${count} Dateien bearbeitet`),
+      editedFile: (name) => `${name} bearbeitet`,
+      createdFile: (name) => `${name} erstellt`,
+      deletedFile: (name) => `${name} gelöscht`,
+      viewChanges: 'Änderungen anzeigen',
+      openFile: 'Datei öffnen',
+      showMoreFiles: (count) =>
+        count === 1 ? '1 weitere Datei anzeigen' : `${count} weitere Dateien anzeigen`,
+      collapseFiles: 'Dateien einklappen',
+    },
     background: {
       done: 'Hintergrundaufgabe beendet',
       failed: 'Hintergrundaufgabe fehlgeschlagen',

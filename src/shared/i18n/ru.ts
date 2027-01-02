@@ -391,6 +391,17 @@ export const ru: Messages = {
       silentFor: (time) => `ничего нового уже ${time}`,
     },
     took: (time) => `Заняло ${time}`,
+    turnChanges: {
+      editedFiles: (count) =>
+        `${many(count, 'Изменён', 'Изменено', 'Изменено')} ${count} ${many(count, 'файл', 'файла', 'файлов')}`,
+      editedFile: (name) => `Изменён ${name}`,
+      createdFile: (name) => `Создан ${name}`,
+      deletedFile: (name) => `Удалён ${name}`,
+      viewChanges: 'Посмотреть изменения',
+      openFile: 'Открыть файл',
+      showMoreFiles: (count) => `Показать ещё ${count} ${many(count, 'файл', 'файла', 'файлов')}`,
+      collapseFiles: 'Свернуть файлы',
+    },
     background: {
       done: 'Фоновая задача завершена',
       failed: 'Ошибка фоновой задачи',

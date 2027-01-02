@@ -397,6 +397,18 @@ export const en = {
     },
     /** How long a turn took that is over. */
     took: (time: string) => `Took ${time}`,
+    /** Summary card listing files changed during a single assistant turn. */
+    turnChanges: {
+      editedFiles: (count: number) => (count === 1 ? 'Edited 1 file' : `Edited ${count} files`),
+      editedFile: (name: string) => `Edited ${name}`,
+      createdFile: (name: string) => `Created ${name}`,
+      deletedFile: (name: string) => `Deleted ${name}`,
+      viewChanges: 'View changes',
+      openFile: 'Open file',
+      showMoreFiles: (count: number) =>
+        count === 1 ? 'Show 1 more file' : `Show ${count} more files`,
+      collapseFiles: 'Collapse files',
+    },
     /** What became of something in the background, before what that is, or before what it told. */
     background: {
       done: 'Background task ended',

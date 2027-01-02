@@ -387,6 +387,17 @@ export const ptBR: Messages = {
       silentFor: (time) => `nada de novo há ${time}`,
     },
     took: (time) => `Duração: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => (count === 1 ? '1 arquivo editado' : `${count} arquivos editados`),
+      editedFile: (name) => `Editado ${name}`,
+      createdFile: (name) => `Criado ${name}`,
+      deletedFile: (name) => `Excluído ${name}`,
+      viewChanges: 'Ver alterações',
+      openFile: 'Abrir arquivo',
+      showMoreFiles: (count) =>
+        count === 1 ? 'Mostrar mais 1 arquivo' : `Mostrar mais ${count} arquivos`,
+      collapseFiles: 'Recolher arquivos',
+    },
     background: {
       done: 'Tarefa em segundo plano concluída',
       failed: 'Falha na tarefa em segundo plano',

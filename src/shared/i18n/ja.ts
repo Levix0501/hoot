@@ -365,6 +365,16 @@ export const ja: Messages = {
       silentFor: (time) => `${time}間新しい出力なし`,
     },
     took: (time) => `所要時間 ${time}`,
+    turnChanges: {
+      editedFiles: (count) => `${count} 件のファイルを編集`,
+      editedFile: (name) => `${name} を編集`,
+      createdFile: (name) => `${name} を作成`,
+      deletedFile: (name) => `${name} を削除`,
+      viewChanges: '変更を表示',
+      openFile: 'ファイルを開く',
+      showMoreFiles: (count) => `他 ${count} 件のファイルを表示`,
+      collapseFiles: 'ファイルを折りたたむ',
+    },
     background: {
       done: 'バックグラウンドの作業が終了',
       failed: 'バックグラウンドの作業が失敗',

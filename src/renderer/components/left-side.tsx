@@ -7,6 +7,11 @@ import { StartPage } from './new-tab-page'
 import { SessionBody } from './session-body'
 import { cardAnchor, LEFT_SIDE_CARD } from './window-row'
 
+/** Whether `target` sits inside a control that opens or focuses a page on the right side. */
+function opensRight(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-opens-right]') !== null
+}
+
 /**
  * The left side of the main area for a folder: a card with the session of an
  * agent there, or while there is none, or the user asked for another, the
@@ -34,11 +39,13 @@ export function LeftSide({
       )}
       style={{ ...cardAnchor(LEFT_SIDE_CARD), width: hiddenWidth ?? undefined }}
       onPointerDownCapture={(event) => {
-        if (!here && event.button === 0) focusLeft()
+        if (!here && event.button === 0 && !opensRight(event.target)) focusLeft()
       }}
       onFocus={(event) => {
         // Not in a menu or dialog of what it shows, which is elsewhere in the page.
-        if (!here && event.currentTarget.contains(event.target)) focusLeft(false)
+        if (!here && event.currentTarget.contains(event.target) && !opensRight(event.target)) {
+          focusLeft(false)
+        }
       }}
       data-card=""
       data-left-side=""

@@ -357,6 +357,16 @@ export const zhCN: Messages = {
       silentFor: (time) => `已 ${time}没有新输出`,
     },
     took: (time) => `用时 ${time}`,
+    turnChanges: {
+      editedFiles: (count) => `已编辑 ${count} 个文件`,
+      editedFile: (name) => `已编辑 ${name}`,
+      createdFile: (name) => `已创建 ${name}`,
+      deletedFile: (name) => `已删除 ${name}`,
+      viewChanges: '查看改动',
+      openFile: '打开文件',
+      showMoreFiles: (count) => `再显示 ${count} 个文件`,
+      collapseFiles: '收起文件',
+    },
     background: {
       done: '后台任务结束',
       failed: '后台任务失败',

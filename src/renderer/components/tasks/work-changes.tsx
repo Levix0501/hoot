@@ -42,6 +42,7 @@ import scrollbarCss from '../../scrollbars.css?inline'
 import { useAppStore } from '../../store/app-store'
 import {
   changesView,
+  clearChangesTarget,
   FILES_WIDTH,
   NEW_VIEW,
   noteAgentAtWork,
@@ -410,6 +411,25 @@ export function ChangesPage({
     }
     requestAnimationFrame(() => diffs.current?.scrollTo({ type: 'item', id: path, align: 'start' }))
   }
+
+  const target = useChanges((state) => state.targets[worktreePath])
+  useEffect(() => {
+    if (target === undefined || files === null) return
+    clearChangesTarget(worktreePath, target.seq)
+    const matched = list.find((file) => file.path === target.path || file.oldPath === target.path)
+    if (matched === undefined) return
+    const nextFolds =
+      collapsed.has(matched.path) && foldable.some((file) => file.path === matched.path)
+        ? new Set([...collapsed].filter((path) => path !== matched.path))
+        : undefined
+    setChangesView(worktreePath, {
+      ...(nextFolds !== undefined && { folds: nextFolds }),
+      place: { type: 'item', id: matched.path, offset: 0 },
+    })
+    requestAnimationFrame(() =>
+      diffs.current?.scrollTo({ type: 'item', id: matched.path, align: 'start' }),
+    )
+  }, [target, files, list, collapsed, foldable, worktreePath])
 
   if (list.length === 0) {
     return (

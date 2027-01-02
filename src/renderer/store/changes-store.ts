@@ -46,6 +46,14 @@ export const NEW_VIEW: ChangesView = {
   place: null,
 }
 
+/** A one-shot request to scroll a worktree's changes view to a specific file. */
+export interface ChangesTarget {
+  path: string
+  seq: number
+}
+
+let nextTargetSeq = 0
+
 /**
  * What each worktree changed as read last, by its path, which shows at once
  * wherever it shows next, and how the changes show in their tab.
@@ -53,7 +61,8 @@ export const NEW_VIEW: ChangesView = {
 export const useChanges = create<{
   byWorktree: Readonly<Record<string, ReadChanges | undefined>>
   views: Readonly<Record<string, ChangesView | undefined>>
-}>()(() => ({ byWorktree: {}, views: {} }))
+  targets: Readonly<Record<string, ChangesTarget | undefined>>
+}>()(() => ({ byWorktree: {}, views: {}, targets: {} }))
 
 function setChanges(worktreePath: string, change: (before: ReadChanges) => ReadChanges): void {
   useChanges.setState((state) => {
@@ -124,4 +133,20 @@ export function setChangesView(worktreePath: string, change: Partial<ChangesView
 /** Has a worktree's changes show as at first, as in a new tab. */
 export function resetChangesView(worktreePath: string): void {
   useChanges.setState(({ views }) => ({ views: { ...views, [worktreePath]: undefined } }))
+}
+
+/** Requests that a worktree's changes tab unfold and scroll to `path`. */
+export function focusChangesFile(worktreePath: string, path: string): void {
+  nextTargetSeq += 1
+  const seq = nextTargetSeq
+  useChanges.setState(({ targets }) => ({ targets: { ...targets, [worktreePath]: { path, seq } } }))
+}
+
+/** Clears a consumed focus request for `worktreePath` if its sequence still matches. */
+export function clearChangesTarget(worktreePath: string, seq: number): void {
+  useChanges.setState(({ targets }) =>
+    targets[worktreePath]?.seq === seq
+      ? { targets: { ...targets, [worktreePath]: undefined } }
+      : {},
+  )
 }

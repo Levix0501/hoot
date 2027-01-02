@@ -378,6 +378,16 @@ export const tr: Messages = {
       silentFor: (time) => `${time} süredir yeni bir şey yok`,
     },
     took: (time) => `Süre: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => `${count} dosya düzenlendi`,
+      editedFile: (name) => `${name} düzenlendi`,
+      createdFile: (name) => `${name} oluşturuldu`,
+      deletedFile: (name) => `${name} silindi`,
+      viewChanges: 'Değişiklikleri gör',
+      openFile: 'Dosyayı aç',
+      showMoreFiles: (count) => `${count} dosya daha göster`,
+      collapseFiles: 'Dosyaları daralt',
+    },
     background: {
       done: 'Arka plan görevi bitti',
       failed: 'Arka plan görevi başarısız oldu',

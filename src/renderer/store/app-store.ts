@@ -153,7 +153,7 @@ import {
   type OpenFileOptions,
 } from './files-store'
 import { browserTabIds, browserTabOf, focusBrowserTab, useBrowserStore } from './browser-store'
-import { resetChangesView } from './changes-store'
+import { focusChangesFile, resetChangesView } from './changes-store'
 import {
   activateTab,
   browserTab,
@@ -911,9 +911,9 @@ export interface AppState {
   /**
    * Shows what a worktree changed, as its Review does, in its row of tabs:
    * in the tab they have there, or in one that opens last in the focused
-   * pane.
+   * pane. When `filePath` is given, unfolds and scrolls directly to that file.
    */
-  showChanges(projectRoot: string, worktreePath: string): void
+  showChanges(projectRoot: string, worktreePath: string, filePath?: string): void
   /**
    * Creates an issue from what is given, as the Tasks page queues one;
    * settles with it, or with `null` when none was created, which a toast
@@ -5369,8 +5369,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       showPage(projectPage(root, kind))
     },
 
-    showChanges(projectRoot, worktreePath) {
+    showChanges(projectRoot, worktreePath, filePath) {
       if (!changesOpen(projectRoot, worktreePath)) resetChangesView(worktreePath)
+      if (filePath !== undefined) focusChangesFile(worktreePath, filePath)
       showPage(changesPage(projectRoot, worktreePath))
     },
 

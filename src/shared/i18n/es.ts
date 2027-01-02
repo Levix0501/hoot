@@ -377,6 +377,17 @@ export const es: Messages = {
       silentFor: (time) => `nada nuevo desde hace ${time}`,
     },
     took: (time) => `Duración: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => (count === 1 ? '1 archivo editado' : `${count} archivos editados`),
+      editedFile: (name) => `Editado ${name}`,
+      createdFile: (name) => `Creado ${name}`,
+      deletedFile: (name) => `Eliminado ${name}`,
+      viewChanges: 'Ver cambios',
+      openFile: 'Abrir archivo',
+      showMoreFiles: (count) =>
+        count === 1 ? 'Mostrar 1 archivo más' : `Mostrar ${count} archivos más`,
+      collapseFiles: 'Contraer archivos',
+    },
     background: {
       done: 'Tarea en segundo plano terminada',
       failed: 'Error en la tarea en segundo plano',

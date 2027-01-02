@@ -363,6 +363,16 @@ export const ko: Messages = {
       silentFor: (time) => `${time} 동안 새 출력 없음`,
     },
     took: (time) => `${time} 걸림`,
+    turnChanges: {
+      editedFiles: (count) => `파일 ${count}개 편집함`,
+      editedFile: (name) => `${name} 편집함`,
+      createdFile: (name) => `${name} 생성함`,
+      deletedFile: (name) => `${name} 삭제함`,
+      viewChanges: '변경 내용 보기',
+      openFile: '파일 열기',
+      showMoreFiles: (count) => `파일 ${count}개 더 보기`,
+      collapseFiles: '파일 접기',
+    },
     background: {
       done: '백그라운드 작업 종료',
       failed: '백그라운드 작업 실패',

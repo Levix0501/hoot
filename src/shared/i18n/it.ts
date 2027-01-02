@@ -378,6 +378,17 @@ export const it: Messages = {
       silentFor: (time) => `niente di nuovo da ${time}`,
     },
     took: (time) => `Durata: ${time}`,
+    turnChanges: {
+      editedFiles: (count) => (count === 1 ? '1 file modificato' : `${count} file modificati`),
+      editedFile: (name) => `Modificato ${name}`,
+      createdFile: (name) => `Creato ${name}`,
+      deletedFile: (name) => `Eliminato ${name}`,
+      viewChanges: 'Visualizza modifiche',
+      openFile: 'Apri file',
+      showMoreFiles: (count) =>
+        count === 1 ? 'Mostra 1 altro file' : `Mostra altri ${count} file`,
+      collapseFiles: 'Comprimi file',
+    },
     background: {
       done: 'Attività in background terminata',
       failed: 'Attività in background non riuscita',
